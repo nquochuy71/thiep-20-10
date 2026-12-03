@@ -1,6 +1,7 @@
 import { pad2 } from './lunar.js';
 import { createFestiveEffects } from './effects.js';
 import { createTimeSyncService } from './timeSync.js';
+import { createTetAudioController } from './audio.js';
 
 (() => {
   'use strict';
@@ -36,6 +37,11 @@ import { createTimeSyncService } from './timeSync.js';
   const vnNowClock = $('#vnNowClock');
   const vnNowDates = $('#vnNowDates');
   const resyncBtn = $('#resyncBtn');
+
+  const musicToggleBtn = $('#musicToggleBtn');
+  const musicBtnLabel = $('#musicBtnLabel');
+  const sfxToggleBtn = $('#sfxToggleBtn');
+  const sfxBtnLabel = $('#sfxBtnLabel');
 
   let activeTab = 'solar'; // 'solar' | 'lunar'
   let lastRenderedSecond = -1;
@@ -255,9 +261,34 @@ import { createTimeSyncService } from './timeSync.js';
     }
   }
 
+  function renderAudioControls(state) {
+    if (musicToggleBtn && musicBtnLabel) {
+      musicToggleBtn.classList.toggle('is-on', state.musicEnabled);
+      musicToggleBtn.classList.toggle('is-error', Boolean(state.ytErrorCode));
+      musicToggleBtn.setAttribute('aria-pressed', String(state.musicEnabled));
+      if (state.ytErrorCode) {
+        musicBtnLabel.textContent = 'Nhạc YouTube bị chặn nhúng';
+      } else {
+        musicBtnLabel.textContent = state.musicEnabled ? 'Nhạc Tết: Bật' : 'Bật nhạc Tết';
+      }
+    }
+
+    if (sfxToggleBtn && sfxBtnLabel) {
+      sfxToggleBtn.classList.toggle('is-on', state.sfxEnabled);
+      sfxToggleBtn.setAttribute('aria-pressed', String(state.sfxEnabled));
+      sfxBtnLabel.textContent = state.sfxEnabled ? 'Pháo hoa: Bật' : 'Pháo hoa: Tắt';
+    }
+  }
+
   function bootstrap() {
     buildMarqueeBackground();
-    const fx = createFestiveEffects(fxCanvas);
+    const audio = createTetAudioController(renderAudioControls);
+    renderAudioControls(audio.getState());
+
+    const fx = createFestiveEffects(fxCanvas, {
+      onLaunch: (xNorm) => audio.playLaunchWhoosh(xNorm),
+      onBurst: (type, xNorm) => audio.playExplosionSound(type, xNorm),
+    });
     const timeService = createTimeSyncService();
 
     // Render immediately with monotonic clock while API verification finishes
@@ -298,10 +329,34 @@ import { createTimeSyncService } from './timeSync.js';
 
     resyncBtn.addEventListener('click', () => triggerSync(fx, timeService));
 
+    if (musicToggleBtn) {
+      musicToggleBtn.addEventListener('click', () => {
+        audio.toggleMusic();
+      });
+    }
+
+    if (sfxToggleBtn) {
+      sfxToggleBtn.addEventListener('click', () => {
+        audio.toggleSfx();
+      });
+    }
+
+    // Unlock firework Web Audio on first user gesture anywhere
+    ['pointerdown', 'keydown'].forEach((evt) => {
+      window.addEventListener(
+        evt,
+        () => {
+          audio.unlockOnGesture();
+        },
+        { once: true, passive: true }
+      );
+    });
+
     // Interactive firework bursts on background pointerdown
     document.addEventListener(
       'pointerdown',
       (e) => {
+        audio.unlockOnGesture();
         if (e.target.closest('button, a')) return;
         fx.launchSalvo(e.clientX, e.clientY, 3);
       },

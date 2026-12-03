@@ -18,6 +18,18 @@
   <!-- Lớp nền giấy kem ấm + dải nền đất nhẹ phía dưới -->
   <div class="paper-ground" aria-hidden="true"></div>
 
+  <!-- Thanh điều khiển âm thanh (Nhạc nền YouTube & Tiếng pháo hoa) -->
+  <div class="audio-dock" aria-label="Điều khiển âm thanh">
+    <button id="musicToggleBtn" class="audio-pill" type="button" aria-pressed="false">
+      <span aria-hidden="true">🎵</span>
+      <span id="musicBtnLabel">Bật nhạc Tết</span>
+    </button>
+    <button id="sfxToggleBtn" class="audio-pill is-on" type="button" aria-pressed="true">
+      <span aria-hidden="true">🎆</span>
+      <span id="sfxBtnLabel">Pháo hoa: Bật</span>
+    </button>
+  </div>
+
   <!-- Chạy chữ nền vàng bạch kim -->
   <div id="marqueeBg" class="marquee-bg" aria-hidden="true"></div>
 
@@ -28,24 +40,19 @@
   <div class="corner-cluster corner-top-left" aria-hidden="true">
     <img class="branch-img branch-mai" src="/images/corner-mai.png" alt="" decoding="async">
 
-    <!-- Liễn treo trái -->
+    <!-- Liễn treo hình vuông xoay góc trái -->
     <div class="hanging-couplet hanging-left">
       <div class="couplet-pendulum">
         <div class="thread-line"></div>
-        <div class="scroll-rod scroll-rod-top"></div>
-        <div class="scroll-body">
-          <span class="scroll-corner tl">❖</span>
-          <span class="scroll-corner tr">❖</span>
-          <div class="scroll-words script-words">
-            <span>An</span>
-            <span>Khang</span>
-            <span>Thịnh</span>
-            <span>Vượng</span>
-          </div>
-          <span class="scroll-corner bl">❖</span>
-          <span class="scroll-corner br">❖</span>
+        <div class="diamond-chain">
+          <div class="diamond-slot"><div class="diamond-plaque"><span>An</span></div></div>
+          <span class="diamond-link"></span>
+          <div class="diamond-slot"><div class="diamond-plaque"><span>Khang</span></div></div>
+          <span class="diamond-link"></span>
+          <div class="diamond-slot"><div class="diamond-plaque"><span>Thịnh</span></div></div>
+          <span class="diamond-link"></span>
+          <div class="diamond-slot"><div class="diamond-plaque"><span>Vượng</span></div></div>
         </div>
-        <div class="scroll-rod scroll-rod-bottom"></div>
         <div class="scroll-tassel-wrap">
           <span class="tassel-knot"></span>
           <div class="scroll-tassel"></div>
@@ -127,24 +134,19 @@
       </div>
     </div>
 
-    <!-- Liễn treo phải -->
+    <!-- Liễn treo hình vuông xoay góc phải -->
     <div class="hanging-couplet hanging-right">
       <div class="couplet-pendulum">
         <div class="thread-line"></div>
-        <div class="scroll-rod scroll-rod-top"></div>
-        <div class="scroll-body">
-          <span class="scroll-corner tl">❖</span>
-          <span class="scroll-corner tr">❖</span>
-          <div class="scroll-words script-words">
-            <span>Vạn</span>
-            <span>Sự</span>
-            <span>Như</span>
-            <span>Ý</span>
-          </div>
-          <span class="scroll-corner bl">❖</span>
-          <span class="scroll-corner br">❖</span>
+        <div class="diamond-chain">
+          <div class="diamond-slot"><div class="diamond-plaque"><span>Vạn</span></div></div>
+          <span class="diamond-link"></span>
+          <div class="diamond-slot"><div class="diamond-plaque"><span>Sự</span></div></div>
+          <span class="diamond-link"></span>
+          <div class="diamond-slot"><div class="diamond-plaque"><span>Như</span></div></div>
+          <span class="diamond-link"></span>
+          <div class="diamond-slot"><div class="diamond-plaque"><span>Ý</span></div></div>
         </div>
-        <div class="scroll-rod scroll-rod-bottom"></div>
         <div class="scroll-tassel-wrap">
           <span class="tassel-knot"></span>
           <div class="scroll-tassel"></div>

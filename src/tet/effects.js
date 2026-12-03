@@ -170,7 +170,8 @@ function createBlossomSprites() {
   return { maiPetal, daoPetal, maiFlower, daoFlower };
 }
 
-export function createFestiveEffects(canvas) {
+export function createFestiveEffects(canvas, options = {}) {
+  const { onLaunch, onBurst } = options;
   const ctx = canvas.getContext('2d');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const sprites = createBlossomSprites();
@@ -247,6 +248,10 @@ export function createFestiveEffects(canvas) {
     const type = forcedType || pick(BURST_TYPES);
     const maxSparks = 960;
     if (sparks.length > maxSparks) return;
+
+    if (typeof onBurst === 'function') {
+      onBurst(type, x / Math.max(1, width));
+    }
 
     const addSpark = (angle, speed, color, opts = {}) => {
       sparks.push({
@@ -450,6 +455,10 @@ export function createFestiveEffects(canvas) {
       age: 0,
       maxAge: steps,
     });
+
+    if (typeof onLaunch === 'function') {
+      onLaunch(startX / Math.max(1, width));
+    }
   }
 
   function launchVolley(count) {
