@@ -5,7 +5,6 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: {
-        main: resolve(__dirname, 'index.html'),
         sinhNhat: resolve(__dirname, 'sinh-nhat/index.html'),
       },
     },
