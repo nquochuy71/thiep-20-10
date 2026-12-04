@@ -227,11 +227,17 @@ button:focus-visible {
   color: var(--red-dark);
   font-size: 0.8rem;
   font-weight: 700;
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
   transition: background 0.2s ease, color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.home-pill {
+  border-color: rgba(212, 175, 55, 0.45);
+  color: var(--gold-deep);
 }
 
 .audio-pill:hover {
@@ -1155,6 +1161,8 @@ button:focus-visible {
     padding: 4px;
     gap: 5px;
     max-width: calc(100vw - 16px);
+    flex-wrap: wrap;
+    justify-content: center;
   }
 
   .audio-pill {

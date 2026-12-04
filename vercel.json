@@ -1,6 +1,8 @@
 {
   "cleanUrls": true,
   "rewrites": [
-    { "source": "/sinh-nhat", "destination": "/sinh-nhat/index.html" }
+    { "source": "/dem-nguoc-tet", "destination": "/dem-nguoc-tet/index.html" },
+    { "source": "/sinh-nhat", "destination": "/sinh-nhat/index.html" },
+    { "source": "/dong-ho", "destination": "/dong-ho/index.html" }
   ]
 }

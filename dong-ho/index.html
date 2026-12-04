@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>Đồng Hồ · Liquid Glass</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="/src/clock/style.css">
+</head>
+
+<body>
+  <!-- Lớp nền chính (mặc định trắng, hỗ trợ đổi màu hoặc ảnh từ máy) -->
+  <div id="bgLayer" class="bg-layer" aria-hidden="true"></div>
+  <div id="bgScrim" class="bg-scrim" aria-hidden="true"></div>
+
+  <!-- Nút Menu 3 gạch Liquid Glass góc trên trái (tự ẩn sau 10s không di chuyển chuột) -->
+  <button id="menuToggleBtn" class="hamburger-btn" type="button" aria-label="Mở menu điều khiển"
+    aria-expanded="false" aria-controls="glassMenuDrawer">
+    <i data-lucide="menu" aria-hidden="true"></i>
+  </button>
+
+  <!-- Ngăn kéo Menu Liquid Glass chứa: Về trang chủ, 3 Tab cấu hình & Đổi nền -->
+  <aside id="glassMenuDrawer" class="glass-drawer hidden" aria-label="Bảng điều khiển đồng hồ">
+    <div class="drawer-head">
+      <a href="/" class="home-link" aria-label="Về menu chính">
+        <i data-lucide="home" aria-hidden="true"></i>
+        <span>Trang chủ</span>
+      </a>
+      <button id="drawerCloseBtn" class="drawer-close" type="button" aria-label="Đóng menu">
+        <i data-lucide="x" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <!-- 3 Tab chế độ -->
+    <div class="drawer-block">
+      <span class="block-label">Chế độ đồng hồ</span>
+      <nav class="mode-tabs" role="tablist" aria-label="Chọn chế độ đồng hồ">
+        <button id="tabRealtime" class="mode-tab active" type="button" role="tab" aria-selected="true"
+          aria-controls="panelRealtime" data-mode="realtime">
+          <i data-lucide="clock" aria-hidden="true"></i>
+          <span>Giờ VN</span>
+        </button>
+        <button id="tabCountdown" class="mode-tab" type="button" role="tab" aria-selected="false"
+          aria-controls="panelCountdown" data-mode="countdown">
+          <i data-lucide="hourglass" aria-hidden="true"></i>
+          <span>Đếm ngược</span>
+        </button>
+        <button id="tabStopwatch" class="mode-tab" type="button" role="tab" aria-selected="false"
+          aria-controls="panelStopwatch" data-mode="stopwatch">
+          <i data-lucide="timer" aria-hidden="true"></i>
+          <span>Bấm giờ</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Cấu hình theo từng Tab -->
+    <div class="drawer-block">
+      <!-- TAB 1: ĐỒNG HỒ THỰC GIỜ VIỆT NAM -->
+      <div id="panelRealtime" class="tab-panel" role="tabpanel" aria-labelledby="tabRealtime">
+        <div class="panel-actions">
+          <button id="toggle24hBtn" class="glass-btn" type="button" aria-pressed="true">
+            <i data-lucide="clock" aria-hidden="true"></i>
+            <span id="format24hLabel">Định dạng: 24 giờ</span>
+          </button>
+          <button id="syncClockBtn" class="glass-btn" type="button">
+            <span id="clockSyncDot" class="sync-dot" aria-hidden="true"></span>
+            <i data-lucide="refresh-cw" aria-hidden="true"></i>
+            <span id="syncClockLabel">Đồng bộ giờ VN</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB 2: ĐỒNG HỒ ĐẾM NGƯỢC -->
+      <div id="panelCountdown" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabCountdown">
+        <div class="duration-inputs" aria-label="Thiết lập thời gian đếm ngược">
+          <label class="num-field">
+            <span>Giờ</span>
+            <input id="inputHours" type="number" min="0" max="99" value="0">
+          </label>
+          <label class="num-field">
+            <span>Phút</span>
+            <input id="inputMinutes" type="number" min="0" max="59" value="5">
+          </label>
+          <label class="num-field">
+            <span>Giây</span>
+            <input id="inputSeconds" type="number" min="0" max="59" value="0">
+          </label>
+        </div>
+
+        <div class="preset-chips" aria-label="Thời gian mẫu nhanh">
+          <button class="chip-btn" type="button" data-seconds="60">1p</button>
+          <button class="chip-btn" type="button" data-seconds="300">5p</button>
+          <button class="chip-btn" type="button" data-seconds="600">10p</button>
+          <button class="chip-btn" type="button" data-seconds="1500">25p</button>
+          <button class="chip-btn" type="button" data-seconds="3600">1h</button>
+        </div>
+
+        <div class="panel-actions">
+          <button id="cdStartBtn" class="glass-btn is-primary" type="button">
+            <i data-lucide="play" aria-hidden="true"></i>
+            <span id="cdStartLabel">Bắt đầu</span>
+          </button>
+          <button id="cdResetBtn" class="glass-btn" type="button">
+            <i data-lucide="rotate-ccw" aria-hidden="true"></i>
+            <span>Đặt lại</span>
+          </button>
+          <button id="cdSoundBtn" class="glass-btn is-active" type="button" aria-pressed="true">
+            <i data-lucide="bell" aria-hidden="true"></i>
+            <span id="cdSoundLabel">Chuông: Bật</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB 3: ĐỒNG HỒ BẤM GIỜ -->
+      <div id="panelStopwatch" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabStopwatch">
+        <div class="panel-actions">
+          <button id="swStartBtn" class="glass-btn is-primary" type="button">
+            <i data-lucide="play" aria-hidden="true"></i>
+            <span id="swStartLabel">Bắt đầu</span>
+          </button>
+          <button id="swLapBtn" class="glass-btn" type="button" disabled>
+            <i data-lucide="flag" aria-hidden="true"></i>
+            <span>Ghi vòng</span>
+          </button>
+          <button id="swResetBtn" class="glass-btn" type="button">
+            <i data-lucide="rotate-ccw" aria-hidden="true"></i>
+            <span>Đặt lại</span>
+          </button>
+        </div>
+
+        <div id="lapContainer" class="lap-container hidden" aria-label="Danh sách các vòng đã ghi">
+          <div class="lap-head">
+            <span>Vòng</span>
+            <span>Thời gian</span>
+            <span>Tổng</span>
+          </div>
+          <ol id="lapList" class="lap-list"></ol>
+        </div>
+      </div>
+    </div>
+
+    <!-- Đổi nền & Tải ảnh trong máy -->
+    <div class="drawer-block drawer-divider">
+      <div class="block-head">
+        <span class="block-label">Hình nền</span>
+        <i data-lucide="palette" class="label-icon" aria-hidden="true"></i>
+      </div>
+
+      <div class="swatch-grid" id="swatchGrid" role="group" aria-label="Chọn màu nền">
+        <button class="swatch-btn active" type="button" data-preset="white" title="Trắng tinh giản">
+          <span class="swatch-dot swatch-white"></span>
+          <small>Trắng</small>
+        </button>
+        <button class="swatch-btn" type="button" data-preset="mist" title="Sương mai">
+          <span class="swatch-dot swatch-mist"></span>
+          <small>Sương</small>
+        </button>
+        <button class="swatch-btn" type="button" data-preset="silk" title="Lụa ấm">
+          <span class="swatch-dot swatch-silk"></span>
+          <small>Lụa</small>
+        </button>
+        <button class="swatch-btn" type="button" data-preset="forest" title="Ngọc bích">
+          <span class="swatch-dot swatch-forest"></span>
+          <small>Ngọc</small>
+        </button>
+        <button class="swatch-btn" type="button" data-preset="night" title="Đêm sâu">
+          <span class="swatch-dot swatch-night"></span>
+          <small>Đêm</small>
+        </button>
+      </div>
+
+      <div class="upload-row">
+        <label class="upload-btn" for="bgFileInput">
+          <i data-lucide="upload" aria-hidden="true"></i>
+          <span>Ảnh từ máy...</span>
+        </label>
+        <input id="bgFileInput" type="file" accept="image/*" hidden>
+        <button id="bgClearImgBtn" class="clear-btn hidden" type="button">Về trắng</button>
+      </div>
+
+      <div class="sliders-grid is-two-col">
+        <label class="slider-field">
+          <div class="slider-head">
+            <span>Độ mờ nền</span>
+            <strong id="blurValueText">0px</strong>
+          </div>
+          <input id="bgBlurRange" type="range" min="0" max="24" step="1" value="0">
+        </label>
+        <label class="slider-field">
+          <div class="slider-head">
+            <span>Độ dịu tối</span>
+            <strong id="dimValueText">0%</strong>
+          </div>
+          <input id="bgDimRange" type="range" min="0" max="60" step="2" value="0">
+        </label>
+      </div>
+    </div>
+
+    <!-- Điều chỉnh độ Liquid Glass của nền thẻ & chữ số -->
+    <div class="drawer-block drawer-divider">
+      <div class="block-head">
+        <span class="block-label">Hiệu ứng Liquid Glass</span>
+        <button id="resetGlassBtn" class="text-reset-btn" type="button">Mặc định</button>
+      </div>
+
+      <div class="sliders-grid is-two-col">
+        <label class="slider-field">
+          <div class="slider-head">
+            <span>Kính nền thẻ</span>
+            <strong id="cardGlassValueText">10%</strong>
+          </div>
+          <input id="cardGlassRange" type="range" min="0" max="100" step="2" value="10">
+        </label>
+        <label class="slider-field">
+          <div class="slider-head">
+            <span>Kính chữ số</span>
+            <strong id="digitGlassValueText">20%</strong>
+          </div>
+          <input id="digitGlassRange" type="range" min="0" max="100" step="2" value="20">
+        </label>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Màn hình chính: Chỉ hiển thị 3 thẻ lật Giờ · Phút · Giây tối giản -->
+  <main class="clock-stage">
+    <section class="flip-board" aria-label="Đồng hồ lật giờ phút giây">
+      <div class="flip-unit-wrap">
+        <div class="flip-card" id="clockHours">
+          <div class="flip-half flip-top"><span data-text="00">00</span></div>
+          <div class="flip-half flip-bottom"><span data-text="00">00</span></div>
+          <div class="flip-flap flip-flap-top" aria-hidden="true"><span data-text="00">00</span></div>
+          <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span data-text="00">00</span></div>
+          <span class="flip-seam" aria-hidden="true"></span>
+        </div>
+        <span class="unit-label">Giờ</span>
+      </div>
+
+      <div class="flip-colon" aria-hidden="true">
+        <span></span>
+        <span></span>
+      </div>
+
+      <div class="flip-unit-wrap">
+        <div class="flip-card" id="clockMinutes">
+          <div class="flip-half flip-top"><span data-text="00">00</span></div>
+          <div class="flip-half flip-bottom"><span data-text="00">00</span></div>
+          <div class="flip-flap flip-flap-top" aria-hidden="true"><span data-text="00">00</span></div>
+          <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span data-text="00">00</span></div>
+          <span class="flip-seam" aria-hidden="true"></span>
+        </div>
+        <span class="unit-label">Phút</span>
+      </div>
+
+      <div class="flip-colon" aria-hidden="true">
+        <span></span>
+        <span></span>
+      </div>
+
+      <div class="flip-unit-wrap">
+        <div class="flip-card" id="clockSeconds">
+          <div class="flip-half flip-top"><span data-text="00">00</span></div>
+          <div class="flip-half flip-bottom"><span data-text="00">00</span></div>
+          <div class="flip-flap flip-flap-top" aria-hidden="true"><span data-text="00">00</span></div>
+          <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span data-text="00">00</span></div>
+          <span class="flip-seam" aria-hidden="true"></span>
+        </div>
+        <span class="unit-label">Giây</span>
+      </div>
+    </section>
+
+    <!-- Chỉ báo phụ tối giản (chỉ hiện AM/PM ở chế độ 12h hoặc .00 khi bấm giờ) -->
+    <div id="subBadge" class="sub-badge hidden" aria-live="off"></div>
+
+    <!-- Thông báo nổi khi hết giờ đếm ngược -->
+    <div id="countdownAlert" class="countdown-alert hidden" role="status">
+      <span>Đã hết thời gian đếm ngược</span>
+      <button id="dismissAlertBtn" class="mini-btn" type="button">Đóng</button>
+    </div>
+  </main>
+
+  <script type="module" src="/src/clock/main.js"></script>
+</body>
+
+</html>
