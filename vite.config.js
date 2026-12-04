@@ -1,6 +1,42 @@
-import { resolve } from 'path';
+import { readdirSync } from 'fs';
+import { extname, resolve } from 'path';
 import { defineConfig } from 'vite';
 import { getCountdownSnapshot } from './src/tet/lunar.js';
+
+const HN_VIRTUAL_ID = 'virtual:hn-wallpapers';
+const HN_RESOLVED_ID = '\0' + HN_VIRTUAL_ID;
+const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif']);
+
+function hnWallpapersPlugin() {
+  const hnDir = resolve(__dirname, 'public/HN');
+
+  const scanWallpapers = () => {
+    try {
+      return readdirSync(hnDir, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && IMAGE_EXTS.has(extname(entry.name).toLowerCase()))
+        .map((entry) => entry.name)
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+        .map((name) => `/HN/${encodeURIComponent(name)}`);
+    } catch {
+      return [];
+    }
+  };
+
+  return {
+    name: 'hn-wallpapers-virtual-manifest',
+    resolveId(id) {
+      if (id === HN_VIRTUAL_ID) return HN_RESOLVED_ID;
+      return null;
+    },
+    load(id) {
+      if (id === HN_RESOLVED_ID) {
+        const list = scanWallpapers();
+        return `export const HN_WALLPAPERS = ${JSON.stringify(list)};`;
+      }
+      return null;
+    },
+  };
+}
 
 function localApiAndCleanUrlsPlugin() {
   const cleanRoutes = new Map([
@@ -50,7 +86,7 @@ function localApiAndCleanUrlsPlugin() {
 }
 
 export default defineConfig({
-  plugins: [localApiAndCleanUrlsPlugin()],
+  plugins: [localApiAndCleanUrlsPlugin(), hnWallpapersPlugin()],
   build: {
     rollupOptions: {
       input: {

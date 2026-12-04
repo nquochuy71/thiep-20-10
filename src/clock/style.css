@@ -1,3 +1,15 @@
+@property --bg-sweep-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --bg-wipe-pos {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+
 :root {
   --text-main: #0f172a;
   --text-muted: #475569;
@@ -52,6 +64,7 @@
     drop-shadow(0 0 1px rgba(255, 255, 255, 0.92))
     drop-shadow(0 6px 14px rgba(15, 23, 42, 0.24))
     drop-shadow(0 1px 3px rgba(15, 23, 42, 0.16));
+  --stage-icon-color: rgb(255 255 255 / calc(0.60 + var(--digit-frost) * 0.36));
 
   /* Kính lỏng cho nút menu & drawer */
   --hud-glass: linear-gradient(
@@ -109,6 +122,7 @@ body.has-backdrop {
     drop-shadow(0 0 1px rgba(255, 255, 255, 0.86))
     drop-shadow(0 6px 14px rgba(15, 23, 42, 0.24))
     drop-shadow(0 1px 3px rgba(15, 23, 42, 0.18));
+  --stage-icon-color: rgb(255 255 255 / calc(0.56 + var(--digit-frost) * 0.40));
   --hud-glass: linear-gradient(
     145deg,
     rgba(255, 255, 255, 0.44) 0%,
@@ -151,6 +165,10 @@ body.has-backdrop.is-dark-bg {
     drop-shadow(0 6px 16px rgba(15, 23, 42, 0.28));
 }
 
+body.has-backdrop.is-dark-bg {
+  --stage-icon-color: rgb(255 255 255 / calc(0.46 + var(--digit-frost) * 0.48));
+}
+
 *,
 *::before,
 *::after {
@@ -175,7 +193,8 @@ body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
@@ -187,7 +206,8 @@ button {
 
 button:focus-visible,
 a:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible {
   outline: 2px solid #0f172a;
   outline-offset: 2px;
 }
@@ -203,6 +223,7 @@ input:focus-visible {
   position: fixed;
   inset: -24px;
   z-index: 0;
+  overflow: hidden;
   background-color: #ffffff;
   background-size: cover;
   background-position: center;
@@ -213,6 +234,208 @@ input:focus-visible {
   pointer-events: none;
 }
 
+.bg-slide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: center;
+  user-select: none;
+  pointer-events: none;
+  will-change: transform, opacity, clip-path, filter;
+  transform-origin: center center;
+  z-index: 1;
+}
+
+.bg-slide.is-staged {
+  z-index: 0;
+  opacity: 1;
+}
+
+.bg-slide.is-exiting {
+  z-index: 1;
+}
+
+.bg-slide.is-entering {
+  z-index: 2;
+}
+
+/* 1. Mờ dần (Crossfade êm dịu 1.7s) */
+.bg-slide.tx-fade.is-entering {
+  animation: bg-fade-in 1700ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@keyframes bg-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* 2. Trượt ngang êm (Push Horizontal kèm làm dịu mép 1.65s) */
+.bg-slide.tx-slide-left.is-entering {
+  animation: bg-slide-in-left 1650ms cubic-bezier(0.37, 0, 0.18, 1) both;
+}
+.bg-slide.tx-slide-left.is-exiting {
+  animation: bg-slide-out-left 1650ms cubic-bezier(0.37, 0, 0.18, 1) both;
+}
+@keyframes bg-slide-in-left {
+  0% { transform: translate3d(100%, 0, 0); opacity: 0.25; }
+  22% { opacity: 1; }
+  100% { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+@keyframes bg-slide-out-left {
+  from { transform: translate3d(0, 0, 0) scale(1); filter: brightness(1); }
+  to { transform: translate3d(-18%, 0, 0) scale(0.98); filter: brightness(0.88); }
+}
+
+/* 3. Trôi nổi lên (Float Up êm ái 1.7s) */
+.bg-slide.tx-float-up.is-entering {
+  animation: bg-float-in 1700ms cubic-bezier(0.37, 0, 0.18, 1) both;
+}
+.bg-slide.tx-float-up.is-exiting {
+  animation: bg-float-out 1700ms cubic-bezier(0.37, 0, 0.18, 1) both;
+}
+@keyframes bg-float-in {
+  0% { opacity: 0; transform: translate3d(0, 6%, 0) scale(1.03); }
+  25% { opacity: 1; }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes bg-float-out {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(0, -3.5%, 0) scale(0.985); }
+}
+
+/* 4. Quét lụa ngang mép mềm (Feathered Silk Wipe 1.75s) */
+.bg-slide.tx-wipe-right.is-entering {
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    #000 0%,
+    #000 calc(var(--bg-wipe-pos) - 22%),
+    transparent var(--bg-wipe-pos)
+  );
+  mask-image: linear-gradient(
+    90deg,
+    #000 0%,
+    #000 calc(var(--bg-wipe-pos) - 22%),
+    transparent var(--bg-wipe-pos)
+  );
+  animation: bg-wipe-in 1750ms cubic-bezier(0.37, 0, 0.18, 1) both;
+}
+.bg-slide.tx-wipe-right.is-exiting {
+  animation: bg-subtle-drift 1750ms ease both;
+}
+@keyframes bg-wipe-in {
+  0% { --bg-wipe-pos: 0%; opacity: 0; transform: scale(1.025); }
+  14% { opacity: 1; }
+  100% { --bg-wipe-pos: 124%; opacity: 1; transform: scale(1); }
+}
+
+/* 5. Cuộn tròn mở rộng (Circle Bloom 1.8s) */
+.bg-slide.tx-circle-bloom.is-entering {
+  animation: bg-circle-in 1800ms cubic-bezier(0.37, 0, 0.18, 1) both;
+}
+.bg-slide.tx-circle-bloom.is-exiting {
+  animation: bg-subtle-drift 1800ms ease both;
+}
+@keyframes bg-circle-in {
+  0% { clip-path: circle(0% at 50% 50%); opacity: 0; transform: scale(1.05); }
+  18% { opacity: 1; }
+  100% { clip-path: circle(85% at 50% 50%); opacity: 1; transform: scale(1); }
+}
+
+/* 6. Xoay vòng đồng tâm mép mềm (Soft Radial Wheel Sweep 1.85s) */
+.bg-slide.tx-wheel-sweep.is-entering {
+  -webkit-mask-image: conic-gradient(
+    from -90deg at 50% 50%,
+    #000 0deg,
+    #000 calc(var(--bg-sweep-angle) - 44deg),
+    transparent calc(var(--bg-sweep-angle) + 12deg)
+  );
+  mask-image: conic-gradient(
+    from -90deg at 50% 50%,
+    #000 0deg,
+    #000 calc(var(--bg-sweep-angle) - 44deg),
+    transparent calc(var(--bg-sweep-angle) + 12deg)
+  );
+  animation: bg-wheel-in 1850ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.bg-slide.tx-wheel-sweep.is-exiting {
+  animation: bg-subtle-drift 1850ms ease both;
+}
+@keyframes bg-wheel-in {
+  0% { --bg-sweep-angle: 0deg; opacity: 0; transform: scale(1.035); }
+  14% { opacity: 1; }
+  100% { --bg-sweep-angle: 410deg; opacity: 1; transform: scale(1); }
+}
+
+/* 7. Thu phóng êm (Cinema Zoom 1.8s) */
+.bg-slide.tx-zoom-drift.is-entering {
+  animation: bg-zoom-in 1800ms cubic-bezier(0.37, 0, 0.18, 1) both;
+}
+.bg-slide.tx-zoom-drift.is-exiting {
+  animation: bg-zoom-out 1800ms cubic-bezier(0.37, 0, 0.18, 1) both;
+}
+@keyframes bg-zoom-in {
+  0% { opacity: 0; transform: scale(1.08); }
+  25% { opacity: 1; }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes bg-zoom-out {
+  from { transform: scale(1); }
+  to { transform: scale(0.97); }
+}
+
+/* 8. Tách đôi trung tâm (Soft Split 1.7s) */
+.bg-slide.tx-split-open.is-entering {
+  animation: bg-split-in 1700ms cubic-bezier(0.37, 0, 0.18, 1) both;
+}
+.bg-slide.tx-split-open.is-exiting {
+  animation: bg-subtle-drift 1700ms ease both;
+}
+@keyframes bg-split-in {
+  0% { clip-path: inset(0 50% 0 50%); opacity: 0; transform: scale(1.035); }
+  18% { opacity: 1; }
+  100% { clip-path: inset(0 0% 0 0%); opacity: 1; transform: scale(1); }
+}
+
+/* 9. Xoay 3D nhẹ (Gentle Swivel 1.75s) */
+.bg-slide.tx-swivel-glide.is-entering {
+  animation: bg-swivel-in 1750ms cubic-bezier(0.37, 0, 0.18, 1) both;
+}
+.bg-slide.tx-swivel-glide.is-exiting {
+  animation: bg-swivel-out 1750ms cubic-bezier(0.37, 0, 0.18, 1) both;
+}
+@keyframes bg-swivel-in {
+  0% { opacity: 0; transform: perspective(1800px) rotateY(-5.5deg) scale(1.06); }
+  22% { opacity: 1; }
+  100% { opacity: 1; transform: perspective(1800px) rotateY(0deg) scale(1); }
+}
+@keyframes bg-swivel-out {
+  from { transform: perspective(1800px) rotateY(0deg) scale(1); opacity: 1; }
+  to { transform: perspective(1800px) rotateY(4deg) scale(0.98); opacity: 0.72; }
+}
+
+/* 10. Sương tan mờ ảo (Blur Dissolve 1.8s tối ưu GPU) */
+.bg-slide.tx-curtain-blur.is-entering {
+  animation: bg-curtain-in 1800ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.bg-slide.tx-curtain-blur.is-exiting {
+  animation: bg-curtain-out 1800ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@keyframes bg-curtain-in {
+  0% { opacity: 0; filter: blur(10px) brightness(1.04); transform: scale(1.03); }
+  100% { opacity: 1; filter: blur(0px) brightness(1); transform: scale(1); }
+}
+@keyframes bg-curtain-out {
+  from { filter: blur(0px); }
+  to { filter: blur(4px); }
+}
+
+@keyframes bg-subtle-drift {
+  from { transform: scale(1); }
+  to { transform: scale(1.015); }
+}
+
 .bg-scrim {
   position: fixed;
   inset: 0;
@@ -220,6 +443,15 @@ input:focus-visible {
   background: rgba(15, 23, 42, var(--bg-dim, 0));
   pointer-events: none;
   transition: background 0.2s ease;
+}
+
+.season-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
 }
 
 /* =========================================================
@@ -327,7 +559,13 @@ body.hud-idle .hamburger-btn {
   height: 15px;
 }
 
-.drawer-close {
+.drawer-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.drawer-icon-btn {
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -336,15 +574,21 @@ body.hud-idle .hamburger-btn {
   color: var(--text-muted);
   display: grid;
   place-items: center;
-  transition: background 0.2s ease;
+  transition: background 0.2s ease, color 0.2s ease;
 }
 
-.drawer-close:hover {
+.drawer-icon-btn:hover {
   background: rgba(255, 255, 255, 0.95);
   color: var(--text-main);
 }
 
-.drawer-close svg {
+.drawer-icon-btn.is-active {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+
+.drawer-icon-btn svg {
   width: 16px;
   height: 16px;
 }
@@ -682,27 +926,42 @@ body.hud-idle .hamburger-btn {
 
 .upload-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 7px;
 }
 
+.upload-row .glass-btn {
+  padding: 8px 10px;
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
 .upload-btn,
 .clear-btn {
-  border-radius: 12px;
+  border-radius: 14px;
   padding: 8px 11px;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
+  white-space: nowrap;
+  transition: transform 0.16s ease, background 0.2s ease;
 }
 
 .upload-btn {
   flex: 1;
-  background: #0f172a;
-  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.68);
+  color: var(--text-main);
   cursor: pointer;
+}
+
+.upload-btn:hover {
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.94);
 }
 
 .upload-btn svg {
@@ -714,6 +973,43 @@ body.hud-idle .hamburger-btn {
   border: 1px solid rgba(255, 255, 255, 0.88);
   background: rgba(255, 255, 255, 0.85);
   color: var(--text-main);
+}
+
+.head-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.slide-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.select-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.glass-select {
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--text-main);
+  padding: 6px 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.glass-select:hover {
+  background: rgba(255, 255, 255, 0.94);
 }
 
 .sliders-grid {
@@ -742,6 +1038,53 @@ body.hud-idle .hamburger-btn {
 .text-reset-btn:hover {
   background: rgba(15, 23, 42, 0.16);
   color: var(--text-main);
+}
+
+.text-reset-btn.is-active {
+  background: #0f172a;
+  color: #ffffff;
+}
+
+.season-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.season-btn {
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  border-radius: 12px;
+  padding: 6px 2px;
+  background: rgba(255, 255, 255, 0.56);
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease, transform 0.15s ease;
+}
+
+.season-btn:hover {
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--text-main);
+}
+
+.season-btn.active {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+  box-shadow: 0 5px 14px rgba(15, 23, 42, 0.2);
+}
+
+.season-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.season-btn small {
+  font-size: 0.64rem;
+  font-weight: 700;
 }
 
 .slider-field {
@@ -1037,7 +1380,7 @@ body.hud-idle .hamburger-btn {
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--label-color);
-  transition: color 0.25s ease;
+  transition: color 0.65s ease;
 }
 
 .flip-colon {
@@ -1058,7 +1401,7 @@ body.hud-idle .hamburger-btn {
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 0.72),
     0 2px 8px rgba(15, 23, 42, 0.14);
-  transition: background 0.25s ease;
+  transition: background 0.65s ease;
 }
 
 .sub-badge,
@@ -1090,6 +1433,110 @@ body.hud-idle .hamburger-btn {
   color: #ffffff;
   font-size: 0.76rem;
   font-weight: 700;
+}
+
+/* Nút tương tác Liquid Glass bên dưới đồng hồ (Đếm ngược & Bấm giờ) */
+.stage-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 1.8vw, 18px);
+  margin-top: 2px;
+}
+
+.stage-glass-btn {
+  position: relative;
+  overflow: hidden;
+  border-radius: 999px;
+  border: 1.5px solid var(--glass-border);
+  background: var(--glass-top);
+  backdrop-filter: blur(var(--card-glass-blur, 3.7px)) saturate(150%) contrast(1.03) brightness(1.03);
+  -webkit-backdrop-filter: blur(var(--card-glass-blur, 3.7px)) saturate(150%) contrast(1.03) brightness(1.03);
+  box-shadow: var(--glass-shadow);
+  padding: clamp(11px, 1.3vw, 14px) clamp(20px, 2.5vw, 28px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-size: clamp(0.92rem, 1.2vw, 1.06rem);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, box-shadow 0.2s ease;
+}
+
+.stage-glass-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(
+    136deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.05) 26%,
+    rgba(255, 255, 255, 0) 52%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  box-shadow:
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.88),
+    inset 1px 0 1.5px rgba(255, 255, 255, 0.54),
+    inset -1px -1.5px 2px rgba(255, 255, 255, 0.28);
+}
+
+.stage-glass-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.stage-glass-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.stage-glass-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.stage-glass-btn svg {
+  position: relative;
+  z-index: 2;
+  width: 17px;
+  height: 17px;
+  stroke: var(--stage-icon-color);
+  stroke-width: 2.3;
+  filter: var(--digit-glass-filter);
+  flex-shrink: 0;
+}
+
+.stage-btn-text {
+  position: relative;
+  z-index: 2;
+  line-height: 1.15;
+  color: rgba(255, 255, 255, 0.84);
+  text-shadow: var(--digit-shadow);
+}
+
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .stage-btn-text {
+    color: transparent;
+    text-shadow: none;
+    background: var(--digit-glass-bg);
+    -webkit-background-clip: text;
+    background-clip: text;
+    filter: var(--digit-glass-filter);
+  }
+
+  .stage-btn-text::after {
+    content: attr(data-text);
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    color: transparent;
+    background: var(--digit-glass-sheen);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
 }
 
 /* =========================================================
@@ -1154,6 +1601,21 @@ body.hud-idle .hamburger-btn {
   .unit-label {
     font-size: 0.72rem;
   }
+
+  .stage-controls {
+    gap: 8px;
+  }
+
+  .stage-glass-btn {
+    padding: 10px 15px;
+    gap: 6px;
+    font-size: 0.86rem;
+  }
+
+  .stage-glass-btn svg {
+    width: 15px;
+    height: 15px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1161,6 +1623,7 @@ body.hud-idle .hamburger-btn {
   .flip-card.is-flipping .flip-bottom,
   .flip-card.is-flipping .flip-flap-top,
   .flip-card.is-flipping .flip-flap-bottom,
+  .bg-slide,
   .hamburger-btn {
     animation: none !important;
     transition: none !important;

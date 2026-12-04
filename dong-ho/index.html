@@ -18,6 +18,8 @@
   <!-- Lớp nền chính (mặc định trắng, hỗ trợ đổi màu hoặc ảnh từ máy) -->
   <div id="bgLayer" class="bg-layer" aria-hidden="true"></div>
   <div id="bgScrim" class="bg-scrim" aria-hidden="true"></div>
+  <!-- Lớp hiệu ứng hoa/lá/tuyết Liquid Glass rơi theo mùa -->
+  <canvas id="seasonCanvas" class="season-canvas" aria-hidden="true"></canvas>
 
   <!-- Nút Menu 3 gạch Liquid Glass góc trên trái (tự ẩn sau 10s không di chuyển chuột) -->
   <button id="menuToggleBtn" class="hamburger-btn" type="button" aria-label="Mở menu điều khiển"
@@ -32,9 +34,15 @@
         <i data-lucide="home" aria-hidden="true"></i>
         <span>Trang chủ</span>
       </a>
-      <button id="drawerCloseBtn" class="drawer-close" type="button" aria-label="Đóng menu">
-        <i data-lucide="x" aria-hidden="true"></i>
-      </button>
+      <div class="drawer-head-actions">
+        <button id="fullscreenBtn" class="drawer-icon-btn" type="button" title="Toàn màn hình (F)"
+          aria-label="Toàn màn hình (F)" aria-pressed="false">
+          <i data-lucide="maximize" aria-hidden="true"></i>
+        </button>
+        <button id="drawerCloseBtn" class="drawer-close drawer-icon-btn" type="button" aria-label="Đóng menu">
+          <i data-lucide="x" aria-hidden="true"></i>
+        </button>
+      </div>
     </div>
 
     <!-- 3 Tab chế độ -->
@@ -176,6 +184,10 @@
       </div>
 
       <div class="upload-row">
+        <button id="hnAlbumBtn" class="glass-btn" type="button">
+          <i data-lucide="images" aria-hidden="true"></i>
+          <span id="hnAlbumLabel">Bộ ảnh HN</span>
+        </button>
         <label class="upload-btn" for="bgFileInput">
           <i data-lucide="upload" aria-hidden="true"></i>
           <span>Ảnh từ máy...</span>
@@ -202,6 +214,39 @@
       </div>
     </div>
 
+    <!-- Chu kỳ thay đổi ảnh HN & loại chuyển động đồng bộ đồng hồ -->
+    <div class="drawer-block drawer-divider">
+      <div class="block-head">
+        <span class="block-label">Đổi nền tự động (HN)</span>
+        <div class="head-tools">
+          <span id="hnSlideBadge" class="slide-badge">0/0</span>
+          <button id="hnNextBtn" class="text-reset-btn" type="button" title="Chuyển ngay sang ảnh kế tiếp">Ảnh tiếp</button>
+        </div>
+      </div>
+
+      <div class="sliders-grid is-two-col">
+        <label class="select-field">
+          <span>Chu kỳ đổi ảnh</span>
+          <select id="hnIntervalSelect" class="glass-select" aria-label="Chu kỳ thay đổi ảnh nền">
+            <option value="10">10 giây</option>
+            <option value="15">15 giây</option>
+            <option value="30">30 giây</option>
+            <option value="60" selected>1 phút</option>
+            <option value="120">2 phút</option>
+            <option value="300">5 phút</option>
+            <option value="600">10 phút</option>
+            <option value="900">15 phút</option>
+            <option value="1800">30 phút</option>
+            <option value="3600">1 giờ</option>
+          </select>
+        </label>
+        <label class="select-field">
+          <span>Loại chuyển động</span>
+          <select id="hnTransitionSelect" class="glass-select" aria-label="Loại hiệu ứng chuyển cảnh ảnh nền"></select>
+        </label>
+      </div>
+    </div>
+
     <!-- Điều chỉnh độ Liquid Glass của nền thẻ & chữ số -->
     <div class="drawer-block drawer-divider">
       <div class="block-head">
@@ -224,6 +269,41 @@
           </div>
           <input id="digitGlassRange" type="range" min="0" max="100" step="2" value="20">
         </label>
+      </div>
+    </div>
+
+    <!-- Hiệu ứng họa tiết Liquid Glass rơi theo mùa -->
+    <div class="drawer-block drawer-divider">
+      <div class="block-head">
+        <span class="block-label">Hiệu ứng mùa rơi</span>
+        <div class="head-tools">
+          <span id="seasonBadge" class="slide-badge">Xuân · Mai & Đào</span>
+          <button id="seasonCycleBtn" class="text-reset-btn is-active" type="button" aria-pressed="true"
+            title="Tự động đổi mùa Xuân → Hạ → Thu → Đông theo chu kỳ đổi ảnh">Theo chu kỳ</button>
+        </div>
+      </div>
+
+      <div id="seasonGrid" class="season-grid" role="group" aria-label="Chọn mùa hiệu ứng rơi">
+        <button class="season-btn" type="button" data-season="none" title="Tắt hiệu ứng rơi">
+          <i data-lucide="ban" aria-hidden="true"></i>
+          <small>Tắt</small>
+        </button>
+        <button class="season-btn active" type="button" data-season="spring" title="Mùa xuân: Hoa mai & hoa đào">
+          <i data-lucide="flower-2" aria-hidden="true"></i>
+          <small>Xuân</small>
+        </button>
+        <button class="season-btn" type="button" data-season="summer" title="Mùa hạ: Lá rơi">
+          <i data-lucide="sun" aria-hidden="true"></i>
+          <small>Hạ</small>
+        </button>
+        <button class="season-btn" type="button" data-season="autumn" title="Mùa thu: Lá phong Canada">
+          <i data-lucide="leaf" aria-hidden="true"></i>
+          <small>Thu</small>
+        </button>
+        <button class="season-btn" type="button" data-season="winter" title="Mùa đông: Tuyết rơi">
+          <i data-lucide="snowflake" aria-hidden="true"></i>
+          <small>Đông</small>
+        </button>
       </div>
     </div>
   </aside>
@@ -277,6 +357,22 @@
 
     <!-- Chỉ báo phụ tối giản (chỉ hiện AM/PM ở chế độ 12h hoặc .00 khi bấm giờ) -->
     <div id="subBadge" class="sub-badge hidden" aria-live="off"></div>
+
+    <!-- Nút tương tác Liquid Glass bên dưới đồng hồ cho 2 chế độ Đếm ngược & Bấm giờ -->
+    <div id="stageControls" class="stage-controls hidden" role="group" aria-label="Điều khiển đồng hồ">
+      <button id="stageStartBtn" class="stage-glass-btn" type="button">
+        <i data-lucide="play" aria-hidden="true"></i>
+        <span class="stage-btn-text" data-text="Bắt đầu">Bắt đầu</span>
+      </button>
+      <button id="stagePauseBtn" class="stage-glass-btn" type="button" disabled>
+        <i data-lucide="pause" aria-hidden="true"></i>
+        <span class="stage-btn-text" data-text="Dừng">Dừng</span>
+      </button>
+      <button id="stageResetBtn" class="stage-glass-btn" type="button">
+        <i data-lucide="rotate-ccw" aria-hidden="true"></i>
+        <span class="stage-btn-text" data-text="Đặt lại">Đặt lại</span>
+      </button>
+    </div>
 
     <!-- Thông báo nổi khi hết giờ đếm ngược -->
     <div id="countdownAlert" class="countdown-alert hidden" role="status">

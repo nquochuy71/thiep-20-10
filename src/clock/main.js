@@ -6,6 +6,14 @@ import {
   Home,
   Palette,
   Upload,
+  Images,
+  Maximize,
+  Minimize,
+  Ban,
+  Flower2,
+  Sun,
+  Leaf,
+  Snowflake,
   Clock,
   Hourglass,
   Timer,
@@ -17,16 +25,22 @@ import {
   BellOff,
   Flag,
 } from 'lucide';
+import { HN_WALLPAPERS } from 'virtual:hn-wallpapers';
 import { pad2 } from '../tet/lunar.js';
 import { createTimeSyncService } from '../tet/timeSync.js';
 import { createFlipClock } from './flipClock.js';
+import { createBgSlideshow, TRANSITION_LIST } from './bgSlideshow.js';
+import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
 
 (() => {
   'use strict';
 
   const $ = (sel) => document.querySelector(sel);
-  const STORAGE_KEY = 'thiep_clock_bg_v1';
+  const STORAGE_KEY = 'thiep_clock_bg_v2';
+  const LEGACY_STORAGE_KEY = 'thiep_clock_bg_v1';
   const HUD_IDLE_MS = 10000;
+  const VALID_INTERVALS = new Set([10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600]);
+  const VALID_TRANSITIONS = new Set(['auto', ...TRANSITION_LIST.map((t) => t.id)]);
 
   const BG_PRESETS = {
     white: { css: '#ffffff', isDark: false, isDefaultWhite: true },
@@ -38,11 +52,19 @@ import { createFlipClock } from './flipClock.js';
 
   // DOM Elements
   const bgLayer = $('#bgLayer');
+  const seasonCanvas = $('#seasonCanvas');
   const menuToggleBtn = $('#menuToggleBtn');
   const glassMenuDrawer = $('#glassMenuDrawer');
+  const fullscreenBtn = $('#fullscreenBtn');
   const drawerCloseBtn = $('#drawerCloseBtn');
 
   const swatchGrid = $('#swatchGrid');
+  const hnAlbumBtn = $('#hnAlbumBtn');
+  const hnAlbumLabel = $('#hnAlbumLabel');
+  const hnSlideBadge = $('#hnSlideBadge');
+  const hnNextBtn = $('#hnNextBtn');
+  const hnIntervalSelect = $('#hnIntervalSelect');
+  const hnTransitionSelect = $('#hnTransitionSelect');
   const bgFileInput = $('#bgFileInput');
   const bgClearImgBtn = $('#bgClearImgBtn');
   const bgBlurRange = $('#bgBlurRange');
@@ -54,6 +76,9 @@ import { createFlipClock } from './flipClock.js';
   const cardGlassValueText = $('#cardGlassValueText');
   const digitGlassValueText = $('#digitGlassValueText');
   const resetGlassBtn = $('#resetGlassBtn');
+  const seasonGrid = $('#seasonGrid');
+  const seasonBadge = $('#seasonBadge');
+  const seasonCycleBtn = $('#seasonCycleBtn');
 
   const modeTabs = Array.from(document.querySelectorAll('.mode-tab'));
   const panels = {
@@ -62,6 +87,11 @@ import { createFlipClock } from './flipClock.js';
     stopwatch: $('#panelStopwatch'),
   };
   const subBadge = $('#subBadge');
+  const stageControls = $('#stageControls');
+  const stageStartBtn = $('#stageStartBtn');
+  const stagePauseBtn = $('#stagePauseBtn');
+  const stageResetBtn = $('#stageResetBtn');
+  const stageStartText = stageStartBtn?.querySelector('.stage-btn-text');
 
   // Tab 1: Realtime
   const toggle24hBtn = $('#toggle24hBtn');
@@ -124,18 +154,112 @@ import { createFlipClock } from './flipClock.js';
 
   const DEFAULT_CARD_GLASS = 10;
   const DEFAULT_DIGIT_GLASS = 20;
+  const DEFAULT_HN_INTERVAL = 60;
+  const DEFAULT_HN_TRANSITION = 'auto';
+  const DEFAULT_SEASON = 'spring';
+  const DEFAULT_SEASON_CYCLE = true;
+  const CYCLE_SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+  const SEASON_LABELS = {
+    none: 'Đang tắt',
+    spring: 'Xuân · Mai & Đào',
+    summer: 'Hạ · Lá rơi',
+    autumn: 'Thu · Lá phong',
+    winter: 'Đông · Tuyết rơi',
+  };
 
   let bgState = {
+    source: HN_WALLPAPERS.length ? 'hn' : 'preset', // 'hn' | 'preset' | 'custom'
     preset: 'white',
     customImage: null,
     imageIsDark: false,
+    hnImageIsDark: true,
     blur: 0,
     dim: 0,
     cardGlass: DEFAULT_CARD_GLASS,
     digitGlass: DEFAULT_DIGIT_GLASS,
+    hnIntervalSec: DEFAULT_HN_INTERVAL,
+    hnTransition: DEFAULT_HN_TRANSITION,
+    season: DEFAULT_SEASON,
+    seasonCycle: DEFAULT_SEASON_CYCLE,
   };
 
   let chimeCtx = null;
+  let lastSyncedCycleSlot = null;
+  const seasonEffect = createSeasonEffect(seasonCanvas);
+
+  const slideshow = createBgSlideshow({
+    bgLayer,
+    wallpapers: HN_WALLPAPERS,
+    onBrightnessResolved: (isDark) => {
+      bgState.hnImageIsDark = isDark;
+      if (bgState.source === 'hn') {
+        const effectiveDark = isDark || bgState.dim >= 34;
+        document.body.classList.toggle('is-dark-bg', effectiveDark);
+        seasonEffect.setTheme({
+          digitFrost: bgState.digitGlass / 100,
+          isDark: effectiveDark,
+        });
+      }
+    },
+    onSlideChange: (index, total) => {
+      hnSlideBadge.textContent = total ? `${index + 1}/${total}` : '0/0';
+    },
+  });
+
+  function getFullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+
+  function isFullscreenSupported() {
+    const root = document.documentElement;
+    return Boolean(root.requestFullscreen || root.webkitRequestFullscreen);
+  }
+
+  async function enterFullscreen() {
+    if (getFullscreenElement()) return;
+    const root = document.documentElement;
+    try {
+      if (root.requestFullscreen) {
+        await root.requestFullscreen();
+      } else if (root.webkitRequestFullscreen) {
+        root.webkitRequestFullscreen();
+      }
+    } catch {
+      // Ignore rejected fullscreen request
+    }
+  }
+
+  async function exitFullscreen() {
+    if (!getFullscreenElement()) return;
+    try {
+      if (document.exitFullscreen) {
+        await document.exitFullscreen();
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
+    } catch {
+      // Ignore fullscreen exit failure
+    }
+  }
+
+  function toggleFullscreen() {
+    if (getFullscreenElement()) exitFullscreen();
+    else enterFullscreen();
+  }
+
+  function syncFullscreenButton() {
+    if (!fullscreenBtn) return;
+    const supported = isFullscreenSupported();
+    fullscreenBtn.classList.toggle('hidden', !supported);
+    if (!supported) return;
+
+    const isFs = Boolean(getFullscreenElement());
+    fullscreenBtn.classList.toggle('is-active', isFs);
+    fullscreenBtn.setAttribute('aria-pressed', String(isFs));
+    fullscreenBtn.title = isFs ? 'Thoát toàn màn hình (Esc)' : 'Toàn màn hình (F)';
+    fullscreenBtn.setAttribute('aria-label', fullscreenBtn.title);
+    setButtonIcon(fullscreenBtn, isFs ? Minimize : Maximize);
+  }
 
   function setButtonIcon(button, iconDef) {
     if (!button) return;
@@ -251,43 +375,142 @@ import { createFlipClock } from './flipClock.js';
 
   function loadBgState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        bgState = {
-          preset: parsed.preset && BG_PRESETS[parsed.preset] ? parsed.preset : 'white',
-          customImage: typeof parsed.customImage === 'string' ? parsed.customImage : null,
-          imageIsDark: Boolean(parsed.imageIsDark),
-          blur: Number.isFinite(parsed.blur) ? Math.max(0, Math.min(24, parsed.blur)) : 0,
-          dim: Number.isFinite(parsed.dim) ? Math.max(0, Math.min(60, parsed.dim)) : 0,
-          cardGlass: Number.isFinite(parsed.cardGlass)
-            ? Math.max(0, Math.min(100, parsed.cardGlass))
-            : DEFAULT_CARD_GLASS,
-          digitGlass: Number.isFinite(parsed.digitGlass)
-            ? Math.max(0, Math.min(100, parsed.digitGlass))
-            : DEFAULT_DIGIT_GLASS,
-        };
+      const rawV2 = localStorage.getItem(STORAGE_KEY);
+      if (rawV2) {
+        const parsed = JSON.parse(rawV2);
+        if (parsed && typeof parsed === 'object') {
+          const fallbackSource = HN_WALLPAPERS.length ? 'hn' : 'preset';
+          let source = ['hn', 'preset', 'custom'].includes(parsed.source) ? parsed.source : fallbackSource;
+          if (source === 'hn' && !HN_WALLPAPERS.length) source = 'preset';
+          if (source === 'custom' && typeof parsed.customImage !== 'string') source = fallbackSource;
+
+          const intervalNum = Number(parsed.hnIntervalSec);
+          bgState = {
+            source,
+            preset: parsed.preset && BG_PRESETS[parsed.preset] ? parsed.preset : 'white',
+            customImage: typeof parsed.customImage === 'string' ? parsed.customImage : null,
+            imageIsDark: Boolean(parsed.imageIsDark),
+            hnImageIsDark: parsed.hnImageIsDark !== undefined ? Boolean(parsed.hnImageIsDark) : true,
+            blur: Number.isFinite(parsed.blur) ? Math.max(0, Math.min(24, parsed.blur)) : 0,
+            dim: Number.isFinite(parsed.dim) ? Math.max(0, Math.min(60, parsed.dim)) : 0,
+            cardGlass: Number.isFinite(parsed.cardGlass)
+              ? Math.max(0, Math.min(100, parsed.cardGlass))
+              : DEFAULT_CARD_GLASS,
+            digitGlass: Number.isFinite(parsed.digitGlass)
+              ? Math.max(0, Math.min(100, parsed.digitGlass))
+              : DEFAULT_DIGIT_GLASS,
+            hnIntervalSec: VALID_INTERVALS.has(intervalNum) ? intervalNum : DEFAULT_HN_INTERVAL,
+            hnTransition: VALID_TRANSITIONS.has(parsed.hnTransition)
+              ? parsed.hnTransition
+              : DEFAULT_HN_TRANSITION,
+            seasonCycle: parsed.seasonCycle !== undefined ? Boolean(parsed.seasonCycle) : DEFAULT_SEASON_CYCLE,
+            // Khi bật chu kỳ tự đổi mùa, luôn khởi đầu ở Mùa xuân khi mở trang
+            season: (parsed.seasonCycle !== undefined ? Boolean(parsed.seasonCycle) : DEFAULT_SEASON_CYCLE)
+              ? DEFAULT_SEASON
+              : SEASON_IDS.includes(parsed.season)
+                ? parsed.season
+                : DEFAULT_SEASON,
+          };
+          return;
+        }
+      }
+
+      // Kế thừa độ mờ nền và thông số Liquid Glass từ phiên bản trước nếu có
+      const rawV1 = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (rawV1) {
+        const legacy = JSON.parse(rawV1);
+        if (legacy && typeof legacy === 'object') {
+          bgState.blur = Number.isFinite(legacy.blur) ? Math.max(0, Math.min(24, legacy.blur)) : 0;
+          bgState.dim = Number.isFinite(legacy.dim) ? Math.max(0, Math.min(60, legacy.dim)) : 0;
+          if (Number.isFinite(legacy.cardGlass)) {
+            bgState.cardGlass = Math.max(0, Math.min(100, legacy.cardGlass));
+          }
+          if (Number.isFinite(legacy.digitGlass)) {
+            bgState.digitGlass = Math.max(0, Math.min(100, legacy.digitGlass));
+          }
+        }
       }
     } catch {
       // Ignore malformed storage
     }
   }
 
-  function applyBackground() {
-    const hasCustom = Boolean(bgState.customImage);
-    const presetObj = BG_PRESETS[bgState.preset] || BG_PRESETS.white;
-    const isBackdrop = hasCustom || !presetObj.isDefaultWhite;
+  function getClockSyncSlot(intervalSec) {
+    if (activeMode === 'countdown') {
+      const dispSec = Math.ceil(cd.remainingMs / 1000);
+      return Math.ceil(dispSec / intervalSec);
+    }
+    if (activeMode === 'stopwatch') {
+      const dispSec = Math.floor(getStopwatchElapsedMs() / 1000);
+      return Math.floor(dispSec / intervalSec);
+    }
+    const { countdown } = timeService.getSnapshot();
+    const now = countdown.currentSolar;
+    const secOfDay = now.hour * 3600 + now.minute * 60 + now.second;
+    return Math.floor(secOfDay / intervalSec);
+  }
 
-    if (hasCustom) {
-      bgLayer.style.backgroundImage = `url("${bgState.customImage}")`;
-      bgLayer.style.backgroundColor = '#0f172a';
-    } else if (presetObj.css.startsWith('linear-gradient')) {
-      bgLayer.style.backgroundImage = presetObj.css;
-      bgLayer.style.backgroundColor = '#ffffff';
-    } else {
+  function syncSeasonUi() {
+    seasonEffect.setSeason(bgState.season);
+    if (seasonBadge) {
+      seasonBadge.textContent = SEASON_LABELS[bgState.season] || SEASON_LABELS.none;
+    }
+    if (seasonCycleBtn) {
+      const cycleActive = Boolean(bgState.seasonCycle) && bgState.season !== 'none';
+      seasonCycleBtn.classList.toggle('is-active', cycleActive);
+      seasonCycleBtn.setAttribute('aria-pressed', String(cycleActive));
+    }
+    if (seasonGrid) {
+      seasonGrid.querySelectorAll('.season-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.season === bgState.season);
+      });
+    }
+  }
+
+  function advanceCycleSeason() {
+    if (!bgState.seasonCycle || bgState.season === 'none') return;
+    const idx = CYCLE_SEASONS.indexOf(bgState.season);
+    bgState.season = CYCLE_SEASONS[(idx + 1) % CYCLE_SEASONS.length];
+    syncSeasonUi();
+  }
+
+  function syncWallpaperWithClock(animate = true) {
+    const slot = getClockSyncSlot(bgState.hnIntervalSec);
+    const slotChanged = lastSyncedCycleSlot !== null && slot !== lastSyncedCycleSlot;
+    if (lastSyncedCycleSlot === null || animate) {
+      lastSyncedCycleSlot = slot;
+    }
+
+    if (bgState.source === 'hn' && HN_WALLPAPERS.length) {
+      slideshow.syncToSlot(slot, bgState.hnTransition, animate);
+    }
+    if (slotChanged && animate) {
+      advanceCycleSeason();
+    }
+  }
+
+  function applyBackground() {
+    const isHnMode = bgState.source === 'hn' && HN_WALLPAPERS.length > 0;
+    const hasCustom = bgState.source === 'custom' && Boolean(bgState.customImage);
+    const presetObj = BG_PRESETS[bgState.preset] || BG_PRESETS.white;
+    const isBackdrop = isHnMode || hasCustom || !presetObj.isDefaultWhite;
+
+    if (isHnMode) {
       bgLayer.style.backgroundImage = 'none';
-      bgLayer.style.backgroundColor = presetObj.css;
+      bgLayer.style.backgroundColor = '#0f172a';
+      syncWallpaperWithClock(false);
+    } else {
+      slideshow.clear();
+      if (hasCustom) {
+        bgLayer.style.backgroundImage = `url("${bgState.customImage}")`;
+        bgLayer.style.backgroundColor = '#0f172a';
+      } else if (presetObj.css.startsWith('linear-gradient')) {
+        bgLayer.style.backgroundImage = presetObj.css;
+        bgLayer.style.backgroundColor = '#ffffff';
+      } else {
+        bgLayer.style.backgroundImage = 'none';
+        bgLayer.style.backgroundColor = presetObj.css;
+      }
     }
 
     const cardRatio = bgState.cardGlass / 100;
@@ -298,7 +521,12 @@ import { createFlipClock } from './flipClock.js';
     document.documentElement.style.setProperty('--card-glass-blur', `${(1 + cardRatio * 27).toFixed(1)}px`);
     document.documentElement.style.setProperty('--digit-frost', digitRatio.toFixed(2));
 
-    const isDark = (hasCustom ? bgState.imageIsDark : presetObj.isDark) || bgState.dim >= 34;
+    const baseDark = isHnMode
+      ? bgState.hnImageIsDark
+      : hasCustom
+        ? bgState.imageIsDark
+        : presetObj.isDark;
+    const isDark = baseDark || bgState.dim >= 34;
     document.body.classList.toggle('has-backdrop', isBackdrop);
     document.body.classList.toggle('is-dark-bg', isDark);
 
@@ -310,11 +538,25 @@ import { createFlipClock } from './flipClock.js';
     digitGlassRange.value = String(bgState.digitGlass);
     cardGlassValueText.textContent = `${bgState.cardGlass}%`;
     digitGlassValueText.textContent = `${bgState.digitGlass}%`;
+    hnIntervalSelect.value = String(bgState.hnIntervalSec);
+    hnTransitionSelect.value = bgState.hnTransition;
+
+    hnAlbumBtn.disabled = !HN_WALLPAPERS.length;
+    hnNextBtn.disabled = !HN_WALLPAPERS.length;
+    hnAlbumLabel.textContent = HN_WALLPAPERS.length ? `Bộ ảnh HN (${HN_WALLPAPERS.length})` : 'Trống (HN)';
+    hnAlbumBtn.classList.toggle('is-primary', isHnMode);
+    if (!isHnMode) {
+      hnSlideBadge.textContent = HN_WALLPAPERS.length ? `Tạm tắt` : '0/0';
+    }
+
     bgClearImgBtn.classList.toggle('hidden', !hasCustom);
 
     swatchGrid.querySelectorAll('.swatch-btn').forEach((btn) => {
-      btn.classList.toggle('active', !hasCustom && btn.dataset.preset === bgState.preset);
+      btn.classList.toggle('active', !isHnMode && !hasCustom && btn.dataset.preset === bgState.preset);
     });
+
+    seasonEffect.setTheme({ digitFrost: digitRatio, isDark });
+    syncSeasonUi();
   }
 
   function processUploadedImage(file) {
@@ -350,6 +592,7 @@ import { createFlipClock } from './flipClock.js';
         }
         const avgLum = lumSum / (px.length / 4);
 
+        bgState.source = 'custom';
         bgState.customImage = canvas.toDataURL('image/jpeg', 0.86);
         bgState.imageIsDark = avgLum < 145;
         applyBackground();
@@ -377,6 +620,7 @@ import { createFlipClock } from './flipClock.js';
     flipClock.setTime(pad2(displayHour), pad2(now.minute), pad2(now.second), animate);
 
     if (activeMode === 'realtime') {
+      syncWallpaperWithClock(animate);
       if (use24h) {
         subBadge.classList.add('hidden');
       } else {
@@ -424,6 +668,72 @@ import { createFlipClock } from './flipClock.js';
     });
   }
 
+  function renderStageControls() {
+    if (!stageControls) return;
+    const isInteractive = activeMode === 'countdown' || activeMode === 'stopwatch';
+    stageControls.classList.toggle('hidden', !isInteractive);
+    if (!isInteractive) return;
+
+    if (activeMode === 'countdown') {
+      const hasRemaining = cd.remainingMs > 0;
+      const isPausedMidway = !cd.running && hasRemaining && cd.remainingMs < cd.configuredMs;
+      const startLabel = isPausedMidway ? 'Tiếp tục' : 'Bắt đầu';
+
+      stageStartBtn.disabled = cd.running || !hasRemaining;
+      stagePauseBtn.disabled = !cd.running;
+      stageResetBtn.disabled = !cd.running && !cd.finished && cd.remainingMs === cd.configuredMs;
+
+      if (stageStartText) {
+        stageStartText.textContent = startLabel;
+        stageStartText.dataset.text = startLabel;
+      }
+      return;
+    }
+
+    const elapsed = getStopwatchElapsedMs();
+    const startLabel = !sw.running && elapsed > 0 ? 'Tiếp tục' : 'Bắt đầu';
+
+    stageStartBtn.disabled = sw.running;
+    stagePauseBtn.disabled = !sw.running;
+    stageResetBtn.disabled = !sw.running && elapsed === 0 && sw.laps.length === 0;
+
+    if (stageStartText) {
+      stageStartText.textContent = startLabel;
+      stageStartText.dataset.text = startLabel;
+    }
+  }
+
+  function startCountdown() {
+    if (cd.running) return;
+    if (cd.remainingMs <= 0) {
+      cd.configuredMs = readInputsToMs();
+      cd.remainingMs = cd.configuredMs;
+    }
+    if (cd.remainingMs <= 0) return;
+    cd.finished = false;
+    cd.endPerfMs = performance.now() + cd.remainingMs;
+    cd.running = true;
+    renderCountdownControls();
+    updateCountdown(false);
+  }
+
+  function pauseCountdown() {
+    if (!cd.running) return;
+    cd.remainingMs = Math.max(0, cd.endPerfMs - performance.now());
+    cd.running = false;
+    renderCountdownControls();
+    updateCountdown(false);
+  }
+
+  function resetCountdown() {
+    cd.running = false;
+    cd.finished = false;
+    cd.configuredMs = readInputsToMs();
+    cd.remainingMs = cd.configuredMs;
+    renderCountdownControls();
+    updateCountdown(true);
+  }
+
   function renderCountdownControls() {
     const canStart = cd.running || cd.remainingMs > 0;
     cdStartBtn.disabled = !canStart;
@@ -436,6 +746,7 @@ import { createFlipClock } from './flipClock.js';
     }
     setCountdownInputsLocked(cd.running);
     countdownAlert.classList.toggle('hidden', !cd.finished);
+    renderStageControls();
   }
 
   function updateCountdown(animate = true) {
@@ -454,6 +765,7 @@ import { createFlipClock } from './flipClock.js';
       subBadge.classList.add('hidden');
       const parts = formatMsToHMS(cd.remainingMs, cd.running || cd.remainingMs > 0);
       flipClock.setTime(parts.hours, parts.minutes, parts.seconds, animate);
+      syncWallpaperWithClock(animate && cd.running);
     }
   }
 
@@ -505,6 +817,33 @@ import { createFlipClock } from './flipClock.js';
     }
   }
 
+  function startStopwatch() {
+    if (sw.running) return;
+    sw.startPerfMs = performance.now();
+    sw.running = true;
+    renderStopwatchControls();
+    updateStopwatch(false);
+  }
+
+  function pauseStopwatch() {
+    if (!sw.running) return;
+    sw.accumulatedMs += performance.now() - sw.startPerfMs;
+    sw.running = false;
+    renderStopwatchControls();
+    updateStopwatch(false);
+  }
+
+  function resetStopwatch() {
+    sw.running = false;
+    sw.accumulatedMs = 0;
+    sw.startPerfMs = 0;
+    sw.lastLapTotalMs = 0;
+    sw.laps = [];
+    renderStopwatchControls();
+    renderStopwatchLaps();
+    updateStopwatch(true);
+  }
+
   function renderStopwatchControls() {
     const elapsed = getStopwatchElapsedMs();
     if (sw.running) {
@@ -515,6 +854,7 @@ import { createFlipClock } from './flipClock.js';
       setButtonIcon(swStartBtn, Play);
     }
     swLapBtn.disabled = !sw.running;
+    renderStageControls();
   }
 
   function updateStopwatch(animate = true) {
@@ -522,6 +862,7 @@ import { createFlipClock } from './flipClock.js';
     const elapsed = getStopwatchElapsedMs();
     const parts = formatMsToHMS(elapsed, false);
     flipClock.setTime(parts.hours, parts.minutes, parts.seconds, animate);
+    syncWallpaperWithClock(animate && sw.running);
     subBadge.textContent = `.${parts.centiseconds}`;
     subBadge.classList.remove('hidden');
   }
@@ -543,9 +884,12 @@ import { createFlipClock } from './flipClock.js';
       panel.classList.toggle('hidden', key !== nextMode);
     });
 
+    lastSyncedCycleSlot = null;
     if (nextMode === 'realtime') renderRealtime(false);
     else if (nextMode === 'countdown') updateCountdown(false);
     else updateStopwatch(false);
+
+    renderStageControls();
   }
 
   function tickLoop() {
@@ -567,6 +911,17 @@ import { createFlipClock } from './flipClock.js';
     }
   }
 
+  function populateTransitionSelect() {
+    hnTransitionSelect.innerHTML = '';
+    const options = [{ id: 'auto', label: 'Luân phiên mượt (10 kiểu)' }, ...TRANSITION_LIST];
+    for (const item of options) {
+      const opt = document.createElement('option');
+      opt.value = item.id;
+      opt.textContent = item.label;
+      hnTransitionSelect.appendChild(opt);
+    }
+  }
+
   function bootstrap() {
     createIcons({
       icons: {
@@ -575,6 +930,14 @@ import { createFlipClock } from './flipClock.js';
         Home,
         Palette,
         Upload,
+        Images,
+        Maximize,
+        Minimize,
+        Ban,
+        Flower2,
+        Sun,
+        Leaf,
+        Snowflake,
         Clock,
         Hourglass,
         Timer,
@@ -588,12 +951,17 @@ import { createFlipClock } from './flipClock.js';
       },
     });
 
+    populateTransitionSelect();
     loadBgState();
     applyBackground();
+    syncFullscreenButton();
 
-    // Hamburger & Drawer interactions
+    // Hamburger, Fullscreen & Drawer interactions
     menuToggleBtn.addEventListener('click', () => setDrawerOpen(true));
     drawerCloseBtn.addEventListener('click', () => setDrawerOpen(false));
+    fullscreenBtn.addEventListener('click', toggleFullscreen);
+    document.addEventListener('fullscreenchange', syncFullscreenButton);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
 
     document.addEventListener('pointerdown', (e) => {
       wakeHud();
@@ -607,11 +975,25 @@ import { createFlipClock } from './flipClock.js';
     });
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && drawerOpen) {
-        setDrawerOpen(false);
-      } else if (e.key.toLowerCase() === 'm' && !e.target.closest('input')) {
+      if (e.key === 'Escape') {
+        if (getFullscreenElement()) {
+          exitFullscreen();
+        } else if (drawerOpen) {
+          setDrawerOpen(false);
+        }
+        return;
+      }
+
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target.closest('input, select, textarea')) return;
+
+      const lower = e.key.toLowerCase();
+      if (lower === 'f') {
+        e.preventDefault();
+        toggleFullscreen();
+      } else if (lower === 'm') {
         setDrawerOpen(!drawerOpen);
-      } else if (e.code === 'Space' && !e.target.closest('input, button, a')) {
+      } else if (e.code === 'Space' && !e.target.closest('button, a')) {
         if (activeMode === 'countdown') {
           e.preventDefault();
           cdStartBtn.click();
@@ -626,12 +1008,53 @@ import { createFlipClock } from './flipClock.js';
     swatchGrid.addEventListener('click', (e) => {
       const btn = e.target.closest('.swatch-btn');
       if (!btn) return;
+      bgState.source = 'preset';
       bgState.preset = btn.dataset.preset || 'white';
       bgState.customImage = null;
       if (bgState.preset === 'white' && bgState.dim > 0) {
         bgState.dim = 0;
       }
       applyBackground();
+      saveBgState();
+    });
+
+    hnAlbumBtn.addEventListener('click', () => {
+      if (!HN_WALLPAPERS.length) return;
+      bgState.source = 'hn';
+      applyBackground();
+      saveBgState();
+    });
+
+    hnNextBtn.addEventListener('click', () => {
+      if (!HN_WALLPAPERS.length) return;
+      if (bgState.source !== 'hn') {
+        bgState.source = 'hn';
+        applyBackground();
+      }
+      slideshow.nextNow(bgState.hnTransition);
+      advanceCycleSeason();
+      saveBgState();
+    });
+
+    hnIntervalSelect.addEventListener('change', () => {
+      const sec = Number(hnIntervalSelect.value);
+      if (!VALID_INTERVALS.has(sec)) return;
+      bgState.hnIntervalSec = sec;
+      lastSyncedCycleSlot = null;
+      if (HN_WALLPAPERS.length) bgState.source = 'hn';
+      applyBackground();
+      saveBgState();
+    });
+
+    hnTransitionSelect.addEventListener('change', () => {
+      const tx = hnTransitionSelect.value;
+      if (!VALID_TRANSITIONS.has(tx)) return;
+      bgState.hnTransition = tx;
+      if (HN_WALLPAPERS.length) {
+        bgState.source = 'hn';
+        applyBackground();
+        slideshow.nextNow(tx);
+      }
       saveBgState();
     });
 
@@ -643,6 +1066,7 @@ import { createFlipClock } from './flipClock.js';
 
     bgClearImgBtn.addEventListener('click', () => {
       bgState.customImage = null;
+      bgState.source = 'preset';
       bgState.preset = 'white';
       bgState.blur = 0;
       bgState.dim = 0;
@@ -680,6 +1104,30 @@ import { createFlipClock } from './flipClock.js';
       applyBackground();
       saveBgState();
     });
+
+    if (seasonGrid) {
+      seasonGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('.season-btn');
+        if (!btn) return;
+        const nextSeason = btn.dataset.season;
+        if (!SEASON_IDS.includes(nextSeason)) return;
+        bgState.season = nextSeason;
+        bgState.seasonCycle = false;
+        applyBackground();
+        saveBgState();
+      });
+    }
+
+    if (seasonCycleBtn) {
+      seasonCycleBtn.addEventListener('click', () => {
+        bgState.seasonCycle = !bgState.seasonCycle;
+        if (bgState.seasonCycle && bgState.season === 'none') {
+          bgState.season = DEFAULT_SEASON;
+        }
+        applyBackground();
+        saveBgState();
+      });
+    }
 
     // Mode tabs
     modeTabs.forEach((tab) => {
@@ -721,31 +1169,11 @@ import { createFlipClock } from './flipClock.js';
     });
 
     cdStartBtn.addEventListener('click', () => {
-      if (cd.running) {
-        cd.remainingMs = Math.max(0, cd.endPerfMs - performance.now());
-        cd.running = false;
-      } else {
-        if (cd.remainingMs <= 0) {
-          cd.configuredMs = readInputsToMs();
-          cd.remainingMs = cd.configuredMs;
-        }
-        if (cd.remainingMs <= 0) return;
-        cd.finished = false;
-        cd.endPerfMs = performance.now() + cd.remainingMs;
-        cd.running = true;
-      }
-      renderCountdownControls();
-      updateCountdown(false);
+      if (cd.running) pauseCountdown();
+      else startCountdown();
     });
 
-    cdResetBtn.addEventListener('click', () => {
-      cd.running = false;
-      cd.finished = false;
-      cd.configuredMs = readInputsToMs();
-      cd.remainingMs = cd.configuredMs;
-      renderCountdownControls();
-      updateCountdown(true);
-    });
+    cdResetBtn.addEventListener('click', resetCountdown);
 
     dismissAlertBtn.addEventListener('click', () => {
       cd.finished = false;
@@ -764,15 +1192,8 @@ import { createFlipClock } from './flipClock.js';
 
     // Tab 3: Stopwatch
     swStartBtn.addEventListener('click', () => {
-      if (sw.running) {
-        sw.accumulatedMs += performance.now() - sw.startPerfMs;
-        sw.running = false;
-      } else {
-        sw.startPerfMs = performance.now();
-        sw.running = true;
-      }
-      renderStopwatchControls();
-      updateStopwatch(false);
+      if (sw.running) pauseStopwatch();
+      else startStopwatch();
     });
 
     swLapBtn.addEventListener('click', () => {
@@ -788,15 +1209,22 @@ import { createFlipClock } from './flipClock.js';
       renderStopwatchLaps();
     });
 
-    swResetBtn.addEventListener('click', () => {
-      sw.running = false;
-      sw.accumulatedMs = 0;
-      sw.startPerfMs = 0;
-      sw.lastLapTotalMs = 0;
-      sw.laps = [];
-      renderStopwatchControls();
-      renderStopwatchLaps();
-      updateStopwatch(true);
+    swResetBtn.addEventListener('click', resetStopwatch);
+
+    // Stage glass controls (outside below clock for Countdown & Stopwatch)
+    stageStartBtn.addEventListener('click', () => {
+      if (activeMode === 'countdown') startCountdown();
+      else if (activeMode === 'stopwatch') startStopwatch();
+    });
+
+    stagePauseBtn.addEventListener('click', () => {
+      if (activeMode === 'countdown') pauseCountdown();
+      else if (activeMode === 'stopwatch') pauseStopwatch();
+    });
+
+    stageResetBtn.addEventListener('click', () => {
+      if (activeMode === 'countdown') resetCountdown();
+      else if (activeMode === 'stopwatch') resetStopwatch();
     });
 
     // Init
@@ -804,6 +1232,7 @@ import { createFlipClock } from './flipClock.js';
     syncVnClock();
     renderCountdownControls();
     renderStopwatchControls();
+    renderStageControls();
     scheduleHudHide();
     requestAnimationFrame(tickLoop);
   }
