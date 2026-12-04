@@ -180,9 +180,9 @@ import { createTetAudioController } from './audio.js';
     lastTabTargetMs.solar = countdown.solar.targetEpochMs;
     lastTabTargetMs.lunar = countdown.lunar.targetEpochMs;
 
-    // Tab subtitles
-    tabSolarSub.textContent = `01/01/${countdown.solar.targetYear} Dương lịch`;
-    tabLunarSub.textContent = `01/01 Âm · ${countdown.lunar.canChi} (${countdown.lunar.targetDateStr})`;
+    // Tab subtitles (kept concise on 1 line for balanced height)
+    tabSolarSub.textContent = `01/01/${countdown.solar.targetYear} · Dương lịch`;
+    tabLunarSub.textContent = `${countdown.lunar.targetDateStr} · ${countdown.lunar.canChi}`;
 
     // Active header
     if (activeTab === 'solar') {

@@ -263,7 +263,7 @@ export function createFestiveEffects(canvas, options = {}) {
         vy: Math.sin(angle) * speed,
         color,
         tipColor: opts.tipColor ?? '#fffbeb',
-        size: opts.size ?? rand(1.9, 3.0),
+        size: opts.size ?? rand(2.2, 3.4),
         life: 1,
         decay: opts.decay ?? rand(0.0066, 0.011),
         gravity: opts.gravity ?? 0.025,
@@ -622,7 +622,7 @@ export function createFestiveEffects(canvas, options = {}) {
       }
 
       const blink = s.strobe ? 0.58 + 0.42 * Math.sin(now * 0.012 + s.phase) : 1;
-      const alpha = Math.max(0, Math.min(0.86, s.life * 0.95)) * blink;
+      const alpha = Math.max(0, Math.min(0.92, s.life)) * blink;
 
       ctx.save();
       ctx.lineCap = 'round';
@@ -630,9 +630,9 @@ export function createFestiveEffects(canvas, options = {}) {
 
       if (s.trail.length >= 2) {
         // Lớp hào quang mềm phía ngoài
-        ctx.globalAlpha = alpha * 0.24;
+        ctx.globalAlpha = alpha * 0.28;
         ctx.strokeStyle = s.color;
-        ctx.lineWidth = s.size * 2.1;
+        ctx.lineWidth = s.size * 2.55;
         ctx.beginPath();
         for (let t = 0; t < s.trail.length; t++) {
           const pt = s.trail[t];
@@ -644,7 +644,7 @@ export function createFestiveEffects(canvas, options = {}) {
         // Lõi tia lụa sắc nét
         ctx.globalAlpha = alpha;
         ctx.strokeStyle = s.color;
-        ctx.lineWidth = s.size * 0.92;
+        ctx.lineWidth = s.size * 1.12;
         ctx.beginPath();
         for (let t = 0; t < s.trail.length; t++) {
           const pt = s.trail[t];
