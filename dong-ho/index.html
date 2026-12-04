@@ -217,7 +217,7 @@
     <!-- Chu kỳ thay đổi ảnh HN & loại chuyển động đồng bộ đồng hồ -->
     <div class="drawer-block drawer-divider">
       <div class="block-head">
-        <span class="block-label">Đổi nền tự động (HN)</span>
+        <span class="block-label">Đổi nền (Album HN)</span>
         <div class="head-tools">
           <span id="hnSlideBadge" class="slide-badge">0/0</span>
           <button id="hnNextBtn" class="text-reset-btn" type="button" title="Chuyển ngay sang ảnh kế tiếp">Ảnh tiếp</button>
@@ -228,6 +228,7 @@
         <label class="select-field">
           <span>Chu kỳ đổi ảnh</span>
           <select id="hnIntervalSelect" class="glass-select" aria-label="Chu kỳ thay đổi ảnh nền">
+            <option value="0">Thủ công (Tự bấm)</option>
             <option value="10">10 giây</option>
             <option value="15">15 giây</option>
             <option value="30">30 giây</option>
@@ -303,6 +304,37 @@
         <button class="season-btn" type="button" data-season="winter" title="Mùa đông: Tuyết rơi">
           <i data-lucide="snowflake" aria-hidden="true"></i>
           <small>Đông</small>
+        </button>
+      </div>
+    </div>
+
+    <!-- Chu kỳ thổi gió độc lập -->
+    <div class="drawer-block drawer-divider">
+      <div class="block-head">
+        <span class="block-label">Hiệu ứng gió thổi</span>
+        <span id="windStatusBadge" class="slide-badge">1p10s · Trái → Phải</span>
+      </div>
+
+      <div class="wind-row">
+        <label class="select-field wind-select-wrap">
+          <span>Chu kỳ thổi gió</span>
+          <select id="windIntervalSelect" class="glass-select" aria-label="Chu kỳ gió thổi">
+            <option value="0">Tắt gió</option>
+            <option value="20">20 giây</option>
+            <option value="30">30 giây</option>
+            <option value="45">45 giây</option>
+            <option value="60">1 phút</option>
+            <option value="70" selected>1 phút 10 giây</option>
+            <option value="90">1 phút 30 giây</option>
+            <option value="120">2 phút</option>
+            <option value="180">3 phút</option>
+            <option value="300">5 phút</option>
+          </select>
+        </label>
+        <button id="windTestBtn" class="wind-test-btn" type="button"
+          title="Thổi một đợt gió ngay (luân phiên Trái / Phải)">
+          <i data-lucide="wind" aria-hidden="true"></i>
+          <span>Thổi thử</span>
         </button>
       </div>
     </div>

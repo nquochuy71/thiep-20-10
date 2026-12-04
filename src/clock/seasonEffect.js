@@ -501,6 +501,118 @@ export function createSeasonEffect(canvasEl) {
   let lastTimeMs = 0;
   let spawnCarry = 0;
 
+  // Trạng thái luồng gió & các xoáy gió cuốn tròn họa tiết
+  const windState = {
+    active: false,
+    dir: 1, // 1: Trái -> Phải, -1: Phải -> Trái
+    elapsed: 0,
+    duration: 5.4,
+    vortices: [],
+    ribbons: [],
+  };
+
+  function getWindEnvelope(u) {
+    if (u <= 0 || u >= 1) return 0;
+    return Math.sin(Math.PI * Math.pow(u, 0.72));
+  }
+
+  function triggerWind(direction = 1) {
+    if (reducedMotionQuery.matches || !width || !height) return;
+    const dir = direction >= 0 ? 1 : -1;
+    windState.active = true;
+    windState.dir = dir;
+    windState.elapsed = 0;
+
+    const travelSpeed = (width * 1.28) / windState.duration;
+    windState.vortices = [
+      {
+        x: dir > 0 ? -width * 0.1 : width * 1.1,
+        y: height * (0.28 + Math.random() * 0.14),
+        baseY: height * (0.28 + Math.random() * 0.14),
+        vx: dir * travelSpeed,
+        radius: Math.min(280, Math.max(175, width * 0.22)),
+        swirlSign: dir,
+        waveAmp: 26,
+        waveFreq: 1.5,
+        phase: 0,
+      },
+      {
+        x: dir > 0 ? -width * 0.26 : width * 1.26,
+        y: height * (0.6 + Math.random() * 0.14),
+        baseY: height * (0.6 + Math.random() * 0.14),
+        vx: dir * travelSpeed * 1.08,
+        radius: Math.min(260, Math.max(165, width * 0.2)),
+        swirlSign: -dir,
+        waveAmp: 22,
+        waveFreq: 1.75,
+        phase: Math.PI * 0.75,
+      },
+    ];
+
+    // 3 dải xoáy khí mỏng trong suốt uốn nhẹ cuốn tròn theo gió
+    windState.ribbons = [0.28, 0.52, 0.74].map((yRatio, idx) => ({
+      yRatio,
+      amp: 28 + idx * 10,
+      loopRadius: 24 + idx * 8,
+      loopCenterT: 0.42 + (idx % 2) * 0.18,
+      phase: idx * 1.3,
+      width: 1.35 + (idx === 1 ? 0.35 : 0),
+    }));
+  }
+
+  function drawWindSwirlRibbons(windEnv) {
+    if (!windState.ribbons.length || windEnv <= 0.02) return;
+    const u = windState.elapsed / windState.duration;
+    const dir = windState.dir;
+    const baseAlpha = (themeState.isDark ? 0.15 : 0.11) * windEnv;
+
+    for (const rb of windState.ribbons) {
+      const spanStart = clamp(u * 1.35 - 0.35, 0, 1);
+      const spanEnd = clamp(u * 1.35, 0, 1);
+      if (spanEnd <= spanStart + 0.01) continue;
+
+      const steps = 42;
+      const pts = [];
+      for (let s = 0; s <= steps; s++) {
+        const t = spanStart + ((spanEnd - spanStart) * s) / steps;
+        const baseX = dir > 0 ? width * (-0.06 + t * 1.12) : width * (1.06 - t * 1.12);
+        const baseY =
+          height * rb.yRatio +
+          Math.sin(t * Math.PI * 2.2 + rb.phase) * rb.amp;
+
+        // Vòng xoáy tròn nhẹ quanh tâm quỹ đạo của dải gió
+        const distT = (t - rb.loopCenterT) / 0.13;
+        const loopWeight = Math.exp(-distT * distT);
+        const loopAngle = distT * Math.PI * 1.65 * dir;
+        const px = baseX + Math.sin(loopAngle) * rb.loopRadius * loopWeight;
+        const py = baseY + (1 - Math.cos(loopAngle)) * rb.loopRadius * 0.75 * loopWeight;
+        pts.push([px, py]);
+      }
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = rb.width;
+      const first = pts[0];
+      const last = pts[pts.length - 1];
+      const grad = ctx.createLinearGradient(first[0], first[1], last[0], last[1]);
+      const colorRgb = themeState.isDark ? '255, 255, 255' : '125, 165, 212';
+      grad.addColorStop(0, `rgba(${colorRgb}, 0)`);
+      grad.addColorStop(0.45, `rgba(${colorRgb}, ${baseAlpha.toFixed(3)})`);
+      grad.addColorStop(0.85, `rgba(${colorRgb}, ${(baseAlpha * 1.15).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${colorRgb}, 0)`);
+      ctx.strokeStyle = grad;
+
+      ctx.beginPath();
+      ctx.moveTo(first[0], first[1]);
+      for (let k = 1; k < pts.length; k++) {
+        ctx.lineTo(pts[k][0], pts[k][1]);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   function resize() {
     if (!canvasEl || !ctx) return;
     dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -523,19 +635,29 @@ export function createSeasonEffect(canvasEl) {
     sprites = buildSpritesForSeason(activeSeason, themeState.digitFrost, themeState.isDark);
   }
 
-  function createParticle(startY = null) {
+  function createParticle(startY = null, windEnv = 0) {
     if (!sprites.length || !width) return null;
     const spec = sprites[Math.floor(Math.random() * sprites.length)];
-    const size = spec.minSize + Math.random() * (spec.maxSize - spec.minSize);
+    const size = (spec.minSize + Math.random() * (spec.maxSize - spec.minSize)) * 1.32;
     const isWinter = activeSeason === 'winter';
+
+    let x = Math.random() * (width + 40) - 20;
+    let y = startY !== null ? startY : -size - Math.random() * 24;
+
+    // Khi đang có gió thổi mạnh, bổ sung một phần họa tiết từ mép đón gió
+    if (startY === null && windEnv > 0.18 && Math.random() < 0.36) {
+      x = windState.dir > 0 ? -size - Math.random() * 20 : width + size + Math.random() * 20;
+      y = Math.random() * height * 0.78;
+    }
 
     return {
       spec,
       size,
-      x: Math.random() * (width + 40) - 20,
-      y: startY !== null ? startY : -size - Math.random() * 24,
+      x,
+      y,
       vy: (isWinter ? 58 : 74) + Math.random() * (isWinter ? 46 : 56),
       vxBase: (Math.random() - 0.5) * (isWinter ? 18 : 26),
+      windBias: 0.78 + Math.random() * 0.48,
       swayAmp: (isWinter ? 18 : 26) + Math.random() * 24,
       swayFreq: 0.8 + Math.random() * 1.1,
       swayPhase: Math.random() * TWO_PI,
@@ -551,8 +673,8 @@ export function createSeasonEffect(canvasEl) {
   function seedInitialParticles() {
     particles = [];
     if (!sprites.length || !width || !height) return;
-    // Khởi tạo sẵn một lượt rơi nhẹ ở phần trên màn hình khi vừa chọn mùa
-    const initialCount = width < 600 ? 18 : 28;
+    // Khởi tạo sẵn một lượt rơi nhẹ ở phần trên màn hình khi vừa chọn mùa (-20% số lượng)
+    const initialCount = width < 600 ? 14 : 22;
     for (let i = 0; i < initialCount; i++) {
       const p = createParticle(Math.random() * height * 0.72);
       if (p) particles.push(p);
@@ -578,19 +700,40 @@ export function createSeasonEffect(canvasEl) {
     const dt = Math.min(0.05, Math.max(0, (nowMs - lastTimeMs) / 1000));
     lastTimeMs = nowMs;
 
-    const spawnRate = width < 600 ? 11 : 15; // 11-15 họa tiết / giây (trong khoảng 10-20/giây)
+    let windEnv = 0;
+    if (windState.active && !reducedMotionQuery.matches) {
+      windState.elapsed += dt;
+      if (windState.elapsed >= windState.duration) {
+        windState.active = false;
+        windState.vortices = [];
+        windState.ribbons = [];
+      } else {
+        windEnv = getWindEnvelope(windState.elapsed / windState.duration);
+        for (const v of windState.vortices) {
+          v.x += v.vx * dt;
+          v.phase += v.waveFreq * dt;
+          v.y = v.baseY + Math.sin(v.phase) * v.waveAmp;
+        }
+      }
+    }
+
+    const spawnRate = width < 600 ? 8.8 : 12; // Giảm 20% mật độ so với 11-15/giây trước đó
     if (!reducedMotionQuery.matches) {
       spawnCarry += dt * spawnRate;
       while (spawnCarry >= 1) {
         spawnCarry -= 1;
-        if (particles.length < 180) {
-          const p = createParticle(null);
+        if (particles.length < 152) {
+          const p = createParticle(null, windEnv);
           if (p) particles.push(p);
         }
       }
     }
 
     ctx.clearRect(0, 0, width, height);
+
+    if (windEnv > 0.01) {
+      drawWindSwirlRibbons(windEnv);
+    }
 
     const fadeZoneTop = 36;
     const fadeZoneBottom = Math.max(80, height * 0.14);
@@ -600,13 +743,42 @@ export function createSeasonEffect(canvasEl) {
 
       if (!reducedMotionQuery.matches) {
         p.age += dt;
-        p.y += p.vy * dt;
-        p.x += (p.vxBase + Math.sin(p.age * p.swayFreq + p.swayPhase) * p.swayAmp) * dt;
-        p.angle += p.spin * dt;
-        p.flutterPhase += p.flutterSpeed * dt;
+
+        let windVx = 0;
+        let windVy = 0;
+        let windSpin = 0;
+        if (windEnv > 0.001) {
+          windVx = windState.dir * (165 * windEnv * p.windBias);
+          windVy = -26 * windEnv * p.windBias;
+          windSpin = windState.dir * 1.35 * windEnv;
+
+          for (const v of windState.vortices) {
+            const dx = p.x - v.x;
+            const dy = p.y - v.y;
+            const distSq = dx * dx + dy * dy;
+            const rSq = v.radius * v.radius;
+            if (distSq > 4 && distSq < rSq) {
+              const dist = Math.sqrt(distSq);
+              const falloff = 1 - dist / v.radius;
+              const strength = falloff * falloff * windEnv;
+              const tx = -dy / dist;
+              const ty = dx / dist;
+              const swirlSpeed = 235 * strength * v.swirlSign;
+              const radialSpeed = 48 * strength * (dist > v.radius * 0.35 ? -1 : 0.45);
+              windVx += tx * swirlSpeed + (dx / dist) * radialSpeed;
+              windVy += ty * swirlSpeed + (dy / dist) * radialSpeed;
+              windSpin += v.swirlSign * 2.4 * strength;
+            }
+          }
+        }
+
+        p.y += (p.vy + windVy) * dt;
+        p.x += (p.vxBase + Math.sin(p.age * p.swayFreq + p.swayPhase) * p.swayAmp + windVx) * dt;
+        p.angle += (p.spin + windSpin) * dt;
+        p.flutterPhase += (p.flutterSpeed + windEnv * 1.4) * dt;
       }
 
-      if (p.y > height + p.size * 1.4 || p.x < -80 || p.x > width + 80) {
+      if (p.y > height + p.size * 1.5 || p.x < -140 || p.x > width + 140) {
         particles.splice(i, 1);
         continue;
       }
@@ -693,5 +865,6 @@ export function createSeasonEffect(canvasEl) {
   return {
     setSeason,
     setTheme,
+    triggerWind,
   };
 }

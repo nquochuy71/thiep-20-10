@@ -77,7 +77,34 @@ export function createFlipClock({ hoursEl, minutesEl, secondsEl }) {
     updateUnit('seconds', secondsStr, animate);
   }
 
+  function triggerWindSway(direction = 1) {
+    if (reducedMotion) return;
+    const order = direction >= 0 ? ['hours', 'minutes', 'seconds'] : ['seconds', 'minutes', 'hours'];
+    const animClass = direction >= 0 ? 'is-wind-right' : 'is-wind-left';
+
+    order.forEach((key, idx) => {
+      const card = cards[key];
+      if (!card) return;
+      if (card._windTimer) {
+        clearTimeout(card._windTimer);
+        card._windTimer = null;
+      }
+      const delayMs = idx * 140;
+      card.classList.remove('is-wind-right', 'is-wind-left');
+      card.style.setProperty('--wind-delay', `${delayMs}ms`);
+      void card.offsetWidth;
+      card.classList.add(animClass);
+
+      card._windTimer = setTimeout(() => {
+        card.classList.remove('is-wind-right', 'is-wind-left');
+        card.style.removeProperty('--wind-delay');
+        card._windTimer = null;
+      }, 4500 + delayMs);
+    });
+  }
+
   return {
     setTime,
+    triggerWindSway,
   };
 }

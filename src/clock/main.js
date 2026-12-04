@@ -14,6 +14,7 @@ import {
   Sun,
   Leaf,
   Snowflake,
+  Wind,
   Clock,
   Hourglass,
   Timer,
@@ -39,7 +40,7 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
   const STORAGE_KEY = 'thiep_clock_bg_v2';
   const LEGACY_STORAGE_KEY = 'thiep_clock_bg_v1';
   const HUD_IDLE_MS = 10000;
-  const VALID_INTERVALS = new Set([10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600]);
+  const VALID_INTERVALS = new Set([0, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600]);
   const VALID_TRANSITIONS = new Set(['auto', ...TRANSITION_LIST.map((t) => t.id)]);
 
   const BG_PRESETS = {
@@ -79,6 +80,9 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
   const seasonGrid = $('#seasonGrid');
   const seasonBadge = $('#seasonBadge');
   const seasonCycleBtn = $('#seasonCycleBtn');
+  const windIntervalSelect = $('#windIntervalSelect');
+  const windStatusBadge = $('#windStatusBadge');
+  const windTestBtn = $('#windTestBtn');
 
   const modeTabs = Array.from(document.querySelectorAll('.mode-tab'));
   const panels = {
@@ -158,6 +162,8 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
   const DEFAULT_HN_TRANSITION = 'auto';
   const DEFAULT_SEASON = 'spring';
   const DEFAULT_SEASON_CYCLE = true;
+  const DEFAULT_WIND_INTERVAL = 70; // 1 phút 10 giây độc lập với chu kỳ đổi ảnh
+  const VALID_WIND_INTERVALS = new Set([0, 20, 30, 45, 60, 70, 90, 120, 180, 300]);
   const CYCLE_SEASONS = ['spring', 'summer', 'autumn', 'winter'];
   const SEASON_LABELS = {
     none: 'Đang tắt',
@@ -178,13 +184,17 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
     cardGlass: DEFAULT_CARD_GLASS,
     digitGlass: DEFAULT_DIGIT_GLASS,
     hnIntervalSec: DEFAULT_HN_INTERVAL,
+    hnManualIndex: 0,
     hnTransition: DEFAULT_HN_TRANSITION,
     season: DEFAULT_SEASON,
     seasonCycle: DEFAULT_SEASON_CYCLE,
+    windIntervalSec: DEFAULT_WIND_INTERVAL,
   };
 
   let chimeCtx = null;
   let lastSyncedCycleSlot = null;
+  let lastWindSlot = null;
+  let nextWindDir = 1; // 1: Trái -> Phải, -1: Phải -> Trái
   const seasonEffect = createSeasonEffect(seasonCanvas);
 
   const slideshow = createBgSlideshow({
@@ -202,6 +212,7 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
       }
     },
     onSlideChange: (index, total) => {
+      bgState.hnManualIndex = index;
       hnSlideBadge.textContent = total ? `${index + 1}/${total}` : '0/0';
     },
   });
@@ -385,6 +396,14 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
           if (source === 'custom' && typeof parsed.customImage !== 'string') source = fallbackSource;
 
           const intervalNum = Number(parsed.hnIntervalSec);
+          const rawWind = parsed.windIntervalSec !== undefined ? parsed.windIntervalSec : parsed.windInterval;
+          let windSec = DEFAULT_WIND_INTERVAL;
+          if (rawWind === 'off' || rawWind === 0 || rawWind === '0') {
+            windSec = 0;
+          } else if (Number.isFinite(Number(rawWind)) && VALID_WIND_INTERVALS.has(Number(rawWind))) {
+            windSec = Number(rawWind);
+          }
+
           bgState = {
             source,
             preset: parsed.preset && BG_PRESETS[parsed.preset] ? parsed.preset : 'white',
@@ -400,6 +419,7 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
               ? Math.max(0, Math.min(100, parsed.digitGlass))
               : DEFAULT_DIGIT_GLASS,
             hnIntervalSec: VALID_INTERVALS.has(intervalNum) ? intervalNum : DEFAULT_HN_INTERVAL,
+            hnManualIndex: Number.isFinite(parsed.hnManualIndex) ? Math.max(0, Math.floor(parsed.hnManualIndex)) : 0,
             hnTransition: VALID_TRANSITIONS.has(parsed.hnTransition)
               ? parsed.hnTransition
               : DEFAULT_HN_TRANSITION,
@@ -410,6 +430,7 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
               : SEASON_IDS.includes(parsed.season)
                 ? parsed.season
                 : DEFAULT_SEASON,
+            windIntervalSec: windSec,
           };
           return;
         }
@@ -474,18 +495,79 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
     syncSeasonUi();
   }
 
+  function formatDurationShort(sec) {
+    if (sec < 60) return `${sec}s`;
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return s ? `${m}p${s}s` : `${m}p`;
+  }
+
+  function syncWindUi() {
+    if (windIntervalSelect) {
+      windIntervalSelect.value = String(bgState.windIntervalSec);
+    }
+    if (windStatusBadge) {
+      if (!bgState.windIntervalSec) {
+        windStatusBadge.textContent = 'Đang tắt';
+      } else {
+        const dirText = nextWindDir > 0 ? 'Trái → Phải' : 'Phải → Trái';
+        windStatusBadge.textContent = `${formatDurationShort(bgState.windIntervalSec)} · ${dirText}`;
+      }
+    }
+  }
+
+  function triggerWindGust() {
+    const dir = nextWindDir;
+    nextWindDir = dir > 0 ? -1 : 1;
+    seasonEffect.triggerWind(dir);
+    flipClock.triggerWindSway(dir);
+    syncWindUi();
+  }
+
+  function getWindSlot(windSec) {
+    if (!windSec) return 0;
+    if (activeMode === 'realtime') {
+      const vnEpochSec = Math.floor((timeService.getNowEpochMs() + 7 * 3600 * 1000) / 1000);
+      return Math.floor(vnEpochSec / windSec);
+    }
+    return getClockSyncSlot(windSec);
+  }
+
   function syncWallpaperWithClock(animate = true) {
-    const slot = getClockSyncSlot(bgState.hnIntervalSec);
-    const slotChanged = lastSyncedCycleSlot !== null && slot !== lastSyncedCycleSlot;
-    if (lastSyncedCycleSlot === null || animate) {
-      lastSyncedCycleSlot = slot;
+    // 1. Luồng đổi ảnh & đổi mùa theo chu kỳ ảnh (0 = Thủ công, không tự đổi)
+    if (bgState.hnIntervalSec > 0) {
+      const slot = getClockSyncSlot(bgState.hnIntervalSec);
+      const slotChanged = lastSyncedCycleSlot !== null && slot !== lastSyncedCycleSlot;
+      if (lastSyncedCycleSlot === null || animate) {
+        lastSyncedCycleSlot = slot;
+      }
+
+      if (bgState.source === 'hn' && HN_WALLPAPERS.length) {
+        slideshow.syncToSlot(slot, bgState.hnTransition, animate);
+      }
+      if (slotChanged && animate) {
+        advanceCycleSeason();
+      }
+    } else {
+      lastSyncedCycleSlot = null;
+      if (bgState.source === 'hn' && HN_WALLPAPERS.length) {
+        slideshow.ensureIndex(bgState.hnManualIndex, bgState.hnTransition);
+      }
     }
 
-    if (bgState.source === 'hn' && HN_WALLPAPERS.length) {
-      slideshow.syncToSlot(slot, bgState.hnTransition, animate);
-    }
-    if (slotChanged && animate) {
-      advanceCycleSeason();
+    // 2. Luồng chu kỳ thổi gió hoàn toàn độc lập
+    const windSec = bgState.windIntervalSec;
+    if (windSec > 0) {
+      const wSlot = getWindSlot(windSec);
+      const windChanged = lastWindSlot !== null && wSlot !== lastWindSlot;
+      if (lastWindSlot === null || animate) {
+        lastWindSlot = wSlot;
+      }
+      if (windChanged && animate) {
+        triggerWindGust();
+      }
+    } else {
+      lastWindSlot = null;
     }
   }
 
@@ -557,6 +639,7 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
 
     seasonEffect.setTheme({ digitFrost: digitRatio, isDark });
     syncSeasonUi();
+    syncWindUi();
   }
 
   function processUploadedImage(file) {
@@ -885,6 +968,7 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
     });
 
     lastSyncedCycleSlot = null;
+    lastWindSlot = null;
     if (nextMode === 'realtime') renderRealtime(false);
     else if (nextMode === 'countdown') updateCountdown(false);
     else updateStopwatch(false);
@@ -938,6 +1022,7 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
         Sun,
         Leaf,
         Snowflake,
+        Wind,
         Clock,
         Hourglass,
         Timer,
@@ -1127,6 +1212,21 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
         applyBackground();
         saveBgState();
       });
+    }
+
+    if (windIntervalSelect) {
+      windIntervalSelect.addEventListener('change', () => {
+        const sec = Number(windIntervalSelect.value);
+        if (!VALID_WIND_INTERVALS.has(sec)) return;
+        bgState.windIntervalSec = sec;
+        lastWindSlot = null;
+        applyBackground();
+        saveBgState();
+      });
+    }
+
+    if (windTestBtn) {
+      windTestBtn.addEventListener('click', triggerWindGust);
     }
 
     // Mode tabs

@@ -1087,6 +1087,43 @@ body.hud-idle .hamburger-btn {
   font-weight: 700;
 }
 
+.wind-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.wind-select-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.wind-test-btn {
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 12px;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--text-main);
+  font-size: 0.74rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: transform 0.16s ease, background 0.2s ease;
+}
+
+.wind-test-btn:hover {
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.94);
+}
+
+.wind-test-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
 .slider-field {
   display: flex;
   flex-direction: column;
@@ -1141,6 +1178,9 @@ body.hud-idle .hamburger-btn {
 }
 
 .flip-card {
+  --wind-tilt: 7.5deg;
+  --wind-roll: 2.2deg;
+  --wind-shift: 10px;
   width: 100%;
   aspect-ratio: 1 / 1.04;
   min-height: 132px;
@@ -1148,9 +1188,54 @@ body.hud-idle .hamburger-btn {
   border: 1.5px solid var(--glass-border);
   overflow: hidden;
   position: relative;
+  transform-origin: 50% 42%;
   backdrop-filter: blur(var(--card-glass-blur, 3.7px)) saturate(150%) contrast(1.03) brightness(1.03);
   -webkit-backdrop-filter: blur(var(--card-glass-blur, 3.7px)) saturate(150%) contrast(1.03) brightness(1.03);
   box-shadow: var(--glass-shadow);
+}
+
+.flip-card.is-wind-right {
+  animation: card-wind-right 4300ms cubic-bezier(0.36, 0, 0.25, 1) var(--wind-delay, 0ms) both;
+}
+
+.flip-card.is-wind-left {
+  animation: card-wind-left 4300ms cubic-bezier(0.36, 0, 0.25, 1) var(--wind-delay, 0ms) both;
+}
+
+@keyframes card-wind-right {
+  0%, 100% {
+    transform: perspective(1400px) rotateY(0deg) rotateZ(0deg) rotateX(0deg) translate3d(0, 0, 0);
+  }
+  18% {
+    transform: perspective(1400px) rotateY(var(--wind-tilt)) rotateZ(var(--wind-roll)) rotateX(2.5deg) translate3d(var(--wind-shift), -4px, 0);
+  }
+  38% {
+    transform: perspective(1400px) rotateY(calc(var(--wind-tilt) * -0.35)) rotateZ(calc(var(--wind-roll) * -0.4)) rotateX(-1deg) translate3d(calc(var(--wind-shift) * -0.35), 1px, 0);
+  }
+  58% {
+    transform: perspective(1400px) rotateY(calc(var(--wind-tilt) * 0.45)) rotateZ(calc(var(--wind-roll) * 0.45)) rotateX(1deg) translate3d(calc(var(--wind-shift) * 0.4), -1.5px, 0);
+  }
+  78% {
+    transform: perspective(1400px) rotateY(calc(var(--wind-tilt) * -0.15)) rotateZ(calc(var(--wind-roll) * -0.15)) rotateX(0deg) translate3d(calc(var(--wind-shift) * -0.15), 0, 0);
+  }
+}
+
+@keyframes card-wind-left {
+  0%, 100% {
+    transform: perspective(1400px) rotateY(0deg) rotateZ(0deg) rotateX(0deg) translate3d(0, 0, 0);
+  }
+  18% {
+    transform: perspective(1400px) rotateY(calc(var(--wind-tilt) * -1)) rotateZ(calc(var(--wind-roll) * -1)) rotateX(2.5deg) translate3d(calc(var(--wind-shift) * -1), -4px, 0);
+  }
+  38% {
+    transform: perspective(1400px) rotateY(calc(var(--wind-tilt) * 0.35)) rotateZ(calc(var(--wind-roll) * 0.4)) rotateX(-1deg) translate3d(calc(var(--wind-shift) * 0.35), 1px, 0);
+  }
+  58% {
+    transform: perspective(1400px) rotateY(calc(var(--wind-tilt) * -0.45)) rotateZ(calc(var(--wind-roll) * -0.45)) rotateX(1deg) translate3d(calc(var(--wind-shift) * -0.4), -1.5px, 0);
+  }
+  78% {
+    transform: perspective(1400px) rotateY(calc(var(--wind-tilt) * 0.15)) rotateZ(calc(var(--wind-roll) * 0.15)) rotateX(0deg) translate3d(calc(var(--wind-shift) * 0.15), 0, 0);
+  }
 }
 
 /* Viền ánh thủy tinh sắc nét + khúc xạ mép nhẹ không gây đục bề mặt */
@@ -1569,6 +1654,9 @@ body.hud-idle .hamburger-btn {
   }
 
   .flip-card {
+    --wind-tilt: 5deg;
+    --wind-roll: 1.5deg;
+    --wind-shift: 5px;
     min-height: 112px;
     border-radius: 22px;
   }
@@ -1619,6 +1707,8 @@ body.hud-idle .hamburger-btn {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .flip-card.is-wind-right,
+  .flip-card.is-wind-left,
   .flip-card.is-flipping .flip-top,
   .flip-card.is-flipping .flip-bottom,
   .flip-card.is-flipping .flip-flap-top,

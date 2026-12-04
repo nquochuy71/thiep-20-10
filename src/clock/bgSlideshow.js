@@ -295,11 +295,22 @@ export function createBgSlideshow({ bgLayer, wallpapers, onBrightnessResolved, o
     showIndex(targetIdx, transitionMode, animate && changed);
   }
 
+  function ensureIndex(fallbackIndex, transitionMode) {
+    if (!wallpapers.length) return;
+    lastSlot = null;
+    if (activeIndex !== null && activeSlideEl && activeSlideEl.parentElement === bgLayer) {
+      return;
+    }
+    showIndex(fallbackIndex || 0, transitionMode, false);
+  }
+
   function nextNow(transitionMode) {
     if (!wallpapers.length) return;
-    manualOffset += 1;
-    const baseSlot = lastSlot ?? 0;
-    showIndex(baseSlot + manualOffset, transitionMode, true);
+    const nextIdx = activeIndex !== null ? activeIndex + 1 : 0;
+    if (lastSlot !== null) {
+      manualOffset = nextIdx - lastSlot;
+    }
+    showIndex(nextIdx, transitionMode, true);
   }
 
   function clear() {
@@ -314,6 +325,7 @@ export function createBgSlideshow({ bgLayer, wallpapers, onBrightnessResolved, o
 
   return {
     syncToSlot,
+    ensureIndex,
     nextNow,
     clear,
     getTotal: () => wallpapers.length,
