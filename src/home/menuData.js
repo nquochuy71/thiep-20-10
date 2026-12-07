@@ -11,6 +11,16 @@ export function getMenuItems(nowEpochMs = Date.now()) {
 
   return [
     {
+      id: 'tro-choi-tet',
+      title: 'Trò chơi ngày Tết',
+      subtitle: 'Lô tô 60 số · Chơi cùng nhau',
+      badge: 'Lô tô',
+      href: '/tro-choi-tet',
+      icon: 'dices',
+      theme: 'games',
+      ariaLabel: 'Mở Trò chơi ngày Tết',
+    },
+    {
       id: 'dem-nguoc-tet',
       title: 'Đếm ngược Tết',
       subtitle: 'Tết Tây & Tết Ta',

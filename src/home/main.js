@@ -6,6 +6,7 @@ import {
   Clock,
   ArrowUpRight,
   LayoutGrid,
+  Dices,
 } from 'lucide';
 import { getMenuItems } from './menuData.js';
 
@@ -76,6 +77,7 @@ import { getMenuItems } from './menuData.js';
         Clock,
         ArrowUpRight,
         LayoutGrid,
+        Dices,
       },
     });
   }

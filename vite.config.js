@@ -1,4 +1,4 @@
-import { readdirSync } from 'fs';
+import { existsSync, readdirSync } from 'fs';
 import { extname, resolve } from 'path';
 import { defineConfig } from 'vite';
 import { getCountdownSnapshot } from './src/tet/lunar.js';
@@ -43,6 +43,7 @@ function localApiAndCleanUrlsPlugin() {
     ['/dem-nguoc-tet', '/dem-nguoc-tet/index.html'],
     ['/sinh-nhat', '/sinh-nhat/index.html'],
     ['/dong-ho', '/dong-ho/index.html'],
+    ['/tro-choi-tet', '/tro-choi-tet.html'],
   ]);
 
   const attach = (middlewares) => {
@@ -92,8 +93,11 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         demNguocTet: resolve(__dirname, 'dem-nguoc-tet/index.html'),
-        sinhNhat: resolve(__dirname, 'sinh-nhat/index.html'),
+        ...(existsSync(resolve(__dirname, 'sinh-nhat/index.html')) && {
+          sinhNhat: resolve(__dirname, 'sinh-nhat/index.html'),
+        }),
         dongHo: resolve(__dirname, 'dong-ho/index.html'),
+        troChoiTet: resolve(__dirname, 'tro-choi-tet.html'),
       },
     },
   },
