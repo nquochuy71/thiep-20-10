@@ -13,11 +13,12 @@ export function getMenuItems(nowEpochMs = Date.now()) {
     {
       id: 'tro-choi-tet',
       title: 'Trò chơi ngày Tết',
-      subtitle: 'Lô tô 60 số · Chơi cùng nhau',
+      subtitle: 'Lô tô 50 số · Chơi cùng nhau',
       badge: 'Lô tô',
       href: '/tro-choi-tet',
       icon: 'dices',
       theme: 'games',
+      requiresAuth: true,
       ariaLabel: 'Mở Trò chơi ngày Tết',
     },
     {
@@ -28,6 +29,7 @@ export function getMenuItems(nowEpochMs = Date.now()) {
       href: '/dem-nguoc-tet',
       icon: 'calendar-clock',
       theme: 'tet',
+      requiresAuth: true,
       ariaLabel: 'Mở trang Đếm ngược Tết Tây và Tết Ta',
     },
     {
@@ -48,6 +50,7 @@ export function getMenuItems(nowEpochMs = Date.now()) {
       href: '/dong-ho',
       icon: 'clock',
       theme: 'clock',
+      requiresAuth: true,
       ariaLabel: 'Mở trang Đồng hồ Liquid Glass với 3 chế độ',
     },
   ];

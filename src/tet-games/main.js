@@ -1,43 +1,55 @@
 import {
   createIcons, ArrowLeft, ArrowRight, ArrowUpRight, Bell, Check, ChevronRight, CircleAlert, CircleCheck,
-  Dices, Eye, EyeOff, Info, LayoutDashboard, LockKeyhole, LogOut, Menu, Pause, Play, Plus, RotateCw,
-  Search, Send, SmilePlus, Ticket, TicketCheck, Trophy, UsersRound, WifiOff, X,
+  Dices, Eye, EyeOff, Info, LayoutDashboard, LockKeyhole, LogOut, Menu, Music, Music2, Pause, Play, Plus, RotateCw,
+  Search, Send, SmilePlus, Ticket, TicketCheck, Trophy, UsersRound, Volume2, VolumeX, WifiOff, X,
 } from 'lucide';
 import * as api from './api.js';
 import {
-  adminView, esc, icon, lobbyView, loginView, playerForm, playerView, reactionPicker,
-  reactionsRemaining, ticketOptions, twoDigits,
+  adminView, esc, icon, lobbyView, playerForm, playerView, reactionPicker,
+  reactionLimit, reactionsRemaining, ticketOptions, twoDigits,
 } from './views.js';
 import { celebrateRound, dropReaction } from './live-effects.js';
+import { canPlayRoundVoice, setNumberAudio, stopNumberAudio, syncNumberAudio } from './number-audio.js';
+import { voiceLines, voiceLineSettings } from './voice-script.js';
+import { guardProtectedPage, requireLogin, signOut } from '../auth/client.js';
 import './style.css';
 
 const icons = {
   ArrowLeft, ArrowRight, ArrowUpRight, Bell, Check, ChevronRight, CircleAlert, CircleCheck, Dices, Eye,
   EyeOff, Info, LayoutDashboard, LockKeyhole, LogOut, Menu, Pause, Play, Plus, RotateCw, Search, Send, SmilePlus,
-  Ticket, TicketCheck, Trophy, UsersRound, WifiOff, X,
+  Music, Music2, Ticket, TicketCheck, Trophy, UsersRound, Volume2, VolumeX, WifiOff, X,
 };
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const toasts = document.querySelector('#toasts');
 const drawAnnouncer = document.querySelector('#draw-announcer');
 const liveEffects = document.querySelector('#live-effects');
+const liveReactions = document.querySelector('#live-reactions');
+const backgroundMusicAudio = new Audio('/loto-music/background.mp3');
+backgroundMusicAudio.loop = true;
+backgroundMusicAudio.preload = 'none';
+backgroundMusicAudio.volume = 0.3;
+let backgroundMusicFailed = false;
 
 const state = {
-  ready: false, profile: null, games: [], configMissing: !api.supabase,
-  loginUser: '', loginBusy: false, authError: '', route: 'lobby', panel: 'round',
+  ready: false, profile: null, games: [], route: 'lobby', panel: 'round', authError: '',
   busy: false, gameReady: false, peopleReady: false, gameError: '', peopleError: '',
-  round: null, permission: null, covers: [], ticket: null, board: [], waitingHints: [], players: [],
+  round: null, permission: null, covers: [], ticket: null, board: [], waitingHints: [], players: [], roster: [], selectedCount: 0,
+  roundHistory: [], historyReady: false, historyError: '',
   reactionSending: false,
-  speedDraft: null, messageDraft: '', search: '', markUpdates: new Set(),
+  numberAudio: false, backgroundMusic: false,
+  newRoundDraft: {}, timingDraft: {}, messageDraft: '', search: '', markUpdates: new Set(),
 };
 
 let previousMarkup = '';
+let revealTimer;
 let identityRevision = 0;
 let gameRevision = 0;
 let gameRequest = null;
 let refreshAgain = false;
 let refreshTimer;
 let peopleRequest = null;
+let historyRequest = null;
 let realtimeChannel = null;
 let broadcastChannel = null;
 let realtimeKey = '';
@@ -51,7 +63,8 @@ const inGame = () => state.profile && state.route !== 'lobby';
 
 function paint() {
   if (!state.ready) return;
-  const markup = !state.profile ? loginView(state) : state.route === 'lobby' ? lobbyView(state)
+  const markup = !state.profile ? `<main class="boot"><div><p role="alert">${esc(state.authError)}</p>
+    <a href="/">Về trang chủ</a></div></main>` : state.route === 'lobby' ? lobbyView(state)
     : isAdmin() ? adminView(state) : playerView(state);
   if (markup === previousMarkup) return;
 
@@ -61,10 +74,13 @@ function paint() {
     ? [active.selectionStart, active.selectionEnd] : null;
   previousMarkup = markup;
   app.innerHTML = markup;
+  renderMusicDock();
+  scheduleRevealPaint();
   const live = Boolean(app.querySelector('.live-page'));
   document.body.classList.toggle('live-view', live);
   liveEffects.hidden = !live;
-  if (!live) liveEffects.replaceChildren();
+  liveReactions.hidden = !live;
+  if (!live) clearRoundEffects();
   createIcons({ icons, root: app });
   if (focusKey) {
     const replacement = app.querySelector(`[data-focus="${CSS.escape(focusKey)}"]`);
@@ -73,6 +89,36 @@ function paint() {
       replacement.setSelectionRange(...selection);
     }
   }
+}
+
+function scheduleRevealPaint() {
+  clearTimeout(revealTimer);
+  const revealAt = Date.parse(state.round?.voice_call?.reveal_at ?? '');
+  if (!Number.isFinite(revealAt) || !state.round?.voiceClock) return;
+  const now = state.round.voiceClock.serverMs + performance.now() - state.round.voiceClock.sampleMs;
+  const delay = revealAt - now;
+  if (delay > 0 && delay < 120_000) revealTimer = setTimeout(() => { previousMarkup = ''; paint(); }, delay + 25);
+}
+
+function renderMusicDock() {
+  const configuredVolume = Number(state.musicVolumeDraft ?? state.round?.background_music_volume ?? 30);
+  backgroundMusicAudio.volume = Math.min(100, Math.max(0, configuredVolume)) / 100;
+  const active = Boolean(inGame() && state.round?.background_music_enabled && state.backgroundMusic);
+  if (!active) {
+    backgroundMusicAudio.pause();
+    backgroundMusicAudio.currentTime = 0;
+    return;
+  }
+  if (backgroundMusicFailed || !backgroundMusicAudio.paused) return;
+  void backgroundMusicAudio.play().catch(() => {
+    backgroundMusicFailed = true;
+    toast('Chưa tải được file nhạc nền MP3.', 'error');
+  });
+}
+
+function clearRoundEffects() {
+  liveEffects.replaceChildren();
+  for (const lane of liveReactions.children) lane.replaceChildren();
 }
 
 function toast(message, kind = 'info') {
@@ -95,19 +141,54 @@ function toast(message, kind = 'info') {
 
 function friendlyError(error, fallback) {
   const message = `${error?.code ?? ''} ${error?.message ?? ''}`.toLowerCase();
+  if (message.includes('mark_mode_not_allowed')) return 'Quản trị viên đã khóa quyền đổi chế độ.';
+  if (message.includes('voice_cooldown')) return 'Chờ đọc xong số hiện tại rồi gọi số tiếp theo.';
+  if (message.includes('voice_settings_locked')) return 'Hãy tạm dừng ván để đổi cài đặt đọc số.';
   if (/already selected|unique|duplicate|ticket limit|23505/.test(message)) return 'Phiếu vừa có người chọn hoặc bạn đã có phiếu. Danh sách đã được cập nhật.';
   if (/selection is locked|access required|42501/.test(message)) return 'Bạn chưa có quyền thực hiện. Hãy kiểm tra lại với quản trị viên.';
   if (/locked once|when play starts|switching is disabled|session is closed/.test(message)) return 'Thao tác này đã khóa theo trạng thái ván.';
   if (/not been drawn|manual marking/.test(message)) return 'Chỉ đánh dấu thủ công những số đã được gọi.';
-  if (message.includes('reaction_limit')) return 'Bạn đã dùng hết 5 lượt thả cảm xúc trong ván này.';
+  if (message.includes('reaction_limit')) return `Bạn đã dùng hết ${reactionLimit} lượt thả cảm xúc trong ván này.`;
   if (message.includes('round_not_playing')) return 'Bạn có thể thả cảm xúc khi ván đang chơi.';
-  if (message.includes('reaction_not_allowed')) return 'Hãy chọn phiếu để tham gia thả cảm xúc.';
+  if (message.includes('reaction_not_allowed')) return 'Bạn chưa có quyền thả cảm xúc trong ván này.';
   if (/username_taken/.test(message)) return 'Tên đăng nhập này đã được dùng.';
-  if (/weak_password|invalid_password_length/.test(message)) return 'Hãy dùng mật khẩu mạnh có ít nhất 12 ký tự.';
+  if (/weak_password|invalid_password_length/.test(message)) return 'Mật khẩu cần ít nhất 6 ký tự và đáp ứng yêu cầu của Supabase.';
+  if (message.includes('round_already_open')) return 'Đã có ván đang mở. Hãy kết thúc hoặc hủy ván đó trước.';
   if (/invalid_account|email_address_invalid/.test(message)) return 'Tên đăng nhập hoặc tên hiển thị chưa hợp lệ.';
   if (/invalid login credentials|invalid_credentials/.test(message)) return 'Tên đăng nhập hoặc mật khẩu chưa đúng.';
   if (/failed to fetch|network|fetcherror/.test(message)) return 'Mất kết nối. Hãy kiểm tra mạng và thử lại.';
   return fallback;
+}
+
+let audioLoadFailed = false;
+function syncRoundAudio() {
+  void syncNumberAudio(state.round).catch(() => {
+    if (!audioLoadFailed && state.numberAudio) toast('Chưa tải được tiếng gọi số. Hệ thống sẽ thử lại.', 'error');
+    audioLoadFailed = true;
+  });
+}
+
+let changingAudio = false;
+async function toggleRoundAudio() {
+  if (changingAudio || !canPlayRoundVoice(state.round)) return;
+  changingAudio = true;
+  try {
+    state.numberAudio = await setNumberAudio(!state.numberAudio, state.round.voice_script ? 2 : 1);
+    audioLoadFailed = false;
+    syncRoundAudio();
+    paint();
+  } catch {
+    toast('Chưa bật được loa trên trình duyệt này.', 'error');
+  } finally {
+    changingAudio = false;
+  }
+}
+
+function togglePersonalMusic() {
+  if (!state.round?.background_music_enabled) return;
+  state.backgroundMusic = !state.backgroundMusic;
+  backgroundMusicFailed = false;
+  paint();
 }
 
 function hideDialog() {
@@ -142,8 +223,8 @@ function receiveBroadcast(kind, payload) {
   seenBroadcasts.add(payload.id);
   if (seenBroadcasts.size > 150) seenBroadcasts.delete(seenBroadcasts.values().next().value);
 
-  if (kind === 'reaction' && !liveEffects.hidden && Number.isInteger(payload.index)) {
-    dropReaction(liveEffects, payload.index);
+  if (kind === 'reaction' && !liveReactions.hidden && Number.isInteger(payload.index)) {
+    dropReaction(liveReactions, payload.index);
   } else if (kind === 'announcement' && typeof payload.message === 'string') {
     toast(payload.message.slice(0, 300));
   }
@@ -209,14 +290,9 @@ function reactToSnapshot(snapshot) {
   const winners = (round.winner_summary ?? []).filter((winner) => !alreadyWon.has(winner.ticket_id));
   if (winners.length) {
     const me = winners.some((winner) => winner.user_id === state.profile.id);
-    const names = winners.slice(0, 3).map((winner) => winner.display_name).filter(Boolean);
-    if (me) {
-      hideDialog();
-      toast('Chúc mừng! Bạn đã Kinh!', 'win');
-    } else {
-      const suffix = winners.length > 3 ? ` và ${winners.length - 3} người khác` : '';
-      toast(names.length ? `${names.join(', ')}${suffix} đã Kinh!` : 'Đã có người Kinh!', 'win');
-    }
+    const names = winners.map((winner) => winner.display_name || `Phiếu ${twoDigits(winner.ticket_number)}`);
+    if (me) hideDialog();
+    toast(`${me ? 'Chúc mừng! ' : ''}${names.join(', ')} đã Kinh!`, 'win');
     if (!liveEffects.hidden) celebrateRound(liveEffects, me);
     return;
   }
@@ -251,17 +327,31 @@ function refreshGame() {
           isAdmin: isAdmin(), profileId: state.profile.id, gameId: lotoGame()?.id, previousRound: state.round?.id,
         });
         if (!inGame() || revision !== gameRevision) return;
-        if (state.round?.id !== snapshot.round?.id) {
-          state.speedDraft = null;
+        const previous = state.round;
+        const changedRound = previous?.id !== snapshot.round?.id;
+        if (changedRound) {
+          state.timingDraft = {};
           seenBroadcasts.clear();
-          liveEffects.replaceChildren();
+          clearRoundEffects();
         }
+        if (snapshot.permission?.can_send_reactions === false && dialog.querySelector('.reaction-picker')) hideDialog();
         reactToSnapshot(snapshot);
         Object.assign(state, snapshot, { gameReady: true, gameError: '' });
-        if (state.route === 'ticket' && !state.ticket) {
+        syncRoundAudio();
+        if (state.route === 'ticket' && (!state.ticket || (previous && changedRound && state.round?.status === 'waiting'))) {
           history.replaceState(null, '', '#loto');
           state.route = 'loto';
           hideDialog();
+        } else if (!isAdmin() && ['loto', 'catalog'].includes(state.route) && state.ticket
+          && previous?.id === state.round?.id && previous?.status === 'waiting' && state.round.status === 'playing') {
+          history.replaceState(null, '', '#loto/phieu');
+          state.route = 'ticket';
+          hideDialog();
+          window.scrollTo(0, 0);
+        }
+        if (previous?.status !== 'finished' && state.round?.status === 'finished') {
+          state.historyReady = false;
+          if (state.route === 'history' || isAdmin() && state.panel === 'history') void refreshHistory();
         }
         paint();
         watchRound();
@@ -276,6 +366,21 @@ function refreshGame() {
     if (refreshAgain && inGame()) queueRefresh(0);
   });
   return gameRequest;
+}
+
+function refreshHistory() {
+  if (historyRequest) return historyRequest;
+  const revision = identityRevision;
+  historyRequest = api.loadHistory().then((roundHistory) => {
+    if (revision !== identityRevision) return;
+    Object.assign(state, { roundHistory, historyReady: true, historyError: '' });
+    paint();
+  }).catch((error) => {
+    if (revision !== identityRevision) return;
+    state.historyError = friendlyError(error, 'Chưa tải được lịch sử ván chơi.');
+    paint();
+  }).finally(() => { historyRequest = null; });
+  return historyRequest;
 }
 
 function refreshPlayers() {
@@ -297,8 +402,9 @@ function refreshPlayers() {
 }
 
 function readRoute() {
-  if (location.hash === '#loto/phieu' && !isAdmin()) return 'ticket';
-  return location.hash === '#loto' || location.hash === '#loto/phieu' ? 'loto' : 'lobby';
+  const routes = { '#loto': 'loto', '#loto/phieu': 'ticket', '#loto/chon-phieu': 'catalog', '#loto/lich-su': 'history' };
+  const route = routes[location.hash];
+  return route ? isAdmin() ? 'loto' : route : 'lobby';
 }
 
 function routeChanged({ focus = false } = {}) {
@@ -312,7 +418,9 @@ function routeChanged({ focus = false } = {}) {
   if (inGame()) {
     watchRound();
     void refreshGame();
+    if (state.route === 'history') void refreshHistory();
   } else {
+    stopNumberAudio();
     gameRevision += 1;
     clearTimeout(refreshTimer);
     stopRealtime();
@@ -331,42 +439,27 @@ function navigate(hash, replace = false) {
   routeChanged({ focus: true });
 }
 
-async function adoptSession(session) {
-  if (session && state.profile?.id === session.user.id) return;
-  const revision = ++identityRevision;
-  gameRevision += 1;
-  clearTimeout(refreshTimer);
-  stopRealtime();
-  seenBroadcasts.clear();
-  liveEffects.replaceChildren();
-  hideDialog();
-  toasts.replaceChildren();
-  drawAnnouncer.textContent = '';
-  Object.assign(state, {
-    profile: null, games: [], route: 'lobby', panel: 'round', busy: false,
-    gameReady: false, gameError: '', peopleReady: false, peopleError: '',
-    round: null, permission: null, covers: [], ticket: null, board: [], waitingHints: [], players: [], reactionSending: false,
-    speedDraft: null, messageDraft: '', search: '', markUpdates: new Set(),
-  });
+async function startGame() {
+  if (!api.supabase) {
+    state.authError = 'Website chưa được cấu hình kết nối trò chơi.';
+    state.ready = true;
+    paint();
+    return;
+  }
   try {
-    if (session) {
-      const { profile, games } = await api.loadAccount(session.user.id);
-      if (revision !== identityRevision) return;
-      if (!profile?.is_active) {
-        state.authError = 'Tài khoản chưa được mở. Vui lòng liên hệ quản trị viên.';
-        void api.supabase.auth.signOut({ scope: 'local' });
-      } else {
-        Object.assign(state, { profile, games, authError: '', loginUser: '' });
-      }
+    const session = await guardProtectedPage({ needsAccess: true });
+    if (!session) return;
+    const { profile, games } = await api.loadAccount(session.userId);
+    if (!profile?.is_active) {
+      requireLogin();
+      return;
     }
+    Object.assign(state, { profile, games, ready: true });
+    routeChanged();
   } catch (error) {
-    if (revision === identityRevision) state.authError = friendlyError(error, 'Chưa tải được tài khoản. Vui lòng thử lại.');
-  } finally {
-    if (revision === identityRevision) {
-      state.ready = true;
-      if (state.profile) routeChanged();
-      else paint();
-    }
+    state.authError = friendlyError(error, 'Chưa tải được phiên đăng nhập. Vui lòng thử tải lại trang.');
+    state.ready = true;
+    paint();
   }
 }
 
@@ -401,17 +494,25 @@ function pickTicket(id) {
   const round = state.round;
   if (!cover?.can_select || !round || state.busy) return;
   const change = async () => {
-    if (await perform(() => api.changeTicket(round.id, cover.ticket_id))) navigate('#loto/phieu');
+    if (await perform(() => api.changeTicket(round.id, cover.ticket_id))) navigate('#loto');
   };
   if (state.ticket) confirmAction(`Đổi sang phiếu ${twoDigits(cover.ticket_number)}?`,
     'Phiếu cũ sẽ được trả lại khi đổi thành công.', 'Đổi phiếu', change);
   else void change();
 }
 
-async function toggleNumber(number) {
+async function toggleNumber(number, control) {
   const selection = state.ticket?.selection;
   const marked = selection?.marked_numbers?.includes(number);
-  if (selection?.mark_mode !== 'manual' || state.markUpdates.has(number) || !state.round?.drawn_numbers.includes(number)) return;
+  if (!['manual', 'blind'].includes(selection?.mark_mode) || state.markUpdates.has(number)) return;
+  if (!state.round?.drawn_numbers.includes(number)) {
+    if (selection.mark_mode === 'blind') {
+      const animation = control.animate([{ backgroundColor: '#ef7567' }, { backgroundColor: '#ffe2d9' }, {}], { duration: 450 });
+      void animation.finished.catch(() => {});
+      drawAnnouncer.textContent = `Số ${number} chưa được gọi.`;
+    }
+    return;
+  }
   const pending = state.markUpdates;
   pending.add(number);
   try {
@@ -426,7 +527,8 @@ async function toggleNumber(number) {
 
 async function sendReaction(index) {
   const { round, ticket } = state;
-  if (round?.status !== 'playing' || !ticket || !reactionsRemaining(ticket) || state.reactionSending) return;
+  if (round?.status !== 'playing' || state.permission?.can_send_reactions !== true
+    || !ticket || !reactionsRemaining(ticket) || state.reactionSending) return;
   const revision = identityRevision;
   state.reactionSending = true;
   hideDialog();
@@ -480,11 +582,7 @@ document.addEventListener('click', (event) => {
   if (!state.profile) return;
   switch (action) {
     case 'logout':
-      history.replaceState(null, '', location.pathname);
-      void api.supabase.auth.signOut({ scope: 'local' }).then(({ error }) => {
-        if (error) toast('Chưa đăng xuất được. Hãy thử lại.', 'error');
-        else if (state.profile) void adoptSession(null);
-      });
+      void signOut().catch(() => toast('Chưa đăng xuất được. Hãy thử lại.', 'error'));
       break;
     case 'refresh':
       void refreshGame();
@@ -498,8 +596,18 @@ document.addEventListener('click', (event) => {
     case 'ticket-options':
       if (state.ticket) openDialog(ticketOptions(state));
       break;
+    case 'toggle-number-audio':
+      void toggleRoundAudio();
+      break;
+    case 'toggle-background-music':
+      togglePersonalMusic();
+      break;
+    case 'toggle-round-music':
+      if (isAdmin() && state.round) void perform(() => api.setBackgroundMusic(state.round.id,
+        !state.round.background_music_enabled), { success: state.round.background_music_enabled ? 'Đã tắt nhạc nền cho ván.' : 'Đã bật nhạc nền cho ván.' });
+      break;
     case 'open-reactions':
-      if (state.ticket && state.round?.status === 'playing') openDialog(reactionPicker(state));
+      if (state.ticket && state.round?.status === 'playing' && state.permission?.can_send_reactions === true) openDialog(reactionPicker(state));
       break;
     case 'send-reaction':
       void sendReaction(Number(control.dataset.index));
@@ -514,18 +622,24 @@ document.addEventListener('click', (event) => {
     }
     case 'mode':
       if (!state.ticket || state.ticket.selection.mark_mode === mode) return;
+      if (state.permission?.can_change_mark_mode !== true) {
+        hideDialog();
+        toast('Quản trị viên đã khóa quyền đổi chế độ.', 'error');
+        return;
+      }
       hideDialog();
       void perform(() => api.setMarkMode(state.ticket.selection.id, mode), {
-        success: mode === 'manual' ? 'Đã bật đánh dấu thủ công.' : 'Đã bật tự động dò số.',
+        success: { auto: 'Đã bật tự động dò số.', manual: 'Đã bật chế độ gợi ý.', blind: 'Đã bật dò thủ công.' }[mode],
       });
       break;
     case 'mark':
-      void toggleNumber(Number(number));
+      void toggleNumber(Number(number), control);
       break;
     case 'admin-tab':
       if (!isAdmin() || state.panel === tab) return;
       state.panel = tab;
       if (tab === 'players') void refreshPlayers();
+      if (tab === 'history') void refreshHistory();
       paint();
       break;
     case 'new-player':
@@ -540,12 +654,28 @@ document.addEventListener('click', (event) => {
       else void run();
       break;
     }
+    case 'voice-audience':
+      if (isAdmin() && state.round?.voice_enabled) {
+        const { id: roundId, voice_admin_only: adminOnly } = state.round;
+        void perform(() => api.setVoiceAudience(roundId, !adminOnly), {
+          success: adminOnly ? 'Người chơi có thể bật loa.' : 'Chỉ quản trị viên nghe tiếng gọi số.',
+        });
+      }
+      break;
     case 'draw':
-      if (isAdmin() && state.round) void perform(() => api.drawNumber(state.round.id));
+      if (isAdmin() && state.round) void perform(async () => {
+        const result = await api.drawNumber(state.round.id);
+        if (result?.reason === 'voice_cooldown') throw new Error('voice_cooldown');
+      });
       break;
     case 'permission': {
       const current = state.players.find((user) => user.id === player);
       if (!isAdmin() || !current) return;
+      if (permission === 'reactions' || permission === 'mode') {
+        const enabled = permission === 'reactions' ? current.can_send_reactions : current.can_change_mark_mode;
+        void perform(() => api.setPlayerOption(current.id, permission, !enabled), { people: true, success: 'Đã cập nhật quyền.' });
+        return;
+      }
       const access = permission === 'access' ? !current.can_access : current.can_access;
       const pick = permission === 'pick' ? !current.can_pick_ticket : access && current.can_pick_ticket;
       void perform(() => api.setPlayerPermission(current.id, access, pick), { people: true, success: 'Đã cập nhật quyền.' });
@@ -564,7 +694,16 @@ document.addEventListener('click', (event) => {
 
 document.addEventListener('input', (event) => {
   const field = event.target;
-  if (field.dataset.draft === 'speed') state.speedDraft = field.value;
+  if (field.form?.dataset.form === 'new-round') {
+    state.newRoundDraft[field.name] = field.type === 'checkbox' ? field.checked : field.value;
+  } else if (field.form?.dataset.form === 'round-timing') {
+    state.timingDraft[field.name] = field.type === 'checkbox' ? field.checked : field.value;
+  }
+  if (field.form?.dataset.form === 'music-volume' && field.name === 'volume') {
+    state.musicVolumeDraft = Number(field.value);
+    backgroundMusicAudio.volume = state.musicVolumeDraft / 100;
+    field.form.querySelector('[data-music-volume-label]').textContent = `${state.musicVolumeDraft}%`;
+  }
   if (field.dataset.draft === 'message') state.messageDraft = field.value;
   if (field.dataset.draft === 'search') {
     state.search = field.value;
@@ -573,35 +712,37 @@ document.addEventListener('input', (event) => {
   }
 });
 
+document.addEventListener('change', (event) => {
+  if (event.target.name !== 'voiceEnabled') return;
+  const form = event.target.form;
+  for (const fieldset of form.querySelectorAll('[data-timing]')) {
+    const visible = event.target.checked === (fieldset.dataset.timing === 'voice');
+    fieldset.hidden = !visible;
+    fieldset.disabled = !visible;
+  }
+});
+
+function voiceFields(data, round) {
+  const enabled = data.has('voiceEnabled');
+  const script = Object.fromEntries(voiceLines.map((line) => {
+    const previous = voiceLineSettings(round, line);
+    const key = line.key;
+    return [key, {
+      enabled: enabled ? data.has(`${key}Enabled`) : previous.enabled,
+      repeats: Number(data.get(`${key}Repeats`) ?? previous.repeats),
+      gap_ms: Math.round(Number(data.get(`${key}Gap`) ?? previous.gap_ms / 1000) * 1000),
+    }];
+  }));
+  script.line_gap_ms = Math.round(Number(data.get('lineGap') ?? round?.voice_script?.line_gap_ms ?? 700) * 1000);
+  return { enabled, script };
+}
+
 document.addEventListener('submit', async (event) => {
   const form = event.target;
   if (!form.dataset.form) return;
   event.preventDefault();
   const data = new FormData(form);
   const type = form.dataset.form;
-  if (type === 'login') {
-    if (state.loginBusy || !api.supabase) return;
-    const username = String(data.get('username')).trim().toLowerCase();
-    const password = String(data.get('password'));
-    Object.assign(state, { loginUser: username, loginBusy: true, authError: '' });
-    if (!/^[a-z0-9_.-]{3,32}$/.test(username)) {
-      Object.assign(state, { loginBusy: false, authError: 'Kiểm tra lại tên đăng nhập được cấp.' });
-      paint();
-      return;
-    }
-    paint();
-    try {
-      const session = await api.signIn(username, password);
-      history.replaceState(null, '', location.pathname);
-      await adoptSession(session);
-    } catch (error) {
-      state.authError = friendlyError(error, 'Đăng nhập chưa thành công. Vui lòng thử lại.');
-    } finally {
-      state.loginBusy = false;
-      paint();
-    }
-    return;
-  }
   if (!isAdmin()) return;
   const button = form.querySelector('[type="submit"]');
   if (button.disabled) return;
@@ -623,12 +764,24 @@ document.addEventListener('submit', async (event) => {
       }
     } else if (type === 'new-round') {
       const title = String(data.get('title')).trim() || 'Ván Lô tô ngày Tết';
-      await perform(() => api.createRound(title, Math.round(Number(data.get('speed')) * 1000), data.has('stopOnWin')),
-        { success: 'Đã mở ván mới.' });
-    } else if (type === 'speed' && state.round) {
-      const speed = Math.round(Number(data.get('speed')) * 1000);
-      if (await perform(() => api.roundAction(state.round.id, 'set_speed', speed), { success: 'Đã lưu tốc độ.' })) {
-        state.speedDraft = null;
+      const voice = { ...voiceFields(data), adminOnly: data.has('voiceAdminOnly') };
+      if (await perform(() => api.createRound(title, Math.round(Number(data.get('speed') ?? 3.5) * 1000),
+        data.has('stopOnWin'), voice),
+        { success: 'Đã mở ván mới.' })) state.newRoundDraft = {};
+    } else if (type === 'round-timing' && state.round) {
+      const round = state.round;
+      const voice = voiceFields(data, round);
+      const speed = Math.round(Number(data.get('speed') ?? round.draw_interval_ms / 1000) * 1000);
+      if (await perform(() => api.saveRoundVoice(round.id, { ...voice, speed }),
+        { success: 'Đã lưu cài đặt gọi số.' })) {
+        state.timingDraft = {};
+        paint();
+      }
+    } else if (type === 'music-volume' && state.round) {
+      const volume = Number(data.get('volume'));
+      if (await perform(() => api.setBackgroundMusicVolume(state.round.id, volume),
+        { success: `Đã lưu âm lượng nhạc nền ${volume}%.` })) {
+        state.musicVolumeDraft = null;
         paint();
       }
     } else if (type === 'announce' && state.round) {
@@ -653,22 +806,18 @@ dialog.addEventListener('click', (event) => {
 window.addEventListener('hashchange', () => routeChanged({ focus: true }));
 window.addEventListener('popstate', () => routeChanged({ focus: true }));
 window.addEventListener('online', () => queueRefresh(0));
-document.addEventListener('visibilitychange', () => { if (!document.hidden) queueRefresh(0); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopNumberAudio();
+  else queueRefresh(0);
+});
 setInterval(() => { if (!document.hidden && inGame()) queueRefresh(0); }, 4000);
 
-if (api.supabase) {
-  api.supabase.auth.onAuthStateChange((event, session) => {
-    if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED' || state.loginBusy) return;
-    setTimeout(() => { if (!state.loginBusy) void adoptSession(session); }, 0);
-  });
-  api.supabase.auth.getSession().then(({ data, error }) => {
-    if (error) state.authError = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
-    return adoptSession(data.session);
-  }).catch(() => {
-    state.authError = 'Chưa đọc được phiên đăng nhập.';
-    void adoptSession(null);
-  });
-} else {
-  Object.assign(state, { ready: true, authError: 'Website chưa được cấu hình kết nối trò chơi.' });
-  paint();
-}
+window.addEventListener('thiep-session-expired', () => {
+  identityRevision += 1;
+  gameRevision += 1;
+  state.profile = null;
+  state.backgroundMusic = false;
+  renderMusicDock();
+  stopRealtime();
+});
+void startGame();

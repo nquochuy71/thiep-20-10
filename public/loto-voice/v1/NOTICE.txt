@@ -1,0 +1,7 @@
+Vietnamese Lô tô calls synthesized using Cake by VPBank's five-speaker Piper v3
+Vietnamese TTS model. The model weights are published under the MIT License.
+
+https://huggingface.co/CakeByVPBank/piper-pgl-v4-vi_VN-version39_epoch39
+Piper TTS by Michael Hansen: https://github.com/rhasspy/piper
+Piper voice models: https://huggingface.co/rhasspy/piper-voices
+OHF Voice training fork: https://github.com/OHF-Voice/piper1-gpl

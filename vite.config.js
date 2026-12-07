@@ -1,7 +1,9 @@
-import { existsSync, readdirSync } from 'fs';
+import { readdirSync } from 'fs';
 import { extname, resolve } from 'path';
-import { defineConfig } from 'vite';
+import { Readable } from 'node:stream';
+import { defineConfig, loadEnv } from 'vite';
 import { getCountdownSnapshot } from './src/tet/lunar.js';
+import { handleSession, protectRequest } from './server/session.js';
 
 const HN_VIRTUAL_ID = 'virtual:hn-wallpapers';
 const HN_RESOLVED_ID = '\0' + HN_VIRTUAL_ID;
@@ -38,18 +40,40 @@ function hnWallpapersPlugin() {
   };
 }
 
-function localApiAndCleanUrlsPlugin() {
+function localApiAndCleanUrlsPlugin(env) {
   const cleanRoutes = new Map([
     ['/dem-nguoc-tet', '/dem-nguoc-tet/index.html'],
     ['/sinh-nhat', '/sinh-nhat/index.html'],
     ['/dong-ho', '/dong-ho/index.html'],
     ['/tro-choi-tet', '/tro-choi-tet.html'],
+    ['/dang-nhap', '/dang-nhap.html'],
   ]);
 
   const attach = (middlewares) => {
-    middlewares.use((req, res, next) => {
+    middlewares.use(async (req, res, next) => {
       const [pathname, query] = (req.url || '').split('?');
       const normalized = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+
+      const write = async (response) => {
+        res.statusCode = response.status;
+        response.headers.forEach((value, name) => res.setHeader(name, value));
+        res.end(Buffer.from(await response.arrayBuffer()));
+      };
+      try {
+        const sessionEndpoint = normalized === '/api/session' || normalized === '/api/session.html';
+        const protocol = req.socket.encrypted ? 'https' : 'http';
+        const request = new Request(new URL(req.url, `${protocol}://${req.headers.host}`), {
+          method: req.method, headers: req.headers,
+          ...(sessionEndpoint && req.method === 'POST' ? { body: Readable.toWeb(req), duplex: 'half' } : {}),
+        });
+        if (sessionEndpoint) { await write(await handleSession(request, env, { local: true })); return; }
+        const protection = await protectRequest(request, env);
+        if (protection.response) { await write(protection.response); return; }
+        for (const [name, value] of Object.entries(protection.headers ?? {})) res.setHeader(name, value);
+      } catch (error) {
+        next(error);
+        return;
+      }
 
       if (normalized === '/api/time' && (req.method === 'GET' || req.method === 'HEAD')) {
         const serverEpochMs = Date.now();
@@ -86,19 +110,18 @@ function localApiAndCleanUrlsPlugin() {
   };
 }
 
-export default defineConfig({
-  plugins: [localApiAndCleanUrlsPlugin(), hnWallpapersPlugin()],
+export default defineConfig(({ mode }) => ({
+  plugins: [localApiAndCleanUrlsPlugin(loadEnv(mode, __dirname, '')), hnWallpapersPlugin()],
   build: {
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),
         demNguocTet: resolve(__dirname, 'dem-nguoc-tet/index.html'),
-        ...(existsSync(resolve(__dirname, 'sinh-nhat/index.html')) && {
-          sinhNhat: resolve(__dirname, 'sinh-nhat/index.html'),
-        }),
+        sinhNhat: resolve(__dirname, 'sinh-nhat/index.html'),
         dongHo: resolve(__dirname, 'dong-ho/index.html'),
         troChoiTet: resolve(__dirname, 'tro-choi-tet.html'),
+        dangNhap: resolve(__dirname, 'dang-nhap.html'),
       },
     },
   },
-});
+}));

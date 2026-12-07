@@ -25,22 +25,29 @@ function animateItem(item, frames, options) {
 
 export function dropReaction(layer, index) {
   if (!layer || !reactions[index]) return;
-  const visible = layer.querySelectorAll('.live-reaction');
-  if (visible.length >= 30) visible[0].remove();
-  const node = floatingItem(layer, 'live-reaction', reactions[index][0]);
-  node.style.left = `${between(5, 91)}%`;
-  if (reducedMotion.matches) {
-    node.style.top = '18%';
-    setTimeout(() => node.remove(), 1400);
-    return;
-  }
+  const lanes = layer.children;
+  if (lanes.length !== 2) return;
+  const still = reducedMotion.matches;
+  const count = still ? 1 : Math.floor(between(20, 31));
+  const visible = [...layer.querySelectorAll('.live-reaction')];
+  visible.slice(0, Math.max(0, visible.length + count - 90)).forEach((node) => node.remove());
   const drop = layer.clientHeight + 75;
-  const sway = between(-34, 34);
-  animateItem(node, [
-    { transform: 'translate3d(0,-44px,0) rotate(-12deg)', opacity: .15 },
-    { transform: `translate3d(${sway * .65}px,${drop * .27}px,0) rotate(18deg)`, opacity: 1, offset: .3 },
-    { transform: `translate3d(${sway}px,${drop}px,0) rotate(-15deg)`, opacity: .12 },
-  ], { duration: between(2400, 3500), easing: 'linear' });
+  for (let indexInBurst = 0; indexInBurst < count; indexInBurst += 1) {
+    const node = floatingItem(lanes[indexInBurst % lanes.length], 'live-reaction', reactions[index][0]);
+    node.style.left = `${between(0, 15)}%`;
+    if (still) {
+      node.style.top = '18%';
+      setTimeout(() => node.remove(), 1400);
+      return;
+    }
+    const sway = between(-3, 3);
+    const size = between(.74, 1);
+    animateItem(node, [
+      { transform: `translate3d(0,-44px,0) rotate(-12deg) scale(${size})`, opacity: .15 },
+      { transform: `translate3d(${sway * .65}px,${drop * .27}px,0) rotate(18deg) scale(${size})`, opacity: .82, offset: .3 },
+      { transform: `translate3d(${sway}px,${drop}px,0) rotate(-15deg) scale(${size})`, opacity: .08 },
+    ], { duration: between(2100, 3200), delay: between(0, 700), easing: 'linear', fill: 'backwards' });
+  }
 }
 
 function fireworks(layer) {

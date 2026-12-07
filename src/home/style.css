@@ -438,6 +438,12 @@ body {
 .theme-games .card-sub { color: #e6dfc8; }
 .theme-games:hover { border-color: #b89251; box-shadow: 0 24px 44px #153d304d; }
 
+.card-badge svg { width: 12px; height: 12px; margin-right: 4px; }
+.hub-account { margin-top: 12px; }
+.hub-account a, .hub-account button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid #24503e; color: #214938; background: #f7f5ea; font: inherit; font-size: .83rem; font-weight: 700; text-decoration: none; cursor: pointer; }
+.hub-account a:hover, .hub-account button:hover { background: #e8eee4; }
+.hub-fullscreen { position: absolute; top: 12px; right: 12px; min-height: 36px; border: 1px solid #bdc8bb; border-radius: 10px; padding: 4px 10px; background: #f7f5ea; color: #214938; font: inherit; font-size: .73rem; font-weight: 700; cursor: pointer; }
+
 /* Footer */
 .hub-footer {
   display: inline-flex;

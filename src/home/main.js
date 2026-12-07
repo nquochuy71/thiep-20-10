@@ -7,15 +7,19 @@ import {
   ArrowUpRight,
   LayoutGrid,
   Dices,
+  LockKeyhole,
 } from 'lucide';
 import { getMenuItems } from './menuData.js';
+import { removeLegacySession, signOut, watchPublicSession } from '../auth/client.js';
+import './fullscreen.js';
 
 (() => {
   'use strict';
 
   const menuGrid = document.getElementById('menuGrid');
+  const account = document.getElementById('hubAccount');
 
-  function renderMenu() {
+  function renderMenu(signedIn = false) {
     if (!menuGrid) return;
     const items = getMenuItems(Date.now());
     menuGrid.innerHTML = '';
@@ -31,7 +35,12 @@ import { getMenuItems } from './menuData.js';
 
       const badge = document.createElement('span');
       badge.className = 'card-badge';
-      badge.textContent = item.badge;
+      if (item.requiresAuth && !signedIn) {
+        const lock = document.createElement('i');
+        lock.setAttribute('data-lucide', 'lock-keyhole');
+        lock.setAttribute('aria-hidden', 'true');
+        badge.append(lock, 'Đăng nhập');
+      } else badge.textContent = item.badge;
 
       const arrow = document.createElement('span');
       arrow.className = 'card-arrow';
@@ -78,9 +87,34 @@ import { getMenuItems } from './menuData.js';
         ArrowUpRight,
         LayoutGrid,
         Dices,
+        LockKeyhole,
       },
     });
   }
 
   renderMenu();
+  removeLegacySession();
+
+  watchPublicSession((signedIn) => {
+    renderMenu(signedIn);
+    if (!account) return;
+    if (!signedIn) {
+      const link = document.createElement('a');
+      link.href = '/dang-nhap';
+      link.textContent = 'Đăng nhập';
+      account.replaceChildren(link);
+      return;
+    }
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Đăng xuất';
+    button.onclick = () => {
+      button.disabled = true;
+      void signOut().catch(() => {
+        button.disabled = false;
+        button.textContent = 'Thử đăng xuất lại';
+      });
+    };
+    account.replaceChildren(button);
+  });
 })();

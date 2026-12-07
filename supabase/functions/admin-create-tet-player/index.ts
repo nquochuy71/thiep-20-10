@@ -54,7 +54,7 @@ Deno.serve(async (request) => {
   if (!validUsername || !displayName || displayName.length > 80) {
     return json(400, { error: 'invalid_account' });
   }
-  if (password.length < 12 || password.length > 128) {
+  if (password.length < 6 || password.length > 128) {
     return json(400, { error: 'invalid_password_length' });
   }
 

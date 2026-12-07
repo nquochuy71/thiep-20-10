@@ -1,0 +1,9 @@
+Lô tô calls generated with Phạm Nguyễn Ngọc Bảo's VieNeu-TTS v3 Turbo
+using the bundled Southern Vietnamese presets, distributed under Apache-2.0.
+
+0 Adam, 1 Thái Sơn, 2 Đức Trí, 3 Minh Triết (male).
+4 Mỹ Duyên, 5 Thục Đoan, 6 Kim Thanh, 7 Thùy Dung (female).
+
+https://github.com/pnnbao97/VieNeu-TTS
+https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo
+https://www.apache.org/licenses/LICENSE-2.0

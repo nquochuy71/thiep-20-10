@@ -1,0 +1,28 @@
+const protectedPaths = new Map([
+  ['/dem-nguoc-tet', '/dem-nguoc-tet'],
+  ['/dem-nguoc-tet/index', '/dem-nguoc-tet'],
+  ['/dong-ho', '/dong-ho'],
+  ['/dong-ho/index', '/dong-ho'],
+  ['/tro-choi-tet', '/tro-choi-tet'],
+  ['/tro-choi-tet/index', '/tro-choi-tet'],
+  ['/api/time', '/api/time'],
+]);
+
+export function protectedRoute(pathname) {
+  try {
+    const normalized = decodeURIComponent(pathname).toLowerCase().replaceAll(/\/{2,}/g, '/').replace(/\/$/, '').replace(/\.html$/, '');
+    return protectedPaths.get(normalized) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function safeReturnPath(value) {
+  if (typeof value !== 'string') return '/';
+  const route = protectedRoute(value);
+  return route && route !== '/api/time' ? route : '/';
+}
+
+export function signInPath(returnPath) {
+  return `/dang-nhap?next=${encodeURIComponent(safeReturnPath(returnPath))}`;
+}
