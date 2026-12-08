@@ -8,6 +8,7 @@ let context;
 let enabled = false;
 let activeCall = '';
 let revision = 0;
+const rhymeClipIndex = 56;
 
 export function canPlayRoundVoice(round) {
   return round?.voice_enabled === true && round.voice_can_play !== false;
@@ -23,9 +24,9 @@ export function voiceRevealAt(call) {
 }
 
 function fetchBank(bank, voice) {
-  const key = `${bank}/${voice}`;
+  const key = bank === 'rhyme-so' ? `rhyme-so/${voice}` : `v${bank}/${voice}`;
   if (!banks.has(key)) {
-    const loading = fetch(`/loto-voice/v${key}.mp3`)
+    const loading = fetch(`/loto-voice/${key}.mp3`)
       .then((response) => {
         if (!response.ok) throw new Error('voice_asset_unavailable');
         return response.arrayBuffer();
@@ -71,7 +72,10 @@ export async function setNumberAudio(enabledNext, bank = 2) {
   enabled = context.state === 'running';
   if (!enabled) throw new Error('voice_not_supported');
   const clips = bank === 2 ? chantClips : legacyClips;
-  clips.forEach((_, voice) => { void fetchBank(bank, voice).catch(() => {}); });
+  clips.forEach((_, voice) => {
+    void fetchBank(bank, voice).catch(() => {});
+    if (bank === 2) void fetchBank('rhyme-so', voice).catch(() => {});
+  });
   return true;
 }
 
@@ -101,7 +105,12 @@ export async function syncNumberAudio(round) {
       startsAt + schedule.at(-1)[1] + 280 < clock.serverMs) return;
 
   try {
-    const buffer = await loadBank(bank, call.voice);
+    const [buffer, rhymeBuffer] = await Promise.all([
+      loadBank(bank, call.voice),
+      bank === 2 && schedule.some(([index]) => index === rhymeClipIndex)
+        ? loadBank('rhyme-so', call.voice)
+        : null,
+    ]);
     if (version !== revision || context.state !== 'running' || document.hidden) return;
 
     const nowMs = clock.serverMs + performance.now() - clock.sampleMs;
@@ -111,10 +120,11 @@ export async function syncNumberAudio(round) {
       const clip = catalog[index];
       if (delay < -280 || !clip) continue;
       const source = context.createBufferSource();
-      source.buffer = buffer;
+      const isRhyme = rhymeBuffer && index === rhymeClipIndex;
+      source.buffer = isRhyme ? rhymeBuffer : buffer;
       source.connect(context.destination);
       source.onended = () => { scheduled.delete(source); source.disconnect(); };
-      source.start(clockNow + Math.max(0, delay) / 1000, clip[0] / 1000, clip[1] / 1000);
+      source.start(clockNow + Math.max(0, delay) / 1000, isRhyme ? 0 : clip[0] / 1000, clip[1] / 1000);
       scheduled.add(source);
     }
   } catch (error) {
