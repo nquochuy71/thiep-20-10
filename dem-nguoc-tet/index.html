@@ -1,308 +1,134 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="vi">
-
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#c8102e">
-  <title>Đếm Ngược Tết · Chúc Mừng Năm Mới</title>
+  <meta name="theme-color" content="#681e2d">
+  <meta name="description" content="Đếm ngược đến Tết Dương lịch và Tết Âm lịch theo giờ Việt Nam.">
+  <title>Đếm ngược Tết · Thiệp &amp; Tiện ích</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link
-    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,500;0,600;0,700;0,800;1,500&family=Cormorant+Garamond:ital,wght@0,700;1,700&family=Dancing+Script:wght@700&family=Playfair+Display:ital,wght@0,700;0,800;0,900;1,700&display=swap"
-    rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/home/style.css">
   <link rel="stylesheet" href="/src/tet/style.css">
 </head>
-
-<body>
-  <!-- Lớp nền giấy kem ấm + dải nền đất nhẹ phía dưới -->
-  <div class="paper-ground" aria-hidden="true"></div>
-
-  <!-- Thanh điều hướng về Menu chính & điều khiển âm thanh -->
-  <div class="audio-dock" aria-label="Điều hướng và điều khiển âm thanh">
-    <a href="/" class="audio-pill home-pill" aria-label="Về menu chính">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
-        <path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-      </svg>
-      <span>Menu</span>
-    </a>
-    <button id="musicToggleBtn" class="audio-pill" type="button" aria-pressed="false">
-      <span aria-hidden="true">🎵</span>
-      <span id="musicBtnLabel">Bật nhạc Tết</span>
-    </button>
-    <button id="sfxToggleBtn" class="audio-pill is-on" type="button" aria-pressed="true">
-      <span aria-hidden="true">🎆</span>
-      <span id="sfxBtnLabel">Pháo hoa: Bật</span>
-    </button>
-  </div>
-
-  <!-- Chạy chữ nền vàng bạch kim -->
-  <div id="marqueeBg" class="marquee-bg" aria-hidden="true"></div>
-
-  <!-- Canvas pháo hoa (2-3 quả/giây), pháo giấy, cánh mai vàng, cánh đào hồng, bông mai, bông đào -->
+<body class="tet-page">
+  <header class="site-header">
+    <div class="site-container header-inner">
+      <a href="/" class="site-button button-light"><i data-lucide="arrow-left" aria-hidden="true"></i>Trang chủ</a>
+      <details class="tet-audio">
+        <summary class="site-button button-light"><i data-lucide="headphones" aria-hidden="true"></i>Âm thanh</summary>
+        <div class="tet-audio-panel">
+          <button id="musicToggleBtn" class="audio-option" type="button" aria-label="Nhạc Tết" aria-pressed="false">
+            <i data-lucide="music" aria-hidden="true"></i><span>Nhạc Tết<small id="musicBtnLabel">Đang tắt</small></span>
+            <span class="audio-switch" aria-hidden="true"></span>
+          </button>
+          <button id="sfxToggleBtn" class="audio-option" type="button" aria-label="Tiếng pháo hoa" aria-pressed="true">
+            <i data-lucide="volume-2" aria-hidden="true"></i><span>Tiếng pháo hoa<small id="sfxBtnLabel">Đang bật</small></span>
+            <span class="audio-switch" aria-hidden="true"></span>
+          </button>
+        </div>
+      </details>
+    </div>
+  </header>
   <canvas id="fxCanvas" aria-hidden="true"></canvas>
 
-  <!-- Góc trên trái: Cành mai vàng + Liễn câu đối "An Khang Thịnh Vượng" + Đèn lồng đỏ -->
-  <div class="corner-cluster corner-top-left" aria-hidden="true">
-    <img class="branch-img branch-mai" src="/images/corner-mai.png" alt="" decoding="async">
-
-    <!-- Liễn treo hình vuông xoay góc trái -->
-    <div class="hanging-couplet hanging-left">
-      <div class="couplet-pendulum">
-        <div class="thread-line"></div>
-        <div class="diamond-chain">
-          <div class="diamond-slot"><div class="diamond-plaque"><span>An</span></div></div>
-          <span class="diamond-link"></span>
-          <div class="diamond-slot"><div class="diamond-plaque"><span>Khang</span></div></div>
-          <span class="diamond-link"></span>
-          <div class="diamond-slot"><div class="diamond-plaque"><span>Thịnh</span></div></div>
-          <span class="diamond-link"></span>
-          <div class="diamond-slot"><div class="diamond-plaque"><span>Vượng</span></div></div>
-        </div>
-        <div class="scroll-tassel-wrap">
-          <span class="tassel-knot"></span>
-          <div class="scroll-tassel"></div>
-        </div>
+  <main class="site-container tet-main">
+    <header class="tet-hero">
+      <div class="tet-hero-copy">
+        <h1>Đếm ngược Tết</h1>
+        <p>Hẹn nhau vào khoảnh khắc giao thừa.</p>
       </div>
-    </div>
-
-    <!-- Đèn lồng đỏ trái -->
-    <div class="hanging-lantern lantern-left">
-      <div class="lantern-pendulum">
-        <div class="lantern-cord"></div>
-        <svg class="lantern-svg" viewBox="0 0 90 140" fill="none">
-          <rect x="33" y="4" width="24" height="7" rx="3" fill="#ca8a04" stroke="#fef08a" stroke-width="1" />
-          <path d="M22 36C22 18 33 11 45 11C57 11 68 18 68 36C68 56 57 68 45 68C33 68 22 56 22 36Z"
-            fill="url(#lanternRed)" stroke="#991b1b" stroke-width="1.2" />
-          <ellipse cx="45" cy="39" rx="14" ry="28" stroke="#f59e0b" stroke-opacity="0.45" stroke-width="1.1" />
-          <line x1="45" y1="11" x2="45" y2="68" stroke="#f59e0b" stroke-opacity="0.45" stroke-width="1.1" />
-          <g transform="translate(45 39)">
-            <circle cx="0" cy="-6" r="3.6" fill="#fde047" />
-            <circle cx="5.7" cy="-1.9" r="3.6" fill="#fde047" />
-            <circle cx="3.5" cy="4.8" r="3.6" fill="#facc15" />
-            <circle cx="-3.5" cy="4.8" r="3.6" fill="#facc15" />
-            <circle cx="-5.7" cy="-1.9" r="3.6" fill="#fde047" />
-            <circle cx="0" cy="0" r="2" fill="#b91c1c" />
-          </g>
-          <rect x="33" y="67" width="24" height="7" rx="3" fill="#ca8a04" stroke="#fef08a" stroke-width="1" />
-          <circle cx="45" cy="80" r="4.5" fill="#dc2626" stroke="#fde047" stroke-width="1.2" />
-          <path d="M45 84 L38 134 L45 130 L52 134 Z" fill="#dc2626" />
-          <line x1="42" y1="85" x2="40" y2="132" stroke="#eab308" stroke-width="0.9" opacity="0.75" />
-          <line x1="48" y1="85" x2="50" y2="132" stroke="#eab308" stroke-width="0.9" opacity="0.75" />
-          <defs>
-            <radialGradient id="lanternRed" cx="0.35" cy="0.3" r="0.7">
-              <stop offset="0%" stop-color="#f43f5e" />
-              <stop offset="52%" stop-color="#dc2626" />
-              <stop offset="100%" stop-color="#991b1b" />
-            </radialGradient>
-          </defs>
-        </svg>
-      </div>
-    </div>
-  </div>
-
-  <!-- Góc trên phải: Cành đào hồng + Đèn lồng đỏ + Liễn câu đối "Vạn Sự Như Ý" -->
-  <div class="corner-cluster corner-top-right" aria-hidden="true">
-    <img class="branch-img branch-dao" src="/images/corner-dao.png" alt="" decoding="async">
-
-    <!-- Đèn lồng đỏ phải -->
-    <div class="hanging-lantern lantern-right">
-      <div class="lantern-pendulum">
-        <div class="lantern-cord"></div>
-        <svg class="lantern-svg" viewBox="0 0 90 140" fill="none">
-          <rect x="33" y="4" width="24" height="7" rx="3" fill="#ca8a04" stroke="#fef08a" stroke-width="1" />
-          <path d="M22 36C22 18 33 11 45 11C57 11 68 18 68 36C68 56 57 68 45 68C33 68 22 56 22 36Z"
-            fill="url(#lanternRedR)" stroke="#991b1b" stroke-width="1.2" />
-          <ellipse cx="45" cy="39" rx="14" ry="28" stroke="#f59e0b" stroke-opacity="0.45" stroke-width="1.1" />
-          <line x1="45" y1="11" x2="45" y2="68" stroke="#f59e0b" stroke-opacity="0.45" stroke-width="1.1" />
-          <g transform="translate(45 39)">
-            <circle cx="0" cy="-6" r="3.6" fill="#fde047" />
-            <circle cx="5.7" cy="-1.9" r="3.6" fill="#fde047" />
-            <circle cx="3.5" cy="4.8" r="3.6" fill="#facc15" />
-            <circle cx="-3.5" cy="4.8" r="3.6" fill="#facc15" />
-            <circle cx="-5.7" cy="-1.9" r="3.6" fill="#fde047" />
-            <circle cx="0" cy="0" r="2" fill="#b91c1c" />
-          </g>
-          <rect x="33" y="67" width="24" height="7" rx="3" fill="#ca8a04" stroke="#fef08a" stroke-width="1" />
-          <circle cx="45" cy="80" r="4.5" fill="#dc2626" stroke="#fde047" stroke-width="1.2" />
-          <path d="M45 84 L38 134 L45 130 L52 134 Z" fill="#dc2626" />
-          <line x1="42" y1="85" x2="40" y2="132" stroke="#eab308" stroke-width="0.9" opacity="0.75" />
-          <line x1="48" y1="85" x2="50" y2="132" stroke="#eab308" stroke-width="0.9" opacity="0.75" />
-          <defs>
-            <radialGradient id="lanternRedR" cx="0.65" cy="0.3" r="0.7">
-              <stop offset="0%" stop-color="#f43f5e" />
-              <stop offset="52%" stop-color="#dc2626" />
-              <stop offset="100%" stop-color="#991b1b" />
-            </radialGradient>
-          </defs>
-        </svg>
-      </div>
-    </div>
-
-    <!-- Liễn treo hình vuông xoay góc phải -->
-    <div class="hanging-couplet hanging-right">
-      <div class="couplet-pendulum">
-        <div class="thread-line"></div>
-        <div class="diamond-chain">
-          <div class="diamond-slot"><div class="diamond-plaque"><span>Vạn</span></div></div>
-          <span class="diamond-link"></span>
-          <div class="diamond-slot"><div class="diamond-plaque"><span>Sự</span></div></div>
-          <span class="diamond-link"></span>
-          <div class="diamond-slot"><div class="diamond-plaque"><span>Như</span></div></div>
-          <span class="diamond-link"></span>
-          <div class="diamond-slot"><div class="diamond-plaque"><span>Ý</span></div></div>
-        </div>
-        <div class="scroll-tassel-wrap">
-          <span class="tassel-knot"></span>
-          <div class="scroll-tassel"></div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Góc dưới trái & dưới phải (desktop) -->
-  <div class="corner-tray corner-bottom-left" aria-hidden="true">
-    <img src="/images/corner-banh-chung.png" alt="" decoding="async">
-  </div>
-  <div class="corner-tray corner-bottom-right" aria-hidden="true">
-    <img src="/images/corner-ngu-qua.png" alt="" decoding="async">
-  </div>
-
-  <!-- Khối nội dung chính -->
-  <main class="stage" id="appStage">
-    <header class="hero-header">
-      <h1 class="main-title">Chúc Mừng Năm Mới</h1>
-      <p class="hero-kicker">✦ AN KHANG THỊNH VƯỢNG · VẠN SỰ NHƯ Ý ✦</p>
     </header>
 
-    <!-- Liễn câu đối bản gọn cho màn hình < 980px -->
-    <div class="mobile-couplets" aria-hidden="true">
-      <div class="mobile-scroll">
-        <span class="mobile-scroll-rod"></span>
-        <span class="mobile-scroll-text">An Khang Thịnh Vượng</span>
-        <span class="mobile-scroll-rod"></span>
+    <section class="countdown-card" aria-label="Bộ đếm đến giao thừa">
+      <div class="tabs" role="tablist" aria-label="Chọn mốc đếm ngược">
+        <button id="tabSolar" class="tab-btn active" type="button" role="tab" aria-selected="true" aria-controls="countdownPanel">
+          <i data-lucide="sun" aria-hidden="true"></i>
+          <span><strong>Tết Tây</strong><small id="tabSolarSub">Dương lịch</small></span>
+        </button>
+        <button id="tabLunar" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="countdownPanel" tabindex="-1">
+          <i data-lucide="moon-star" aria-hidden="true"></i>
+          <span><strong>Tết Ta</strong><small id="tabLunarSub">Âm lịch</small></span>
+        </button>
       </div>
-      <div class="mobile-scroll is-right">
-        <span class="mobile-scroll-rod"></span>
-        <span class="mobile-scroll-text">Vạn Sự Như Ý</span>
-        <span class="mobile-scroll-rod"></span>
-      </div>
-    </div>
-
-    <section class="countdown-card" aria-label="Bảng đếm ngược thời gian đến Tết">
-      <!-- 2 Tab: Tết Tây / Tết Ta -->
-      <div class="tabs-wrap">
-        <div class="tabs" role="tablist" aria-label="Chọn lịch đếm ngược Tết">
-          <button id="tabSolar" class="tab-btn active" type="button" role="tab" aria-selected="true"
-            aria-controls="countdownPanel" data-tab="solar">
-            <span class="tab-icon" aria-hidden="true">🎆</span>
-            <span class="tab-label">
-              <strong>Tết Tây</strong>
-              <small id="tabSolarSub">1/1 Dương lịch</small>
-            </span>
-          </button>
-          <button id="tabLunar" class="tab-btn" type="button" role="tab" aria-selected="false"
-            aria-controls="countdownPanel" data-tab="lunar">
-            <span class="tab-icon" aria-hidden="true">🏮</span>
-            <span class="tab-label">
-              <strong>Tết Ta (Âm lịch)</strong>
-              <small id="tabLunarSub">1/1 Âm lịch</small>
-            </span>
-          </button>
-        </div>
-      </div>
-
-      <div id="countdownPanel" class="countdown-panel" role="tabpanel" aria-labelledby="tabSolar">
+      <div id="countdownPanel" class="countdown-panel" role="tabpanel" aria-labelledby="tabSolar" tabindex="0">
         <div class="target-header">
-          <span class="target-badge" id="targetBadge">ĐẾM NGƯỢC TẾT DƯƠNG LỊCH</span>
-          <h2 class="target-title" id="targetTitle">Tết Dương lịch 2027</h2>
-          <p class="target-date" id="targetDateText">Thứ Sáu, 01/01/2027 · 00:00:00 (UTC+7)</p>
+          <h2 id="targetTitle">Đang tải mốc Tết…</h2>
+          <p id="targetDateText"></p>
         </div>
-
         <div class="celebration-banner hidden" id="celebrationBanner" role="status"></div>
-
-        <!-- Bộ đếm thời gian lật thẻ màu đỏ chủ đạo: Ngày / Giờ / Phút / Giây -->
-        <div class="timer-grid" aria-live="off">
+        <div class="timer-grid" role="timer" aria-label="Thời gian còn lại">
           <div class="time-box">
             <div class="flip-card" id="flipDays">
-              <div class="flip-half flip-top"><span>00</span></div>
-              <div class="flip-half flip-bottom"><span>00</span></div>
-              <div class="flip-flap flip-flap-top" aria-hidden="true"><span>00</span></div>
-              <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span>00</span></div>
+              <span class="sr-only">—</span>
+              <div class="flip-half flip-top" aria-hidden="true"><span>—</span></div>
+              <div class="flip-half flip-bottom" aria-hidden="true"><span>—</span></div>
+              <div class="flip-flap flip-flap-top" aria-hidden="true"><span>—</span></div>
+              <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span>—</span></div>
               <span class="flip-hinge" aria-hidden="true"></span>
             </div>
             <span class="time-unit">Ngày</span>
           </div>
           <div class="time-box">
             <div class="flip-card" id="flipHours">
-              <div class="flip-half flip-top"><span>00</span></div>
-              <div class="flip-half flip-bottom"><span>00</span></div>
-              <div class="flip-flap flip-flap-top" aria-hidden="true"><span>00</span></div>
-              <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span>00</span></div>
+              <span class="sr-only">—</span>
+              <div class="flip-half flip-top" aria-hidden="true"><span>—</span></div>
+              <div class="flip-half flip-bottom" aria-hidden="true"><span>—</span></div>
+              <div class="flip-flap flip-flap-top" aria-hidden="true"><span>—</span></div>
+              <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span>—</span></div>
               <span class="flip-hinge" aria-hidden="true"></span>
             </div>
             <span class="time-unit">Giờ</span>
           </div>
           <div class="time-box">
             <div class="flip-card" id="flipMinutes">
-              <div class="flip-half flip-top"><span>00</span></div>
-              <div class="flip-half flip-bottom"><span>00</span></div>
-              <div class="flip-flap flip-flap-top" aria-hidden="true"><span>00</span></div>
-              <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span>00</span></div>
+              <span class="sr-only">—</span>
+              <div class="flip-half flip-top" aria-hidden="true"><span>—</span></div>
+              <div class="flip-half flip-bottom" aria-hidden="true"><span>—</span></div>
+              <div class="flip-flap flip-flap-top" aria-hidden="true"><span>—</span></div>
+              <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span>—</span></div>
               <span class="flip-hinge" aria-hidden="true"></span>
             </div>
             <span class="time-unit">Phút</span>
           </div>
           <div class="time-box">
-            <div class="flip-card is-seconds" id="flipSeconds">
-              <div class="flip-half flip-top"><span>00</span></div>
-              <div class="flip-half flip-bottom"><span>00</span></div>
-              <div class="flip-flap flip-flap-top" aria-hidden="true"><span>00</span></div>
-              <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span>00</span></div>
+            <div class="flip-card" id="flipSeconds">
+              <span class="sr-only">—</span>
+              <div class="flip-half flip-top" aria-hidden="true"><span>—</span></div>
+              <div class="flip-half flip-bottom" aria-hidden="true"><span>—</span></div>
+              <div class="flip-flap flip-flap-top" aria-hidden="true"><span>—</span></div>
+              <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span>—</span></div>
               <span class="flip-hinge" aria-hidden="true"></span>
             </div>
             <span class="time-unit">Giây</span>
           </div>
         </div>
-
-        <!-- Đối chiếu nhanh cả 2 mốc Tết -->
-        <div class="dual-verify-grid" aria-label="Xác nhận đồng thời cả 2 mốc Tết">
-          <button type="button" class="dual-item active" id="summarySolarBtn" data-switch="solar">
-            <span class="dual-name">Tết Tây (01/01 Dương lịch)</span>
-            <strong class="dual-value" id="summarySolarValue">-- ngày --:--:--</strong>
-          </button>
-          <button type="button" class="dual-item" id="summaryLunarBtn" data-switch="lunar">
-            <span class="dual-name">Tết Ta (01/01 Âm lịch)</span>
-            <strong class="dual-value" id="summaryLunarValue">-- ngày --:--:--</strong>
-          </button>
-        </div>
       </div>
-
-      <!-- Khối hiển thị giờ chuẩn Việt Nam & nút đồng bộ API -->
-      <footer class="sync-bar" aria-label="Thời gian Việt Nam hiện tại">
-        <div class="sync-now">
-          <span class="sync-dot" id="syncDot" aria-hidden="true"></span>
-          <span class="now-label">Giờ Việt Nam (UTC+7):</span>
-          <strong id="vnNowClock">--:--:--</strong>
-          <span class="now-dates" id="vnNowDates">Dương lịch: --/--/---- · Âm lịch: --/--/----</span>
-          <button id="resyncBtn" class="resync-btn" type="button">↻ Đồng bộ API</button>
-        </div>
-      </footer>
+      <div class="dual-verify-grid" aria-label="So sánh hai mốc Tết">
+        <button type="button" class="dual-item active" id="summarySolarBtn" aria-pressed="true">
+          <span>Tết Tây</span><strong id="summarySolarValue">—</strong>
+        </button>
+        <button type="button" class="dual-item" id="summaryLunarBtn" aria-pressed="false">
+          <span>Tết Ta</span><strong id="summaryLunarValue">—</strong>
+        </button>
+      </div>
     </section>
 
-    <p class="stage-hint">Chạm vào khoảng trắng bất kỳ để bắn pháo hoa chào xuân ✨</p>
-
-    <!-- Hai mâm Tết bản mobile (< 980px) để không che card -->
-    <div class="mobile-trays" aria-hidden="true">
-      <img src="/images/corner-banh-chung.png" alt="">
-      <img src="/images/corner-ngu-qua.png" alt="">
+    <section class="sync-bar" aria-labelledby="sync-title">
+      <div class="sync-info">
+        <div class="sync-heading"><h2 id="sync-title">Giờ Việt Nam <span>UTC+7</span></h2><strong id="vnNowClock">--:--:--</strong></div>
+        <p id="vnNowDates" class="now-dates"></p>
+        <p class="sync-meta"><span class="sync-dot" id="syncDot" aria-hidden="true"></span><span id="syncStatus">Đang đồng bộ</span></p>
+      </div>
+      <button id="resyncBtn" class="site-button button-light" type="button"><i data-lucide="refresh-cw" aria-hidden="true"></i><span id="resyncLabel">Đồng bộ giờ</span></button>
+    </section>
+    <div class="tet-actions">
+      <button class="site-button button-light" id="launchFireworks" type="button"><i data-lucide="sparkles" aria-hidden="true"></i>Bắn pháo hoa</button>
     </div>
   </main>
-
+  <script type="module" src="/src/fullscreen/feature-entry.js"></script>
   <script type="module" src="/src/auth/protected.js"></script>
   <script type="module" src="/src/tet/main.js"></script>
 </body>
-
 </html>

@@ -1,3 +1,4 @@
+import { ArrowLeft, createIcons, Headphones, MoonStar, Music, RefreshCw, Sparkles, Sun, Volume2 } from 'lucide';
 import { pad2 } from './lunar.js';
 import { createFestiveEffects } from './effects.js';
 import { createTimeSyncService } from './timeSync.js';
@@ -8,14 +9,12 @@ import { createTetAudioController } from './audio.js';
 
   const $ = (selector) => document.querySelector(selector);
 
-  const marqueeBg = $('#marqueeBg');
   const fxCanvas = $('#fxCanvas');
   const tabSolarBtn = $('#tabSolar');
   const tabLunarBtn = $('#tabLunar');
   const tabSolarSub = $('#tabSolarSub');
   const tabLunarSub = $('#tabLunarSub');
   const countdownPanel = $('#countdownPanel');
-  const targetBadge = $('#targetBadge');
   const targetTitle = $('#targetTitle');
   const targetDateText = $('#targetDateText');
   const celebrationBanner = $('#celebrationBanner');
@@ -34,9 +33,12 @@ import { createTetAudioController } from './audio.js';
   const summaryLunarValue = $('#summaryLunarValue');
 
   const syncDot = $('#syncDot');
+  const syncStatus = $('#syncStatus');
   const vnNowClock = $('#vnNowClock');
   const vnNowDates = $('#vnNowDates');
   const resyncBtn = $('#resyncBtn');
+  const resyncLabel = $('#resyncLabel');
+  const launchFireworks = $('#launchFireworks');
 
   const musicToggleBtn = $('#musicToggleBtn');
   const musicBtnLabel = $('#musicBtnLabel');
@@ -49,43 +51,8 @@ import { createTetAudioController } from './audio.js';
   let lastTabTargetMs = { solar: null, lunar: null };
   let hiddenAtMs = 0;
 
-  function buildMarqueeBackground() {
-    if (!marqueeBg) return;
-    marqueeBg.innerHTML = '';
-
-    const phrases = ['Chúc mừng năm mới', 'Happy New Year'];
-    const laneCount = 5;
-
-    for (let i = 0; i < laneCount; i++) {
-      const lane = document.createElement('div');
-      lane.className = `marquee-lane${i % 2 === 1 ? ' is-reverse' : ''}`;
-      lane.style.setProperty('--lane-size', `${17 + (i % 3) * 4}px`);
-      lane.style.setProperty('--lane-duration', `${115 + (i % 3) * 24}s`);
-      lane.style.setProperty('--lane-opacity', `${(0.13 + (i % 2) * 0.04).toFixed(3)}`);
-
-      const track = document.createElement('div');
-      track.className = 'marquee-track';
-      track.style.animationDelay = `${-(i * 14)}s`;
-
-      const createGroup = () => {
-        const group = document.createElement('div');
-        group.className = 'marquee-group';
-        for (let r = 0; r < 3; r++) {
-          for (const text of phrases) {
-            const span = document.createElement('span');
-            span.className = 'marquee-item';
-            span.textContent = `${text} ✦`;
-            group.appendChild(span);
-          }
-        }
-        return group;
-      };
-
-      track.appendChild(createGroup());
-      track.appendChild(createGroup());
-      lane.appendChild(track);
-      marqueeBg.appendChild(lane);
-    }
+  function setText(element, text) {
+    if (element.textContent !== text) element.textContent = text;
   }
 
   function setCardImmediate(card, text) {
@@ -101,6 +68,7 @@ import { createTetAudioController } from './audio.js';
     const prevText = lastValues[key];
     if (prevText === nextText) return;
     lastValues[key] = nextText;
+    card.querySelector('.sr-only').textContent = nextText;
 
     if (prevText === null || reducedMotion) {
       setCardImmediate(card, nextText);
@@ -142,16 +110,11 @@ import { createTetAudioController } from './audio.js';
   }
 
   function renderSyncMeta(sync) {
-    syncDot.classList.remove('is-synced', 'is-offline');
-    if (sync.status === 'synced' || sync.status === 'partial') {
-      syncDot.classList.add('is-synced');
-      syncDot.title = `Nguồn giờ: ${sync.sourceLabel}`;
-    } else if (sync.status === 'offline') {
-      syncDot.classList.add('is-offline');
-      syncDot.title = 'Đang dùng giờ thiết bị (Offline)';
-    } else {
-      syncDot.title = 'Đang đồng bộ thời gian qua API...';
-    }
+    const hasRemoteTime = sync.status === 'synced' || sync.status === 'partial';
+    syncDot.classList.toggle('is-synced', hasRemoteTime);
+    syncDot.classList.toggle('is-offline', sync.status === 'offline');
+    setText(syncStatus, hasRemoteTime ? 'Đã đồng bộ' : sync.status === 'offline' ? 'Đang dùng giờ thiết bị' : 'Đang đồng bộ');
+    syncStatus.title = sync.sourceLabel;
   }
 
   function renderCountdown(fx, timeService, force = false) {
@@ -181,26 +144,24 @@ import { createTetAudioController } from './audio.js';
     lastTabTargetMs.lunar = countdown.lunar.targetEpochMs;
 
     // Tab subtitles (kept concise on 1 line for balanced height)
-    tabSolarSub.textContent = `01/01/${countdown.solar.targetYear} · Dương lịch`;
-    tabLunarSub.textContent = `${countdown.lunar.targetDateStr} · ${countdown.lunar.canChi}`;
+    setText(tabSolarSub, countdown.solar.targetDateStr);
+    setText(tabLunarSub, countdown.lunar.targetDateStr);
 
     // Active header
     if (activeTab === 'solar') {
-      targetBadge.textContent = 'ĐẾM NGƯỢC TẾT TÂY · 1/1 DƯƠNG LỊCH';
-      targetTitle.textContent = countdown.solar.title;
-      targetDateText.textContent = `${countdown.solar.targetWeekday}, ${countdown.solar.targetDateStr} · 00:00:00 (UTC+7)`;
+      setText(targetTitle, countdown.solar.title);
+      setText(targetDateText, `00:00 · ${countdown.solar.targetWeekday}, ${countdown.solar.targetDateStr}`);
     } else {
-      targetBadge.textContent = `ĐẾM NGƯỢC TẾT TA · NĂM ${countdown.lunar.canChi.toUpperCase()}`;
-      targetTitle.textContent = countdown.lunar.title;
-      targetDateText.textContent = `Mùng 1 tháng Giêng Âm lịch · ${countdown.lunar.targetWeekday}, ${countdown.lunar.targetDateStr} (UTC+7)`;
+      setText(targetTitle, countdown.lunar.title);
+      setText(targetDateText, `Mùng 1 tháng Giêng · ${countdown.lunar.targetDateStr} dương lịch`);
     }
 
     // Celebration banner if today is 1/1 Solar or 1/1 Lunar
     if (activeTab === 'solar' && countdown.isTodaySolarNewYear) {
-      celebrationBanner.textContent = `🎉 Hôm nay là Tết Dương lịch 01/01/${countdown.currentSolar.year}! Đang đếm ngược đến Tết Dương lịch ${countdown.solar.targetYear}.`;
+      setText(celebrationBanner, `Hôm nay là Tết Dương lịch ${countdown.currentSolar.year}. Chúc mừng năm mới!`);
       celebrationBanner.classList.remove('hidden');
     } else if (activeTab === 'lunar' && countdown.isTodayLunarNewYear) {
-      celebrationBanner.textContent = `🧧 Hôm nay là Mùng 1 Tết ${countdown.currentLunar.canChi}! Đang đếm ngược đến Tết ${countdown.lunar.canChi}.`;
+      setText(celebrationBanner, `Hôm nay là mùng 1 Tết ${countdown.currentLunar.canChi}. Chúc mừng năm mới!`);
       celebrationBanner.classList.remove('hidden');
     } else {
       celebrationBanner.classList.add('hidden');
@@ -219,7 +180,7 @@ import { createTetAudioController } from './audio.js';
 
     // Verified Vietnam current time readout
     vnNowClock.textContent = countdown.currentSolar.timeStr;
-    vnNowDates.textContent = `${countdown.currentSolar.weekdayName}, ${countdown.currentSolar.dateStr} · Âm lịch: ${countdown.currentLunar.dateStr} (${countdown.currentLunar.canChi})`;
+    setText(vnNowDates, `${countdown.currentSolar.weekdayName}, ${countdown.currentSolar.dateStr} · Âm lịch ${countdown.currentLunar.dateStr} (${countdown.currentLunar.canChi})`);
 
     renderSyncMeta(sync);
   }
@@ -234,58 +195,56 @@ import { createTetAudioController } from './audio.js';
     tabSolarBtn.setAttribute('aria-selected', String(isSolar));
     tabLunarBtn.classList.toggle('active', !isSolar);
     tabLunarBtn.setAttribute('aria-selected', String(!isSolar));
+    tabSolarBtn.tabIndex = isSolar ? 0 : -1;
+    tabLunarBtn.tabIndex = isSolar ? -1 : 0;
 
     summarySolarBtn.classList.toggle('active', isSolar);
     summaryLunarBtn.classList.toggle('active', !isSolar);
+    summarySolarBtn.setAttribute('aria-pressed', String(isSolar));
+    summaryLunarBtn.setAttribute('aria-pressed', String(!isSolar));
     countdownPanel.setAttribute('aria-labelledby', isSolar ? 'tabSolar' : 'tabLunar');
 
     // Smoothly flip cards from current tab numbers to the newly selected tab numbers
     renderCountdown(fx, timeService, true);
 
-    fx.launchSalvo(
-      isSolar ? window.innerWidth * 0.25 : window.innerWidth * 0.75,
-      window.innerHeight * 0.24,
-      2
-    );
   }
 
   async function triggerSync(fx, timeService) {
+    if (resyncBtn.disabled) return;
     resyncBtn.disabled = true;
-    resyncBtn.textContent = 'Đang đồng bộ...';
+    resyncLabel.textContent = 'Đang đồng bộ…';
     try {
       await timeService.sync();
       renderCountdown(fx, timeService, true);
     } finally {
       resyncBtn.disabled = false;
-      resyncBtn.textContent = '↻ Đồng bộ API';
+      resyncLabel.textContent = 'Đồng bộ giờ';
     }
   }
 
   function renderAudioControls(state) {
     if (musicToggleBtn && musicBtnLabel) {
-      musicToggleBtn.classList.toggle('is-on', state.musicEnabled);
-      musicToggleBtn.classList.toggle('is-error', Boolean(state.ytErrorCode));
       musicToggleBtn.setAttribute('aria-pressed', String(state.musicEnabled));
       if (state.ytErrorCode) {
-        musicBtnLabel.textContent = 'Nhạc YouTube bị chặn nhúng';
+        musicBtnLabel.textContent = 'Chưa phát được · bấm để thử lại';
       } else {
-        musicBtnLabel.textContent = state.musicEnabled ? 'Nhạc Tết: Bật' : 'Bật nhạc Tết';
+        musicBtnLabel.textContent = state.musicEnabled ? 'Đang bật' : 'Đang tắt';
       }
     }
 
     if (sfxToggleBtn && sfxBtnLabel) {
-      sfxToggleBtn.classList.toggle('is-on', state.sfxEnabled);
       sfxToggleBtn.setAttribute('aria-pressed', String(state.sfxEnabled));
-      sfxBtnLabel.textContent = state.sfxEnabled ? 'Pháo hoa: Bật' : 'Pháo hoa: Tắt';
+      sfxBtnLabel.textContent = state.sfxEnabled ? 'Đang bật' : 'Đang tắt';
     }
   }
 
   function bootstrap() {
-    buildMarqueeBackground();
+    createIcons({ icons: { ArrowLeft, Headphones, MoonStar, Music, RefreshCw, Sparkles, Sun, Volume2 } });
     const audio = createTetAudioController(renderAudioControls);
     renderAudioControls(audio.getState());
 
     const fx = createFestiveEffects(fxCanvas, {
+      ambient: false,
       onLaunch: (xNorm) => audio.playLaunchWhoosh(xNorm),
       onBurst: (type, xNorm) => audio.playExplosionSound(type, xNorm),
     });
@@ -352,16 +311,10 @@ import { createTetAudioController } from './audio.js';
       );
     });
 
-    // Interactive firework bursts on background pointerdown
-    document.addEventListener(
-      'pointerdown',
-      (e) => {
-        audio.unlockOnGesture();
-        if (e.target.closest('button, a')) return;
-        fx.launchSalvo(e.clientX, e.clientY, 3);
-      },
-      { passive: true }
-    );
+    launchFireworks.addEventListener('click', () => {
+      audio.unlockOnGesture();
+      fx.launchSalvo(window.innerWidth * .5, window.innerHeight * .25, 4);
+    });
   }
 
   bootstrap();

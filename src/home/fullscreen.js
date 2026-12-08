@@ -3,7 +3,7 @@ const root = document.documentElement;
 const enter = root.requestFullscreen ?? root.webkitRequestFullscreen;
 const exit = document.exitFullscreen ?? document.webkitExitFullscreen;
 
-if (button && location.hostname === 'quochuy9.id.vn' && enter && exit) {
+if (button && ['quochuy9.id.vn', 'www.quochuy9.id.vn'].includes(location.hostname) && enter && exit) {
   const isFullscreen = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
   const update = () => {
     button.textContent = isFullscreen() ? 'Thu nhỏ' : 'Toàn màn hình';
@@ -15,6 +15,7 @@ if (button && location.hostname === 'quochuy9.id.vn' && enter && exit) {
   };
   async function firstInteraction(event) {
     if (event.target === button || event.target.closest?.('#hubFullscreen') || event.repeat) return;
+    if (event.target.closest?.('a[href]')) return;
     stopAuto();
     try { if (!isFullscreen()) await enter.call(root); }
     catch { /* The explicit fullscreen button remains available. */ }

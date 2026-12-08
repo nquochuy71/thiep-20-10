@@ -1,47 +1,69 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="vi">
-
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#fcfaf5">
-  <title>Không Gian Thiệp & Sự Kiện</title>
+  <meta name="theme-color" content="#f8f5ee">
+  <meta name="description" content="Tạo thiệp chúc mừng sinh nhật và mở các tiện ích của bạn.">
+  <title>Thiệp &amp; Tiện ích</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link
-    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,700;0,800;1,700&display=swap"
-    rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/src/home/style.css">
 </head>
-
 <body>
-  <!-- Hào quang nền đồng điệu sắc màu các trang con -->
-  <div class="ambient-orbs" aria-hidden="true">
-    <span class="orb orb-tet"></span>
-    <span class="orb orb-birthday"></span>
-  </div>
-
-  <main class="hub">
-    <header class="hub-header">
-      <div class="hub-eyebrow">
-        <i data-lucide="sparkles" class="eyebrow-icon" aria-hidden="true"></i>
-        <span>BỘ SƯU TẬP THIỆP & SỰ KIỆN</span>
+  <header class="site-header">
+    <div class="site-container header-inner">
+      <a class="site-brand" href="/">
+        <span class="brand-icon"><i data-lucide="mail" aria-hidden="true"></i></span>
+        <span>Thiệp &amp; Tiện ích</span>
+      </a>
+      <div class="header-actions">
+        <a id="hubSignIn" class="site-button button-light" href="/dang-nhap">Đăng nhập<i data-lucide="log-in" aria-hidden="true"></i></a>
+        <button id="hubSignOut" class="site-button button-light" type="button" hidden>Đăng xuất<i data-lucide="log-out" aria-hidden="true"></i></button>
       </div>
-      <h1 class="hub-title">Chọn không gian của bạn</h1>
-      <p class="hub-subtitle">Chạm vào một thẻ bên dưới để mở trang tương ứng với phong cách riêng.</p>
-      <div id="hubAccount" class="hub-account"><a href="/dang-nhap">Đăng nhập</a></div>
-      <button id="hubFullscreen" class="hub-fullscreen" type="button" aria-pressed="false" hidden>Toàn màn hình</button>
-    </header>
+    </div>
+  </header>
 
-    <nav class="menu-grid" id="menuGrid" aria-label="Menu chính chọn trang"></nav>
+  <main class="site-container home-main">
+    <h1 class="page-title">Thiệp &amp; Tiện ích</h1>
+    <nav id="menuGrid" class="tool-grid" aria-label="Chức năng">
+      <a class="tool-card tool-birthday" href="/sinh-nhat">
+        <span class="tool-icon"><i data-lucide="cake" aria-hidden="true"></i></span>
+        <div><h2>Chúc mừng sinh nhật</h2><p>Tạo thiệp và gửi lời chúc theo cách của bạn.</p></div>
+        <i class="tool-arrow" data-lucide="arrow-up-right" aria-hidden="true"></i>
+      </a>
+      <a class="tool-card tool-games" href="/tro-choi-tet" data-member-tool hidden>
+        <span class="tool-icon"><i data-lucide="dices" aria-hidden="true"></i></span>
+        <div><h2>Trò chơi ngày Tết</h2><p>Chọn phiếu và chơi Lô tô cùng mọi người.</p></div>
+        <i class="tool-arrow" data-lucide="arrow-up-right" aria-hidden="true"></i>
+      </a>
+      <a class="tool-card tool-countdown" href="/dem-nguoc-tet" data-member-tool hidden>
+        <span class="tool-icon"><i data-lucide="calendar-clock" aria-hidden="true"></i></span>
+        <div><h2>Đếm ngược Tết</h2><p>Theo dõi thời gian đến Tết Tây và Tết Ta.</p></div>
+        <i class="tool-arrow" data-lucide="arrow-up-right" aria-hidden="true"></i>
+      </a>
+      <a class="tool-card tool-clock" href="/dong-ho" data-member-tool hidden>
+        <span class="tool-icon"><i data-lucide="clock" aria-hidden="true"></i></span>
+        <div><h2>Đồng hồ</h2><p>Giờ Việt Nam, hẹn giờ, bấm giờ và Pomodoro.</p></div>
+        <i class="tool-arrow" data-lucide="arrow-up-right" aria-hidden="true"></i>
+      </a>
+    </nav>
 
-    <footer class="hub-footer">
-      <i data-lucide="layout-grid" class="footer-icon" aria-hidden="true"></i>
-      <span>Các chủ đề mới sẽ được bổ sung tại đây</span>
-    </footer>
+    <section id="guestAccess" class="guest-access" aria-labelledby="guest-title">
+      <span class="guest-icon"><i data-lucide="lock-keyhole" aria-hidden="true"></i></span>
+      <div>
+        <h2 id="guest-title">Tiện ích dành cho thành viên</h2>
+        <p>Đăng nhập bằng tài khoản đã được cấp để mở các tiện ích.</p>
+      </div>
+      <a class="site-button button-light" href="/dang-nhap">Đăng nhập<i data-lucide="arrow-right" aria-hidden="true"></i></a>
+    </section>
+
+    <p id="hubAccountStatus" class="account-status" role="status" hidden></p>
+    <div class="home-actions">
+      <button id="hubFullscreen" class="site-button button-light" type="button" aria-pressed="false" hidden>Toàn màn hình</button>
+    </div>
   </main>
-
   <script type="module" src="/src/home/main.js"></script>
 </body>
-
 </html>

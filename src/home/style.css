@@ -1,557 +1,69 @@
 :root {
-  --bg: #fcfaf5;
-  --ink: #2b1812;
-  --ink-soft: #756358;
-  --font-sans: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-serif: 'Playfair Display', Georgia, serif;
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  -webkit-tap-highlight-color: transparent;
-}
-
-html {
-  min-height: 100%;
-  background: var(--bg);
-  -webkit-text-size-adjust: 100%;
-}
-
-body {
-  margin: 0;
-  min-height: 100vh;
-  overflow-x: hidden;
+  color-scheme: light;
+  --ink: #17362c;
+  --muted: #52665c;
+  --canvas: #f8f5ee;
+  --paper: #fffdf8;
+  --line: #dedfd3;
+  --brand: #215b47;
+  font-family: "Be Vietnam Pro", system-ui, sans-serif;
   color: var(--ink);
-  font-family: var(--font-sans);
-  background:
-    radial-gradient(ellipse at 18% 18%, rgba(254, 226, 226, 0.55), transparent 45%),
-    radial-gradient(ellipse at 84% 82%, rgba(254, 243, 199, 0.65), transparent 46%),
-    linear-gradient(155deg, #ffffff 0%, #fcfaf5 55%, #f6efe2 100%);
-  -webkit-font-smoothing: antialiased;
+  background: var(--canvas);
 }
 
-/* Hào quang nền nhẹ nhàng */
-.ambient-orbs {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  overflow: hidden;
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; }
+h1, h2, p { margin: 0; }
+a { color: inherit; text-decoration: none; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .65; }
+:focus-visible { outline: 3px solid #327955; outline-offset: 4px; }
+
+.site-container { width: min(100%, 1060px); margin-inline: auto; padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
+.site-header { border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top); background: var(--paper); }
+.header-inner { min-height: 70px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.site-brand { display: inline-flex; align-items: center; gap: 9px; font-size: clamp(.86rem, 3.8vw, 1.08rem); font-weight: 800; line-height: 1.2; }
+.brand-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 38px; border-radius: 12px; color: #fffbed; background: var(--brand); }
+.brand-icon svg { width: 21px; height: 21px; }
+.header-actions { display: flex; align-items: center; }
+.site-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex-shrink: 0; min-height: 44px; padding: 8px 15px; border: 1px solid transparent; border-radius: 11px; font-size: .82rem; font-weight: 700; line-height: 1.35; }
+.site-button svg { width: 17px; height: 17px; flex: 0 0 17px; }
+.button-light { border-color: var(--line); background: var(--paper); color: var(--ink); }
+.button-light:hover { border-color: #aebdaf; background: #f0f3e9; }
+.button-primary { background: var(--brand); color: #fffdf5; }
+.button-primary:hover:not(:disabled) { background: #174a39; }
+
+.home-main { padding-top: clamp(30px, 7vw, 76px); padding-bottom: max(28px, env(safe-area-inset-bottom)); }
+.page-title { margin-bottom: clamp(20px, 4vw, 36px); font-family: "Playfair Display", Georgia, serif; font-size: clamp(2.1rem, 7vw, 4.15rem); line-height: 1.13; letter-spacing: -.037em; }
+.tool-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+.tool-card { --tint: #e5eee6; --accent: #245a44; display: grid; grid-template-columns: 52px minmax(0, 1fr) 22px; align-items: center; gap: 14px; min-width: 0; min-height: 119px; padding: 17px; color: var(--ink); border: 1px solid var(--line); border-radius: 17px; background: var(--paper); transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.tool-birthday { --tint: #f6e5df; --accent: #8c3a34; }
+.tool-countdown { --tint: #f7ecd8; --accent: #775119; }
+.tool-clock { --tint: #e5edf6; --accent: #33547b; }
+.tool-icon, .guest-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 13px; background: var(--tint, #e8ede3); color: var(--accent, var(--brand)); }
+.tool-icon svg, .guest-icon svg { width: 25px; height: 25px; }
+.tool-card h2, .guest-access h2 { font-size: clamp(.98rem, 3.7vw, 1.13rem); font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
+.tool-card p, .guest-access p { margin-top: 4px; color: var(--muted); font-size: .82rem; line-height: 1.55; }
+.tool-arrow { width: 20px; height: 20px; justify-self: end; color: var(--accent); }
+.tool-card:focus-visible { border-color: var(--accent); }
+.guest-access { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 14px; margin-top: 24px; padding: 15px 17px; border: 1px solid var(--line); border-radius: 16px; background: #efefe6; }
+.home-actions { display: flex; justify-content: flex-end; margin-top: 18px; }
+.account-status { margin-top: 12px; color: #882e2c; font-size: .87rem; }
+
+@media (hover: hover) {
+  .tool-card:hover { border-color: var(--accent); box-shadow: 0 8px 24px #17362c12; transform: translateY(-2px); }
 }
-
-.orb {
-  position: absolute;
-  width: clamp(240px, 34vw, 440px);
-  height: clamp(240px, 34vw, 440px);
-  border-radius: 50%;
-  filter: blur(75px);
-  opacity: 0.34;
-}
-
-.orb-tet {
-  top: -100px;
-  left: -90px;
-  background: #fda4af;
-}
-
-.orb-birthday {
-  right: -90px;
-  bottom: -100px;
-  background: #e6c875;
-}
-
-/* Khung chính giữa màn hình */
-.hub {
-  position: relative;
-  z-index: 1;
-  min-height: 100vh;
-  width: 100%;
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: clamp(28px, 5vh, 56px) 20px clamp(24px, 4vh, 44px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(24px, 4.2vh, 42px);
-}
-
-.hub-header {
-  text-align: center;
-  max-width: 620px;
-}
-
-.hub-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 15px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(185, 149, 69, 0.38);
-  color: #98742e;
-  font-size: 0.74rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  box-shadow: 0 6px 18px rgba(141, 116, 64, 0.08);
-}
-
-.eyebrow-icon {
-  width: 15px;
-  height: 15px;
-}
-
-.hub-title {
-  margin: 14px 0 8px;
-  font-family: var(--font-serif);
-  font-weight: 800;
-  font-size: clamp(2rem, 5.2vw, 3.2rem);
-  line-height: 1.15;
-  color: #3b1719;
-}
-
-.hub-subtitle {
-  margin: 0;
-  font-size: clamp(0.92rem, 2vw, 1.04rem);
-  color: var(--ink-soft);
-  line-height: 1.6;
-}
-
-/* Lưới thẻ hình vuông tự co giãn khi thêm trang mới */
-.menu-grid {
-  width: 100%;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 268px));
-  justify-content: center;
-  gap: clamp(16px, 3vw, 30px);
-}
-
-.menu-card {
-  position: relative;
-  aspect-ratio: 1 / 1;
-  border-radius: 28px;
-  padding: 20px;
-  text-decoration: none;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  overflow: hidden;
-  transition:
-    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.28s ease,
-    border-color 0.28s ease;
-}
-
-.menu-card::before {
-  content: "";
-  position: absolute;
-  inset: 9px;
-  border-radius: 20px;
-  pointer-events: none;
-  transition: opacity 0.28s ease;
-}
-
-.menu-card:focus-visible {
-  outline: 3px solid #d4af37;
-  outline-offset: 4px;
-}
-
-.menu-card:hover {
-  transform: translateY(-6px);
-}
-
-.menu-card:active {
-  transform: translateY(-2px) scale(0.985);
-}
-
-/* Hàng trên thẻ: Badge & Mũi tên mở */
-.card-top {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.card-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 5px 11px;
-  border-radius: 999px;
-  font-size: 0.74rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.card-arrow {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  transition: transform 0.25s ease, background 0.25s ease;
-}
-
-.card-arrow svg {
-  width: 17px;
-  height: 17px;
-}
-
-.menu-card:hover .card-arrow {
-  transform: translate(2px, -2px);
-}
-
-/* Cụm Icon trung tâm */
-.card-center {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  margin-block: auto;
-}
-
-.card-icon-wrap {
-  width: 72px;
-  height: 72px;
-  border-radius: 22px;
-  display: grid;
-  place-items: center;
-  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.card-icon-wrap svg {
-  width: 34px;
-  height: 34px;
-  stroke-width: 1.9;
-}
-
-.menu-card:hover .card-icon-wrap {
-  transform: scale(1.08) rotate(-3deg);
-}
-
-/* Hàng đáy thẻ: Tên & Mô tả */
-.card-bottom {
-  position: relative;
-  z-index: 1;
-  text-align: center;
-}
-
-.card-title {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-weight: 800;
-  font-size: 1.36rem;
-  line-height: 1.22;
-}
-
-.card-sub {
-  margin: 4px 0 0;
-  font-size: 0.84rem;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-/* =========================================================
-   THEME 1: ĐẾM NGƯỢC TẾT (Đỏ son - Vàng kim)
-   ========================================================= */
-.theme-tet {
-  background:
-    radial-gradient(circle at 18% 16%, rgba(254, 240, 138, 0.22), transparent 48%),
-    linear-gradient(152deg, #ef233c 0%, #c8102e 52%, #881337 100%);
-  border: 1.5px solid rgba(253, 224, 71, 0.72);
-  box-shadow:
-    0 18px 36px rgba(185, 28, 28, 0.24),
-    0 6px 14px rgba(127, 29, 29, 0.14);
-}
-
-.theme-tet::before {
-  border: 1px solid rgba(254, 240, 138, 0.32);
-}
-
-.theme-tet:hover {
-  border-color: #fde047;
-  box-shadow:
-    0 26px 48px rgba(185, 28, 28, 0.34),
-    0 10px 22px rgba(212, 175, 55, 0.24);
-}
-
-.theme-tet .card-badge {
-  background: rgba(127, 29, 29, 0.45);
-  border: 1px solid rgba(254, 240, 138, 0.55);
-  color: #fef08a;
-}
-
-.theme-tet .card-arrow {
-  background: rgba(255, 255, 255, 0.14);
-  color: #fef08a;
-}
-
-.theme-tet:hover .card-arrow {
-  background: rgba(254, 240, 138, 0.26);
-}
-
-.theme-tet .card-icon-wrap {
-  background: linear-gradient(145deg, rgba(254, 240, 138, 0.24), rgba(255, 255, 255, 0.08));
-  border: 1.5px solid rgba(254, 240, 138, 0.56);
-  color: #fef08a;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
-}
-
-.theme-tet .card-title {
-  color: #ffffff;
-  text-shadow: 0 2px 8px rgba(69, 10, 10, 0.35);
-}
-
-.theme-tet .card-sub {
-  color: rgba(254, 240, 138, 0.92);
-}
-
-/* =========================================================
-   THEME 2: THIỆP SINH NHẬT (Trắng ngọc - Bạch kim - Vàng Gold)
-   ========================================================= */
-.theme-birthday {
-  background:
-    radial-gradient(circle at 20% 16%, rgba(255, 240, 200, 0.72), transparent 50%),
-    linear-gradient(152deg, #ffffff 0%, #fffaf0 52%, #f4e6c3 100%);
-  border: 1.5px solid rgba(185, 149, 69, 0.62);
-  box-shadow:
-    0 18px 36px rgba(141, 116, 64, 0.15),
-    0 6px 14px rgba(185, 149, 69, 0.1),
-    inset 0 1px 0 #ffffff;
-}
-
-.theme-birthday::before {
-  border: 1px solid rgba(185, 149, 69, 0.28);
-}
-
-.theme-birthday:hover {
-  border-color: #b99545;
-  box-shadow:
-    0 26px 48px rgba(185, 149, 69, 0.26),
-    0 10px 22px rgba(215, 185, 97, 0.2);
-}
-
-.theme-birthday .card-badge {
-  background: rgba(185, 149, 69, 0.13);
-  border: 1px solid rgba(185, 149, 69, 0.42);
-  color: #8a6d30;
-}
-
-.theme-birthday .card-arrow {
-  background: rgba(185, 149, 69, 0.14);
-  color: #8a6d30;
-}
-
-.theme-birthday:hover .card-arrow {
-  background: rgba(185, 149, 69, 0.24);
-}
-
-.theme-birthday .card-icon-wrap {
-  background: linear-gradient(135deg, #98742e 0%, #dfc16e 55%, #a17c35 100%);
-  border: 1px solid rgba(255, 248, 220, 0.75);
-  color: #fffdf5;
-  box-shadow: 0 10px 22px rgba(185, 149, 69, 0.34);
-}
-
-.theme-birthday .card-title {
-  color: #51452f;
-}
-
-.theme-birthday .card-sub {
-  color: #8d8069;
-}
-
-/* =========================================================
-   THEME 3: ĐỒNG HỒ (Trắng tinh tế - Kính lỏng Liquid Glass)
-   ========================================================= */
-.theme-clock {
-  background:
-    radial-gradient(circle at 18% 15%, rgba(255, 255, 255, 0.95), transparent 52%),
-    linear-gradient(152deg, #f8fafc 0%, #eef2f6 52%, #dbe4ee 100%);
-  border: 1.5px solid rgba(148, 163, 184, 0.52);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  box-shadow:
-    0 18px 36px rgba(15, 23, 42, 0.11),
-    0 6px 14px rgba(15, 23, 42, 0.06),
-    inset 0 1px 0 #ffffff;
-}
-
-.theme-clock::before {
-  border: 1px solid rgba(255, 255, 255, 0.82);
-}
-
-.theme-clock:hover {
-  border-color: #64748b;
-  box-shadow:
-    0 26px 48px rgba(15, 23, 42, 0.18),
-    0 10px 22px rgba(100, 116, 139, 0.16);
-}
-
-.theme-clock .card-badge {
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.48);
-  color: #334155;
-}
-
-.theme-clock .card-arrow {
-  background: rgba(15, 23, 42, 0.08);
-  color: #1e293b;
-}
-
-.theme-clock:hover .card-arrow {
-  background: rgba(15, 23, 42, 0.14);
-}
-
-.theme-clock .card-icon-wrap {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.92), rgba(203, 213, 225, 0.65));
-  border: 1.5px solid rgba(255, 255, 255, 0.98);
-  color: #0f172a;
-  box-shadow:
-    0 10px 22px rgba(15, 23, 42, 0.12),
-    inset 0 1px 0 #ffffff;
-}
-
-.theme-clock .card-title {
-  color: #0f172a;
-}
-
-.theme-clock .card-sub {
-  color: #475569;
-}
-
-.theme-games {
-  background: radial-gradient(circle at 80% 18%, #33735b, transparent 62%), linear-gradient(145deg, #1e513f, #13392e);
-  border: 1.5px solid #527963;
-  box-shadow: 0 18px 36px #153d3033, inset 0 1px #f8eac63d;
-}
-
-.theme-games::before { border: 1px solid #f9dc9642; }
-.theme-games .card-badge { background: #f4d68f; color: #4b3622; }
-.theme-games .card-arrow { background: #fff3d01c; color: #fff4d9; }
-.theme-games .card-icon-wrap { background: #f6e3ac; color: #8d341f; border: 1.5px solid #fff0cd; box-shadow: 0 10px 25px #0b302a55; }
-.theme-games .card-title { color: #fff6db; }
-.theme-games .card-sub { color: #e6dfc8; }
-.theme-games:hover { border-color: #b89251; box-shadow: 0 24px 44px #153d304d; }
-
-.card-badge svg { width: 12px; height: 12px; margin-right: 4px; }
-.hub-account { margin-top: 12px; }
-.hub-account a, .hub-account button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid #24503e; color: #214938; background: #f7f5ea; font: inherit; font-size: .83rem; font-weight: 700; text-decoration: none; cursor: pointer; }
-.hub-account a:hover, .hub-account button:hover { background: #e8eee4; }
-.hub-fullscreen { position: absolute; top: 12px; right: 12px; min-height: 36px; border: 1px solid #bdc8bb; border-radius: 10px; padding: 4px 10px; background: #f7f5ea; color: #214938; font: inherit; font-size: .73rem; font-weight: 700; cursor: pointer; }
-
-/* Footer */
-.hub-footer {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 0.82rem;
-  font-weight: 500;
-  color: var(--ink-soft);
-  opacity: 0.85;
-}
-
-.footer-icon {
-  width: 15px;
-  height: 15px;
-}
-
-/* =========================================================
-   RESPONSIVE MOBILE
-   ========================================================= */
 @media (max-width: 600px) {
-  .hub {
-    padding: 24px 14px 24px;
-    gap: 22px;
-  }
-
-  .hub-eyebrow {
-    font-size: 0.68rem;
-    padding: 5px 12px;
-  }
-
-  .hub-title {
-    margin: 12px 0 6px;
-    font-size: clamp(1.75rem, 7.6vw, 2.25rem);
-  }
-
-  .hub-subtitle {
-    font-size: 0.88rem;
-  }
-
-  /* Thẻ hình vuông cân đối trên điện thoại (căn giữa hàng lẻ) */
-  .menu-grid {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 12px;
-  }
-
-  .menu-card {
-    width: calc(50% - 6px);
-    border-radius: 22px;
-    padding: 12px;
-  }
-
-  .menu-card::before {
-    inset: 6px;
-    border-radius: 16px;
-  }
-
-  .card-badge {
-    font-size: 0.65rem;
-    padding: 3px 8px;
-  }
-
-  .card-arrow {
-    width: 26px;
-    height: 26px;
-  }
-
-  .card-arrow svg {
-    width: 14px;
-    height: 14px;
-  }
-
-  .card-icon-wrap {
-    width: 50px;
-    height: 50px;
-    border-radius: 15px;
-  }
-
-  .card-icon-wrap svg {
-    width: 24px;
-    height: 24px;
-  }
-
-  .card-title {
-    font-size: 1rem;
-  }
-
-  .card-sub {
-    font-size: 0.72rem;
-    margin-top: 2px;
-  }
+  .header-inner { min-height: 62px; }
+  .tool-grid { grid-template-columns: minmax(0, 1fr); gap: 11px; }
+  .tool-card { min-height: 100px; padding: 13px; grid-template-columns: 46px minmax(0, 1fr) 20px; gap: 11px; }
+  .tool-icon, .guest-icon { width: 46px; height: 46px; }
+  .tool-icon svg, .guest-icon svg { width: 23px; height: 23px; }
+  .guest-access { grid-template-columns: 46px minmax(0, 1fr); gap: 10px 11px; padding: 13px; }
+  .guest-access .site-button { grid-column: 2; justify-self: start; }
 }
-
-@media (max-width: 340px) {
-  .menu-grid {
-    max-width: 240px;
-  }
-
-  .menu-card {
-    width: 100%;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .menu-card,
-  .card-arrow,
-  .card-icon-wrap {
-    transition: none !important;
-  }
+  .tool-card { transition: none; transform: none !important; }
 }

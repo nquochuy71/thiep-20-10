@@ -171,10 +171,11 @@ function createBlossomSprites() {
 }
 
 export function createFestiveEffects(canvas, options = {}) {
-  const { onLaunch, onBurst } = options;
+  const { onLaunch, onBurst, ambient = true } = options;
   const ctx = canvas.getContext('2d');
+  if (!ctx) return { launchSalvo() {}, destroy() {} };
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const sprites = createBlossomSprites();
+  const sprites = ambient ? createBlossomSprites() : null;
 
   let width = window.innerWidth;
   let height = window.innerHeight;
@@ -182,6 +183,7 @@ export function createFestiveEffects(canvas, options = {}) {
   let rafId = 0;
   let lastTime = performance.now();
   let lastLaunchAt = lastTime - 800;
+  let destroyed = false;
 
   const rockets = [];
   const sparks = [];
@@ -480,15 +482,19 @@ export function createFestiveEffects(canvas, options = {}) {
   }
 
   function launchSalvo(x, y, bursts = 3) {
+    if (destroyed) return;
     if (reducedMotion) {
       explodeFirework(x, y, 'peony');
+      wake();
       return;
     }
     for (let i = 0; i < bursts; i++) {
       setTimeout(() => {
+        if (destroyed) return;
         const bx = Math.max(40, Math.min(width - 40, x + rand(-110, 110)));
         const by = Math.max(50, Math.min(height * 0.75, y + rand(-90, 60)));
         explodeFirework(bx, by);
+        wake();
       }, i * 140);
     }
   }
@@ -518,17 +524,24 @@ export function createFestiveEffects(canvas, options = {}) {
     canvas.style.width = `${width}px`;
     canvas.style.height = `${height}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    syncPopulation();
+    if (ambient) syncPopulation();
+  }
+
+  function wake() {
+    if (rafId || destroyed) return;
+    lastTime = performance.now();
+    rafId = requestAnimationFrame(frame);
   }
 
   function frame(now) {
+    rafId = 0;
     const dt = Math.min((now - lastTime) / 16.6667, 2.5);
     lastTime = now;
 
     ctx.clearRect(0, 0, width, height);
 
     const { launchInterval, minBurst, maxBurst } = targetCounts();
-    if (now - lastLaunchAt >= launchInterval) {
+    if (ambient && now - lastLaunchAt >= launchInterval) {
       lastLaunchAt = now;
       const count = minBurst + Math.floor(Math.random() * (maxBurst - minBurst + 1));
       launchVolley(count);
@@ -746,22 +759,24 @@ export function createFestiveEffects(canvas, options = {}) {
       ctx.restore();
     }
 
-    rafId = requestAnimationFrame(frame);
+    if (ambient || rockets.length || sparks.length) rafId = requestAnimationFrame(frame);
   }
 
   resize();
   window.addEventListener('resize', resize, { passive: true });
-  // Initial celebratory opening salvo around left/right sky
-  setTimeout(() => {
-    explodeFirework(width * 0.19, height * 0.25, 'blossom');
-    explodeFirework(width * 0.81, height * 0.23, 'doubleRing');
-  }, 150);
-
-  rafId = requestAnimationFrame(frame);
+  if (ambient) {
+    setTimeout(() => {
+      if (destroyed) return;
+      explodeFirework(width * 0.19, height * 0.25, 'blossom');
+      explodeFirework(width * 0.81, height * 0.23, 'doubleRing');
+    }, 150);
+    wake();
+  }
 
   return {
     launchSalvo,
     destroy() {
+      destroyed = true;
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
     },

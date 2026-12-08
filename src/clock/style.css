@@ -624,10 +624,10 @@ body.hud-idle .hamburger-btn {
   color: var(--text-muted);
 }
 
-/* 3 Tab trong menu */
+/* Chế độ đồng hồ trong menu */
 .mode-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   border-radius: 16px;
@@ -639,6 +639,7 @@ body.hud-idle .hamburger-btn {
   border: 0;
   border-radius: 12px;
   padding: 8px 6px;
+  min-height: 44px;
   background: transparent;
   color: var(--text-muted);
   font-size: 0.76rem;
@@ -673,6 +674,18 @@ body.hud-idle .hamburger-btn {
   flex-direction: column;
   gap: 11px;
 }
+
+.pomodoro-durations { min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--hud-border); border-radius: 14px; }
+.pomodoro-durations legend { padding: 0 5px; font-size: .76rem; font-weight: 700; }
+.pomodoro-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.pomodoro-durations .glass-btn { min-height: 44px; width: 100%; }
+.pomodoro-option { display: flex; gap: 8px; align-items: center; min-height: 32px; font-size: .8rem; cursor: pointer; }
+.pomodoro-option input { width: 18px; height: 18px; accent-color: #334e73; }
+.pomodoro-message { margin: 0; font-size: .76rem; }
+.pomodoro-message:empty { display: none; }
+.pomodoro-phase { margin: 0; }
+.pomodoro-phase[data-phase='focus'] { background: #fbe3d8; color: #743a28; }
+.pomodoro-phase[data-phase='rest'] { background: #e3f1eb; color: #24563f; }
 
 .panel-actions {
   display: flex;

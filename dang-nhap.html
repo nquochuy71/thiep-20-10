@@ -3,12 +3,69 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#123b31">
-  <title>Đăng nhập · Không gian Tết</title>
+  <meta name="theme-color" content="#f8f5ee">
+  <title>Đăng nhập · Thiệp &amp; Tiện ích</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/home/style.css">
+  <link rel="stylesheet" href="/src/auth/style.css">
 </head>
 <body>
-  <div id="app"><main class="boot"><p role="status">Đang kiểm tra phiên đăng nhập…</p></main></div>
-  <noscript>Cần bật JavaScript để đăng nhập.</noscript>
+  <header class="site-header">
+    <div class="site-container header-inner">
+      <a class="site-brand" href="/">
+        <span class="brand-icon"><i data-lucide="mail" aria-hidden="true"></i></span>
+        <span>Thiệp &amp; Tiện ích</span>
+      </a>
+      <a class="site-button button-light" href="/"><i data-lucide="arrow-left" aria-hidden="true"></i>Trang chủ</a>
+    </div>
+  </header>
+  <main class="site-container auth-main">
+    <div class="auth-layout">
+      <aside class="auth-cover" aria-label="Tiện ích dành cho thành viên">
+        <span class="auth-cover-icon"><i data-lucide="layout-grid" aria-hidden="true"></i></span>
+        <h2>Tiện ích của bạn</h2>
+        <ul>
+          <li><i data-lucide="dices" aria-hidden="true"></i>Trò chơi ngày Tết</li>
+          <li><i data-lucide="calendar-clock" aria-hidden="true"></i>Đếm ngược Tết</li>
+          <li><i data-lucide="clock" aria-hidden="true"></i>Đồng hồ</li>
+        </ul>
+      </aside>
+      <section class="auth-card" aria-labelledby="login-title">
+        <h1 id="login-title">Đăng nhập</h1>
+        <p class="auth-intro">Dùng tài khoản đã được cấp để mở các tiện ích.</p>
+        <p class="auth-destination" id="login-destination" hidden></p>
+        <p class="auth-error" id="login-error" role="alert" tabindex="-1" hidden></p>
+        <form id="login-form" method="post" action="/api/session">
+          <div class="auth-field">
+            <label for="login-user">Tên đăng nhập</label>
+            <input id="login-user" name="username" autocomplete="username" autocapitalize="none"
+              spellcheck="false" placeholder="Nhập tên đăng nhập" maxlength="32" required>
+          </div>
+          <div class="auth-field">
+            <label for="login-password">Mật khẩu</label>
+            <div class="auth-password">
+              <input id="login-password" name="password" type="password" autocomplete="current-password"
+                placeholder="Nhập mật khẩu" maxlength="128" required>
+              <button class="auth-password-toggle" id="password-toggle" type="button"
+                aria-label="Hiện mật khẩu" aria-pressed="false" aria-controls="login-password">
+                <i data-lucide="eye" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+          <label class="auth-remember">
+            <input type="checkbox" name="remember">
+            <span>Ghi nhớ đăng nhập trong 7 ngày</span>
+          </label>
+          <button class="site-button button-primary auth-submit" type="submit" disabled>
+            <span id="login-submit-label">Đăng nhập</span><i data-lucide="arrow-right" aria-hidden="true"></i>
+          </button>
+        </form>
+        <noscript><p class="auth-error">Cần bật JavaScript để đăng nhập.</p></noscript>
+      </section>
+    </div>
+  </main>
   <script type="module" src="/src/auth/login.js"></script>
 </body>
 </html>

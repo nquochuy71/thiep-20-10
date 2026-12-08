@@ -25,6 +25,7 @@ import {
   Bell,
   BellOff,
   Flag,
+  Target,
 } from 'lucide';
 import { HN_WALLPAPERS } from 'virtual:hn-wallpapers';
 import { pad2 } from '../tet/lunar.js';
@@ -32,6 +33,7 @@ import { createTimeSyncService } from '../tet/timeSync.js';
 import { createFlipClock } from './flipClock.js';
 import { createBgSlideshow, TRANSITION_LIST } from './bgSlideshow.js';
 import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
+import { createPomodoro, validPomodoroMinutes } from './pomodoro.js';
 
 (() => {
   'use strict';
@@ -89,6 +91,7 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
     realtime: $('#panelRealtime'),
     countdown: $('#panelCountdown'),
     stopwatch: $('#panelStopwatch'),
+    pomodoro: $('#panelPomodoro'),
   };
   const subBadge = $('#subBadge');
   const stageControls = $('#stageControls');
@@ -124,6 +127,24 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
   const swResetBtn = $('#swResetBtn');
   const lapContainer = $('#lapContainer');
   const lapList = $('#lapList');
+  const pomodoroPhase = $('#pomodoroPhase');
+  const pomodoroDurations = $('#pomodoroDurations');
+  const pomodoroFocus = $('#pomodoroFocus');
+  const pomodoroRest = $('#pomodoroRest');
+  const pomodoroAutoRest = $('#pomodoroAutoRest');
+  const pomodoroSound = $('#pomodoroSound');
+  const pomodoroStartBtn = $('#pomodoroStartBtn');
+  const pomodoroStartLabel = $('#pomodoroStartLabel');
+  const pomodoroSettingsMessage = $('#pomodoroSettingsMessage');
+  const pomodoro = createPomodoro({
+    onChange() {
+      renderPomodoroControls();
+      updatePomodoro(false);
+    },
+    onComplete() {
+      if (pomodoro.settings.sound) playChime();
+    },
+  });
 
   const flipClock = createFlipClock({
     hoursEl: $('#clockHours'),
@@ -134,7 +155,7 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
   const timeService = createTimeSyncService();
 
   // State
-  let activeMode = 'realtime'; // 'realtime' | 'countdown' | 'stopwatch'
+  let activeMode = 'realtime';
   let use24h = true;
   let drawerOpen = false;
   let hudIdleTimer = null;
@@ -343,14 +364,21 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
   // =========================================================
   // CHIME ÂM BÁO KHI HẾT GIỜ ĐẾM NGƯỢC
   // =========================================================
-  function playChime() {
-    if (!cd.soundEnabled) return;
+  function unlockChime() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      if (!chimeCtx) chimeCtx = new AudioCtx();
-      if (chimeCtx.state === 'suspended') chimeCtx.resume();
+      chimeCtx ??= new AudioCtx();
+      if (chimeCtx.state === 'suspended') void chimeCtx.resume().catch(() => {});
+      return chimeCtx;
+    } catch {
+      return null;
+    }
+  }
 
+  function playChime() {
+    if (!unlockChime()) return;
+    try {
       const notes = [523.25, 659.25, 783.99, 1046.5];
       notes.forEach((freq, idx) => {
         const start = chimeCtx.currentTime + idx * 0.14;
@@ -457,8 +485,9 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
   }
 
   function getClockSyncSlot(intervalSec) {
-    if (activeMode === 'countdown') {
-      const dispSec = Math.ceil(cd.remainingMs / 1000);
+    if (activeMode === 'countdown' || activeMode === 'pomodoro') {
+      const remainingMs = activeMode === 'pomodoro' ? pomodoro.snapshot().remainingMs : cd.remainingMs;
+      const dispSec = Math.ceil(remainingMs / 1000);
       return Math.ceil(dispSec / intervalSec);
     }
     if (activeMode === 'stopwatch') {
@@ -753,7 +782,7 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
 
   function renderStageControls() {
     if (!stageControls) return;
-    const isInteractive = activeMode === 'countdown' || activeMode === 'stopwatch';
+    const isInteractive = ['countdown', 'stopwatch', 'pomodoro'].includes(activeMode);
     stageControls.classList.toggle('hidden', !isInteractive);
     if (!isInteractive) return;
 
@@ -770,6 +799,17 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
         stageStartText.textContent = startLabel;
         stageStartText.dataset.text = startLabel;
       }
+      return;
+    }
+
+    if (activeMode === 'pomodoro') {
+      const { running, paused } = pomodoro.snapshot();
+      stageStartBtn.disabled = running;
+      stagePauseBtn.disabled = !running;
+      stageResetBtn.disabled = false;
+      const label = paused ? 'Tiếp tục' : 'Bắt đầu';
+      stageStartText.textContent = label;
+      stageStartText.dataset.text = label;
       return;
     }
 
@@ -839,7 +879,7 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
         cd.running = false;
         cd.remainingMs = 0;
         cd.finished = true;
-        playChime();
+        if (cd.soundEnabled) playChime();
         renderCountdownControls();
       }
     }
@@ -950,6 +990,33 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
     subBadge.classList.remove('hidden');
   }
 
+  function startPomodoro() {
+    if (pomodoro.settings.sound) unlockChime();
+    pomodoroSettingsMessage.textContent = '';
+    pomodoro.start();
+  }
+
+  function renderPomodoroControls() {
+    const { phase, running, paused } = pomodoro.snapshot();
+    const phaseName = phase === 'focus' ? 'Tập trung' : 'Nghỉ ngắn';
+    const phaseLabel = paused ? `${phaseName} · Tạm dừng` : phaseName;
+    if (pomodoroPhase.textContent !== phaseLabel) pomodoroPhase.textContent = phaseLabel;
+    pomodoroPhase.dataset.phase = phase;
+    pomodoroDurations.disabled = running;
+    pomodoroStartLabel.textContent = running ? 'Tạm dừng' : paused ? 'Tiếp tục' : 'Bắt đầu';
+    setButtonIcon(pomodoroStartBtn, running ? Pause : Play);
+    renderStageControls();
+  }
+
+  function updatePomodoro(animate = true) {
+    if (activeMode !== 'pomodoro') return;
+    const { remainingMs, running } = pomodoro.snapshot();
+    const parts = formatMsToHMS(remainingMs, true);
+    flipClock.setTime(parts.hours, parts.minutes, parts.seconds, animate);
+    syncWallpaperWithClock(animate && running);
+    subBadge.classList.add('hidden');
+  }
+
   // =========================================================
   // CHUYỂN TAB & VÒNG LẶP ĐỒNG BỘ
   // =========================================================
@@ -966,11 +1033,13 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
     Object.entries(panels).forEach(([key, panel]) => {
       panel.classList.toggle('hidden', key !== nextMode);
     });
+    pomodoroPhase.classList.toggle('hidden', nextMode !== 'pomodoro');
 
     lastSyncedCycleSlot = null;
     lastWindSlot = null;
     if (nextMode === 'realtime') renderRealtime(false);
     else if (nextMode === 'countdown') updateCountdown(false);
+    else if (nextMode === 'pomodoro') updatePomodoro(false);
     else updateStopwatch(false);
 
     renderStageControls();
@@ -980,6 +1049,7 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
     if (cd.running) updateCountdown(true);
     if (activeMode === 'realtime') renderRealtime(true);
     else if (activeMode === 'stopwatch') updateStopwatch(true);
+    else if (activeMode === 'pomodoro') updatePomodoro(true);
     requestAnimationFrame(tickLoop);
   }
 
@@ -1033,6 +1103,7 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
         Bell,
         BellOff,
         Flag,
+        Target,
       },
     });
 
@@ -1085,6 +1156,9 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
         } else if (activeMode === 'stopwatch') {
           e.preventDefault();
           swStartBtn.click();
+        } else if (activeMode === 'pomodoro') {
+          e.preventDefault();
+          pomodoroStartBtn.click();
         }
       }
     });
@@ -1311,20 +1385,51 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
 
     swResetBtn.addEventListener('click', resetStopwatch);
 
-    // Stage glass controls (outside below clock for Countdown & Stopwatch)
+    pomodoroFocus.value = pomodoro.settings.focus;
+    pomodoroRest.value = pomodoro.settings.rest;
+    pomodoroAutoRest.checked = pomodoro.settings.autoRest;
+    pomodoroSound.checked = pomodoro.settings.sound;
+    $('#pomodoroSettings').addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (pomodoro.snapshot().running) return;
+      const focus = pomodoroFocus.valueAsNumber;
+      const rest = pomodoroRest.valueAsNumber;
+      if (!validPomodoroMinutes(focus) || !validPomodoroMinutes(rest)) return;
+      pomodoro.save({ focus, rest });
+      pomodoro.reset();
+      pomodoroSettingsMessage.textContent = 'Đã lưu và đặt lại phiên tập trung.';
+    });
+    pomodoroAutoRest.addEventListener('change', () => pomodoro.save({ autoRest: pomodoroAutoRest.checked }));
+    pomodoroSound.addEventListener('change', () => {
+      pomodoro.save({ sound: pomodoroSound.checked });
+      if (pomodoroSound.checked) unlockChime();
+    });
+    pomodoroStartBtn.addEventListener('click', () => {
+      if (pomodoro.snapshot().running) pomodoro.pause();
+      else startPomodoro();
+    });
+    $('#pomodoroResetBtn').addEventListener('click', pomodoro.reset);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) pomodoro.advance();
+    });
+
+    // Stage controls below the clock
     stageStartBtn.addEventListener('click', () => {
       if (activeMode === 'countdown') startCountdown();
       else if (activeMode === 'stopwatch') startStopwatch();
+      else if (activeMode === 'pomodoro') startPomodoro();
     });
 
     stagePauseBtn.addEventListener('click', () => {
       if (activeMode === 'countdown') pauseCountdown();
       else if (activeMode === 'stopwatch') pauseStopwatch();
+      else if (activeMode === 'pomodoro') pomodoro.pause();
     });
 
     stageResetBtn.addEventListener('click', () => {
       if (activeMode === 'countdown') resetCountdown();
       else if (activeMode === 'stopwatch') resetStopwatch();
+      else if (activeMode === 'pomodoro') pomodoro.reset();
     });
 
     // Init
@@ -1332,6 +1437,7 @@ import { createSeasonEffect, SEASON_IDS } from './seasonEffect.js';
     syncVnClock();
     renderCountdownControls();
     renderStopwatchControls();
+    renderPomodoroControls();
     renderStageControls();
     scheduleHudHide();
     requestAnimationFrame(tickLoop);

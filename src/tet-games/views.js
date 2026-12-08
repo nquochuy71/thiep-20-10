@@ -32,37 +32,6 @@ export function note(message, kind = '') {
   return `<div class="note ${kind}" role="${kind === 'problem' ? 'alert' : 'status'}">${icon(kind === 'problem' ? 'circle-alert' : 'info')}<p>${esc(message)}</p></div>`;
 }
 
-export function loginView(state) {
-  return `<main class="login-page">
-    <div class="login-top"><a class="light-link" href="/">${icon('arrow-left')} Trang chủ</a>${mark()}</div>
-    <div class="login-layout">
-      <section class="login-hero" aria-labelledby="page-title">
-        <span class="hero-flower" aria-hidden="true">✿</span><span class="hero-flower small" aria-hidden="true">✧</span>
-        <h1 id="page-title">Không gian<br>ngày Tết<span>.</span></h1>
-        <div class="hero-ticket" aria-hidden="true">
-          <span class="hero-ticket-title">LÔ TÔ</span><span class="hero-ticket-ball">50</span>
-          <div class="hero-ticket-cells"><span>08</span><span>26</span><span>39</span><span>42</span></div>
-        </div>
-      </section>
-      <section class="login-card" aria-labelledby="login-title">
-        <h2 id="login-title">Đăng nhập</h2>
-        <p>Dùng tài khoản do quản trị viên cấp để tiếp tục.</p>
-        ${state.authError ? note(state.authError, 'problem') : ''}
-        <form method="post" data-form="login" class="stack-form">
-          <label for="login-user">Tên đăng nhập</label>
-          <input id="login-user" name="username" placeholder="Nhập tên đăng nhập" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="32" value="${esc(state.loginUser)}">
-          <label for="login-password">Mật khẩu</label>
-          <div class="password-wrap"><input id="login-password" name="password" type="password" placeholder="Nhập mật khẩu" autocomplete="current-password" required>
-            <button type="button" class="icon-button password-eye" data-action="show-password" aria-label="Hiện mật khẩu" aria-pressed="false">${icon('eye')}</button>
-          </div>
-          <label class="checkbox-label"><input type="checkbox" name="remember" ${state.remember ? 'checked' : ''}> Ghi nhớ trên thiết bị này trong 7 ngày</label>
-          <button class="primary-button login-submit" type="submit" ${state.loginBusy || state.configMissing ? 'disabled' : ''}>${state.loginBusy ? 'Đang đăng nhập…' : 'Đăng nhập'}${icon('arrow-right')}</button>
-        </form>
-      </section>
-    </div>
-  </main>`;
-}
-
 const gameStyles = {
   loto_60: { title: 'Lô tô 50 số', text: 'Chọn phiếu và dò số cùng mọi người.', icon: 'ticket', theme: 'loto' },
   lucky_spin: { title: 'Quay số may mắn', text: 'Vòng quay bất ngờ.', icon: 'rotate-cw', theme: 'spin' },

@@ -45,7 +45,7 @@
       </div>
     </div>
 
-    <!-- 3 Tab chế độ -->
+    <!-- Chế độ đồng hồ -->
     <div class="drawer-block">
       <span class="block-label">Chế độ đồng hồ</span>
       <nav class="mode-tabs" role="tablist" aria-label="Chọn chế độ đồng hồ">
@@ -63,6 +63,10 @@
           aria-controls="panelStopwatch" data-mode="stopwatch">
           <i data-lucide="timer" aria-hidden="true"></i>
           <span>Bấm giờ</span>
+        </button>
+        <button id="tabPomodoro" class="mode-tab" type="button" role="tab" aria-selected="false"
+          aria-controls="panelPomodoro" data-mode="pomodoro">
+          <i data-lucide="target" aria-hidden="true"></i><span>Pomodoro</span>
         </button>
       </nav>
     </div>
@@ -149,6 +153,33 @@
             <span>Tổng</span>
           </div>
           <ol id="lapList" class="lap-list"></ol>
+        </div>
+      </div>
+      <div id="panelPomodoro" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabPomodoro">
+        <form id="pomodoroSettings">
+          <fieldset id="pomodoroDurations" class="pomodoro-durations">
+            <legend>Thời lượng mỗi phiên</legend>
+            <div class="pomodoro-inputs">
+              <label class="num-field"><span>Tập trung (phút)</span>
+                <input id="pomodoroFocus" type="number" min="1" max="120" step="1" value="25" inputmode="numeric" required>
+              </label>
+              <label class="num-field"><span>Nghỉ (phút)</span>
+                <input id="pomodoroRest" type="number" min="1" max="120" step="1" value="2" inputmode="numeric" required>
+              </label>
+            </div>
+            <button class="glass-btn" type="submit">Lưu thời lượng</button>
+          </fieldset>
+        </form>
+        <label class="pomodoro-option"><input id="pomodoroAutoRest" type="checkbox" checked> Tự bắt đầu giờ nghỉ</label>
+        <label class="pomodoro-option"><input id="pomodoroSound" type="checkbox" checked> Báo chuông khi hết giờ</label>
+        <p id="pomodoroSettingsMessage" class="pomodoro-message" role="status"></p>
+        <div class="panel-actions">
+          <button id="pomodoroStartBtn" class="glass-btn is-primary" type="button">
+            <i data-lucide="play" aria-hidden="true"></i><span id="pomodoroStartLabel">Bắt đầu</span>
+          </button>
+          <button id="pomodoroResetBtn" class="glass-btn" type="button">
+            <i data-lucide="rotate-ccw" aria-hidden="true"></i><span>Đặt lại</span>
+          </button>
         </div>
       </div>
     </div>
@@ -342,6 +373,7 @@
 
   <!-- Màn hình chính: Chỉ hiển thị 3 thẻ lật Giờ · Phút · Giây tối giản -->
   <main class="clock-stage">
+    <p id="pomodoroPhase" class="sub-badge pomodoro-phase hidden" role="status"></p>
     <section class="flip-board" aria-label="Đồng hồ lật giờ phút giây">
       <div class="flip-unit-wrap">
         <div class="flip-card" id="clockHours">
@@ -390,7 +422,7 @@
     <!-- Chỉ báo phụ tối giản (chỉ hiện AM/PM ở chế độ 12h hoặc .00 khi bấm giờ) -->
     <div id="subBadge" class="sub-badge hidden" aria-live="off"></div>
 
-    <!-- Nút tương tác Liquid Glass bên dưới đồng hồ cho 2 chế độ Đếm ngược & Bấm giờ -->
+    <!-- Nút tương tác Liquid Glass bên dưới đồng hồ -->
     <div id="stageControls" class="stage-controls hidden" role="group" aria-label="Điều khiển đồng hồ">
       <button id="stageStartBtn" class="stage-glass-btn" type="button">
         <i data-lucide="play" aria-hidden="true"></i>
@@ -413,6 +445,7 @@
     </div>
   </main>
 
+  <script type="module" src="/src/fullscreen/feature-entry.js"></script>
   <script type="module" src="/src/auth/protected.js"></script>
   <script type="module" src="/src/clock/main.js"></script>
 </body>

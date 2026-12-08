@@ -1,21 +1,180 @@
-(()=>{const $=s=>document.querySelector(s),scenes=[...document.querySelectorAll('.scene')],fx=$('#fx'),music=$('#music');let name='',dob='',audioCtx=null,gain=null,source=null,celebrationTimer=null;
-const ambient=$('#ambient'),phrases=['Chúc mừng sinh nhật {n} ✦','Happy Birthday {n} ✧','{n} · Shine Bright','Một tuổi mới rực rỡ · {n}','Wish you joy, {n} ♡','May your dreams come true · {n}','Bình an · May mắn · Hạnh phúc · {n}'];
-for(let i=0;i<18;i++){let e=document.createElement('div');e.className='line';e.style.top=(i*6-2)+'%';e.style.fontSize=(13+i%4*4)+'px';e.style.animationDuration=(28+i%7*6)+'s';e.style.animationDelay=(-i*3.5)+'s';e.textContent='Chúc mừng sinh nhật ✦ Happy Birthday ✧ Shine Bright';ambient.append(e)}
-function updateAmbient(){[...ambient.children].forEach((e,i)=>e.textContent=phrases[i%phrases.length].replaceAll('{n}',name||'bạn'))}
-function show(id){scenes.forEach(s=>s.classList.toggle('active',s.id===id));window.scrollTo({top:0,behavior:'smooth'})}
-function fmtDate(v){const d=new Date(v+'T12:00:00');return Number.isNaN(d.getTime())?v:new Intl.DateTimeFormat('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric'}).format(d)}
-function setNames(){$('#confirmName').textContent=name;$('#confirmDate').textContent='Ngày sinh: '+fmtDate(dob);$('#fireworkName').textContent=name;$('#wishName').textContent=name;$('#endName').textContent=name;document.querySelectorAll('.who').forEach(e=>e.textContent=name);updateAmbient()}
-async function loud(){if(!music)return;music.volume=1;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;if(!audioCtx){audioCtx=new AC();source=audioCtx.createMediaElementSource(music);gain=audioCtx.createGain();gain.gain.value=1.6;source.connect(gain);gain.connect(audioCtx.destination)}if(audioCtx.state==='suspended')await audioCtx.resume()}catch(e){}}
-async function playMusic(){if(!music)return;await loud();try{if(music.currentTime<12)music.currentTime=12;await music.play()}catch(e){}}
-function confetti(n=100){const c=['#d6b65d','#f1e1a9','#c6c6c1','#fff','#b99545','#e8d9b0'];for(let i=0;i<n;i++){let e=document.createElement('i');e.className='confetti';e.style.left=Math.random()*100+'%';e.style.background=c[Math.random()*c.length|0];e.style.width=4+Math.random()*7+'px';e.style.height=8+Math.random()*12+'px';e.style.borderRadius=Math.random()>.5?'50%':'2px';e.style.setProperty('--dx',(Math.random()-.5)*240+'px');e.style.animationDuration=3+Math.random()*4+'s';e.style.animationDelay=Math.random()*1+'s';fx.append(e);setTimeout(()=>e.remove(),8000)}}
-function fireworks(n=5){const c=['#d2ad4f','#f4df9b','#fff','#b8b8b2','#e8ca75'];for(let k=0;k<n;k++){let x=10+Math.random()*80,y=10+Math.random()*52;for(let i=0;i<30;i++){let a=Math.PI*2*i/30,d=35+Math.random()*95,e=document.createElement('i');e.className='particle';e.style.left=x+'%';e.style.top=y+'%';e.style.background=c[Math.random()*c.length|0];e.style.setProperty('--x',Math.cos(a)*d+'px');e.style.setProperty('--y',Math.sin(a)*d+'px');e.style.animationDelay=Math.random()*.25+'s';fx.append(e);setTimeout(()=>e.remove(),1700)}}}
-function sparkles(n=70){for(let i=0;i<n;i++){let e=document.createElement('i');e.className='spark';e.style.left=Math.random()*100+'%';e.style.top=(12+Math.random()*78)+'%';e.style.animationDelay=Math.random()*.7+'s';fx.append(e);setTimeout(()=>e.remove(),1900)}}
-function big(){fireworks(8);confetti(160);sparkles(80)}
-$('#begin').onclick=()=>show('form');$('#back').onclick=()=>show('start');$('#birthdayForm').onsubmit=e=>{e.preventDefault();name=$('#fullName').value.trim().replace(/\s+/g,' ');dob=$('#birthDate').value;if(!name||!dob)return;if(new Date(dob+'T00:00:00')>new Date()){alert('Ngày sinh không thể ở tương lai.');return}setNames();show('confirm')};$('#edit').onclick=()=>show('form');
-$('#confirmBtn').onclick=()=>{show('fireworks');playMusic();big();if(!celebrationTimer)celebrationTimer=setInterval(()=>{if($('#fireworks').classList.contains('active')||$('#end').classList.contains('active'))fireworks(2)},2700)};
-$('#toCake').onclick=()=>{show('cake');fireworks(3)};$('#blow').onclick=()=>{$('#flame').classList.add('out');$('#blowHint').textContent='Điều ước đã được gửi đi. Mong những điều tốt lành sẽ tìm đến bạn! ✨';$('#blow').classList.add('hidden');$('#toGift').classList.remove('hidden');confetti(85);sparkles(45)};$('#toGift').onclick=()=>{show('giftScene');fireworks(3)};
-function openGift(){if($('#gift').classList.contains('open'))return;$('#gift').classList.add('open');$('#giftHint').textContent='Bất ngờ nhỏ dành riêng cho '+name+' 💛';$('#openGift').classList.add('hidden');$('#toWish').classList.remove('hidden');confetti(110);sparkles(55)}
-$('#openGift').onclick=openGift;$('#gift').onclick=openGift;$('#gift').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openGift()}};$('#toWish').onclick=()=>{show('wish');confetti(70)};$('#finale').onclick=()=>{show('end');big()};$('#replay').onclick=()=>{show('fireworks');big()};
-function restart(){name='';dob='';$('#birthdayForm').reset();$('#flame').classList.remove('out');$('#blowHint').textContent='Nhấn “Thổi nến” để gửi điều ước lên bầu trời ✨';$('#blow').classList.remove('hidden');$('#toGift').classList.add('hidden');$('#gift').classList.remove('open');$('#giftHint').textContent='Hộp quà đang chờ bạn mở…';$('#openGift').classList.remove('hidden');$('#toWish').classList.add('hidden');updateAmbient();show('start')}
-$('#restart').onclick=restart;$('#restartEnd').onclick=restart;window.addEventListener('load',playMusic,{once:true});document.addEventListener('pointerdown',()=>{if(music&&music.paused)playMusic()},{once:true});
-})();
+import { ArrowLeft, ArrowRight, Cake, createIcons, Gift, Heart, Mail, Pencil, RotateCcw, Sparkles, Volume2, VolumeX } from 'lucide';
+
+const icons = { ArrowLeft, ArrowRight, Cake, Gift, Heart, Mail, Pencil, RotateCcw, Sparkles, Volume2, VolumeX };
+const element = (id) => document.getElementById(id);
+const studio = element('studio');
+const celebration = element('celebration');
+const form = element('birthday-form');
+const fullName = element('full-name');
+const birthDate = element('birth-date');
+const formError = element('form-error');
+const music = element('birthday-music');
+const musicToggle = element('music-toggle');
+const effects = element('birthday-effects');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const dateFormat = new Intl.DateTimeFormat('vi-VN', { day: 'numeric', month: 'long', year: 'numeric' });
+const stepOrder = ['cake', 'gift', 'wish'];
+const effectColors = ['#942849', '#cf5874', '#eb8598', '#faf1cc', '#a85289', '#eeb357'];
+
+const now = new Date();
+birthDate.max = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+function moveFocus(id) {
+  window.scrollTo(0, 0);
+  element(id).focus({ preventScroll: true });
+}
+
+function showStep(step) {
+  studio.hidden = true;
+  celebration.hidden = false;
+  const index = stepOrder.indexOf(step);
+  stepOrder.forEach((name, order) => {
+    element(name).hidden = name !== step;
+    const indicator = document.querySelector(`[data-step="${name}"]`);
+    indicator.classList.toggle('is-complete', order < index);
+    if (name === step) indicator.setAttribute('aria-current', 'step');
+    else indicator.removeAttribute('aria-current');
+  });
+  element('edit-card').hidden = step === 'wish';
+  moveFocus(`${step}-title`);
+}
+
+function showStudio(clear = false) {
+  if (clear) form.reset();
+  effects.replaceChildren();
+  celebration.hidden = true;
+  studio.hidden = false;
+  moveFocus('studio-title');
+}
+
+function resetMoments() {
+  element('party-cake').classList.remove('is-out');
+  element('candle-status').textContent = '';
+  element('blow-candles').hidden = false;
+  element('next-gift').hidden = true;
+  element('gift-box').classList.remove('is-open');
+  element('gift-box').disabled = false;
+  element('gift-status').textContent = '';
+  element('open-gift').hidden = false;
+  element('next-wish').hidden = true;
+}
+
+function celebrate(kind, count) {
+  effects.replaceChildren();
+  if (reducedMotion.matches) return;
+  const pieces = document.createDocumentFragment();
+  for (let i = 0; i < count; i++) {
+    const piece = document.createElement('i');
+    const angle = Math.random() * Math.PI * 2;
+    const distance = 65 + Math.random() * 150;
+    piece.className = `celebration-piece ${kind}`;
+    piece.style.setProperty('--color', effectColors[i % effectColors.length]);
+    piece.style.setProperty('--left', `${Math.random() * 100}%`);
+    piece.style.setProperty('--delay', `${Math.random() * .45}s`);
+    piece.style.setProperty('--x', `${Math.cos(angle) * distance}px`);
+    piece.style.setProperty('--y', `${Math.sin(angle) * distance}px`);
+    pieces.append(piece);
+  }
+  effects.append(pieces);
+}
+
+effects.addEventListener('animationend', (event) => {
+  if (event.target.classList.contains('celebration-piece')) event.target.remove();
+});
+
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const name = fullName.value.trim().replace(/\s+/g, ' ');
+  if (!name) {
+    formError.textContent = 'Nhập tên người nhận để tiếp tục.';
+    formError.hidden = false;
+    fullName.setAttribute('aria-invalid', 'true');
+    fullName.setAttribute('aria-describedby', 'form-error');
+    fullName.focus();
+    return;
+  }
+  document.querySelectorAll('[data-recipient]').forEach((entry) => { entry.textContent = name; });
+  const date = element('birthday-date');
+  date.dateTime = birthDate.value;
+  date.textContent = dateFormat.format(new Date(`${birthDate.value}T12:00:00`));
+  resetMoments();
+  showStep('cake');
+  celebrate('paper', 42);
+});
+
+fullName.addEventListener('input', () => {
+  formError.hidden = true;
+  fullName.removeAttribute('aria-invalid');
+  fullName.removeAttribute('aria-describedby');
+});
+
+element('blow-candles').addEventListener('click', () => {
+  element('party-cake').classList.add('is-out');
+  element('candle-status').textContent = 'Nến đã tắt. Chúc điều ước của bạn thành hiện thực!';
+  element('blow-candles').hidden = true;
+  const next = element('next-gift');
+  next.hidden = false;
+  next.focus();
+  celebrate('paper', 48);
+});
+element('next-gift').addEventListener('click', () => showStep('gift'));
+
+function openGift() {
+  const giftBox = element('gift-box');
+  if (giftBox.disabled) return;
+  giftBox.classList.add('is-open');
+  giftBox.disabled = true;
+  element('gift-status').textContent = 'Lời chúc đã sẵn sàng.';
+  element('open-gift').hidden = true;
+  const next = element('next-wish');
+  next.hidden = false;
+  next.focus();
+  celebrate('burst', 38);
+}
+element('gift-box').addEventListener('click', openGift);
+element('open-gift').addEventListener('click', openGift);
+element('next-wish').addEventListener('click', () => {
+  showStep('wish');
+  celebrate('paper', 36);
+});
+element('celebrate-again').addEventListener('click', () => celebrate('burst', 72));
+element('replay-card').addEventListener('click', () => {
+  effects.replaceChildren();
+  resetMoments();
+  showStep('cake');
+});
+element('edit-card').addEventListener('click', () => showStudio());
+element('new-card').addEventListener('click', () => showStudio(true));
+
+function updateMusicButton() {
+  const playing = !music.paused;
+  musicToggle.setAttribute('aria-pressed', String(playing));
+  element('music-label').textContent = playing ? 'Tắt nhạc' : 'Bật nhạc';
+  const icon = document.createElement('i');
+  icon.dataset.lucide = playing ? 'volume-2' : 'volume-x';
+  icon.setAttribute('aria-hidden', 'true');
+  musicToggle.firstElementChild.replaceWith(icon);
+  createIcons({ icons, root: musicToggle });
+}
+
+music.volume = .4;
+musicToggle.addEventListener('click', async () => {
+  element('music-notice').textContent = '';
+  if (!music.paused) {
+    music.pause();
+    return;
+  }
+  musicToggle.disabled = true;
+  try {
+    await music.play();
+  } catch {
+    element('music-notice').textContent = 'Chưa phát được nhạc. Bạn có thể thử lại.';
+  } finally {
+    musicToggle.disabled = false;
+  }
+});
+music.addEventListener('play', updateMusicButton);
+music.addEventListener('pause', updateMusicButton);
+createIcons({ icons });
+musicToggle.hidden = false;
+element('create-card').disabled = false;
