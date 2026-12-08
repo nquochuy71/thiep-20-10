@@ -11,7 +11,7 @@ let revision = 0;
 const rhymeClipIndex = 56;
 
 export function canPlayRoundVoice(round) {
-  return round?.voice_enabled === true && round.voice_can_play !== false;
+  return round?.voice_enabled === true && round.voice_can_play !== false && round.status !== 'cancelled';
 }
 
 export function voiceRevealAt(call) {

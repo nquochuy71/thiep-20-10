@@ -1,11 +1,11 @@
 import {
   createIcons, ArrowLeft, ArrowRight, ArrowUpRight, Bell, Check, ChevronRight, CircleAlert, CircleCheck,
-  Dices, Eye, EyeOff, Info, LayoutDashboard, LockKeyhole, LogOut, Menu, Music, Music2, Pause, Play, Plus, RotateCw,
-  Search, Send, SmilePlus, Ticket, TicketCheck, Trophy, UsersRound, Volume2, VolumeX, WifiOff, X,
+  Dices, Eye, EyeOff, Headphones, Info, LayoutDashboard, LockKeyhole, LogOut, Menu, Music2, Pause, Play, Plus, RotateCw,
+  Search, Send, SmilePlus, Ticket, TicketCheck, Trophy, UsersRound, Volume2, WifiOff, X,
 } from 'lucide';
 import * as api from './api.js';
 import {
-  adminView, esc, icon, lobbyView, playerForm, playerView, reactionPicker,
+  adminView, audioOptions, canPlayRoundMusic, esc, icon, lobbyView, playerForm, playerView, reactionPicker,
   reactionLimit, reactionsRemaining, ticketOptions, twoDigits,
 } from './views.js';
 import { celebrateRound, dropReaction } from './live-effects.js';
@@ -17,7 +17,7 @@ import './style.css';
 const icons = {
   ArrowLeft, ArrowRight, ArrowUpRight, Bell, Check, ChevronRight, CircleAlert, CircleCheck, Dices, Eye,
   EyeOff, Info, LayoutDashboard, LockKeyhole, LogOut, Menu, Pause, Play, Plus, RotateCw, Search, Send, SmilePlus,
-  Music, Music2, Ticket, TicketCheck, Trophy, UsersRound, Volume2, VolumeX, WifiOff, X,
+  Headphones, Music2, Ticket, TicketCheck, Trophy, UsersRound, Volume2, WifiOff, X,
 };
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -29,12 +29,12 @@ const backgroundMusicAudio = new Audio('/loto-music/background.mp3');
 backgroundMusicAudio.loop = true;
 backgroundMusicAudio.preload = 'none';
 backgroundMusicAudio.volume = 0.3;
-let backgroundMusicFailed = false;
+let pendingMusicPlay = null;
 
 const state = {
   ready: false, profile: null, games: [], route: 'lobby', panel: 'round', authError: '',
   busy: false, gameReady: false, peopleReady: false, gameError: '', peopleError: '',
-  round: null, permission: null, covers: [], ticket: null, board: [], waitingHints: [], players: [], roster: [], selectedCount: 0,
+  round: null, permission: null, covers: [], ticket: null, board: [], unselectedCount: 0, waitingHints: [], players: [], roster: [], selectedCount: 0,
   roundHistory: [], historyReady: false, historyError: '',
   reactionSending: false,
   numberAudio: false, backgroundMusic: false,
@@ -42,6 +42,7 @@ const state = {
 };
 
 let previousMarkup = '';
+let previousAudioMarkup = '';
 let revealTimer;
 let identityRevision = 0;
 let gameRevision = 0;
@@ -63,6 +64,8 @@ const inGame = () => state.profile && state.route !== 'lobby';
 
 function paint() {
   if (!state.ready) return;
+  syncBackgroundMusic();
+  refreshAudioOptions();
   const markup = !state.profile ? `<main class="boot"><div><p role="alert">${esc(state.authError)}</p>
     <a href="/">Về trang chủ</a></div></main>` : state.route === 'lobby' ? lobbyView(state)
     : isAdmin() ? adminView(state) : playerView(state);
@@ -72,9 +75,13 @@ function paint() {
   const focusKey = app.contains(active) ? active?.dataset.focus : null;
   const selection = focusKey && typeof active.selectionStart === 'number'
     ? [active.selectionStart, active.selectionEnd] : null;
+  const openVoiceDetails = app.querySelector('details[data-voice-details][open]')?.dataset.voiceDetails;
   previousMarkup = markup;
   app.innerHTML = markup;
-  renderMusicDock();
+  if (openVoiceDetails) {
+    const details = app.querySelector(`details[data-voice-details="${CSS.escape(openVoiceDetails)}"]`);
+    if (details) details.open = true;
+  }
   scheduleRevealPaint();
   const live = Boolean(app.querySelector('.live-page'));
   document.body.classList.toggle('live-view', live);
@@ -100,19 +107,27 @@ function scheduleRevealPaint() {
   if (delay > 0 && delay < 120_000) revealTimer = setTimeout(() => { previousMarkup = ''; paint(); }, delay + 25);
 }
 
-function renderMusicDock() {
+function syncBackgroundMusic() {
   const configuredVolume = Number(state.musicVolumeDraft ?? state.round?.background_music_volume ?? 30);
   backgroundMusicAudio.volume = Math.min(100, Math.max(0, configuredVolume)) / 100;
-  const active = Boolean(inGame() && state.round?.background_music_enabled && state.backgroundMusic);
+  const active = inGame() && canPlayRoundMusic(state.round) && state.backgroundMusic;
   if (!active) {
+    pendingMusicPlay = null;
     backgroundMusicAudio.pause();
-    backgroundMusicAudio.currentTime = 0;
+    if (backgroundMusicAudio.currentTime > 0) backgroundMusicAudio.currentTime = 0;
     return;
   }
-  if (backgroundMusicFailed || !backgroundMusicAudio.paused) return;
-  void backgroundMusicAudio.play().catch(() => {
-    backgroundMusicFailed = true;
-    toast('Chưa tải được file nhạc nền MP3.', 'error');
+  if (pendingMusicPlay || !backgroundMusicAudio.paused) return;
+  const attempt = backgroundMusicAudio.play();
+  pendingMusicPlay = attempt;
+  void attempt.then(() => {
+    if (pendingMusicPlay === attempt) pendingMusicPlay = null;
+  }, (error) => {
+    if (pendingMusicPlay !== attempt) return;
+    pendingMusicPlay = null;
+    state.backgroundMusic = false;
+    toast(error.name === 'NotAllowedError' ? 'Chạm vào Nghe nhạc nền để phát nhạc.' : 'Chưa phát được nhạc nền. Hãy thử lại.', 'error');
+    paint();
   });
 }
 
@@ -141,6 +156,7 @@ function toast(message, kind = 'info') {
 
 function friendlyError(error, fallback) {
   const message = `${error?.code ?? ''} ${error?.message ?? ''}`.toLowerCase();
+  if (message.includes('loto_selection_changed')) return 'Người chơi đã đổi hoặc trả phiếu. Hãy xem lại danh sách.';
   if (message.includes('mark_mode_not_allowed')) return 'Quản trị viên đã khóa quyền đổi chế độ.';
   if (message.includes('voice_cooldown')) return 'Chờ đọc xong số hiện tại rồi gọi số tiếp theo.';
   if (message.includes('voice_settings_locked')) return 'Hãy tạm dừng ván để đổi cài đặt đọc số.';
@@ -185,9 +201,8 @@ async function toggleRoundAudio() {
 }
 
 function togglePersonalMusic() {
-  if (!state.round?.background_music_enabled) return;
+  if (!canPlayRoundMusic(state.round)) return;
   state.backgroundMusic = !state.backgroundMusic;
-  backgroundMusicFailed = false;
   paint();
 }
 
@@ -199,6 +214,17 @@ function openDialog(markup) {
   dialog.innerHTML = markup;
   createIcons({ icons, root: dialog });
   if (!dialog.open) dialog.showModal();
+}
+
+function refreshAudioOptions() {
+  if (!dialog.open || !dialog.querySelector('[data-audio-options]')) return;
+  const markup = audioOptions(state);
+  if (markup === previousAudioMarkup) return;
+  const focusKey = document.activeElement?.dataset.focus ?? 'audio-close';
+  previousAudioMarkup = markup;
+  openDialog(markup);
+  const control = dialog.querySelector(`[data-focus="${CSS.escape(focusKey)}"]:not(:disabled)`);
+  (control ?? dialog.querySelector('[data-focus="audio-close"]'))?.focus({ preventScroll: true });
 }
 
 function confirmAction(title, description, label, action, danger = false) {
@@ -331,6 +357,7 @@ function refreshGame() {
         const changedRound = previous?.id !== snapshot.round?.id;
         if (changedRound) {
           state.timingDraft = {};
+          state.musicVolumeDraft = null;
           seenBroadcasts.clear();
           clearRoundEffects();
         }
@@ -593,8 +620,25 @@ document.addEventListener('click', (event) => {
     case 'pick-ticket':
       pickTicket(id);
       break;
+    case 'revoke-ticket': {
+      const round = state.round;
+      if (!isAdmin() || round?.status !== 'waiting' || state.busy) return;
+      const holder = state.board.find((entry) => String(entry.selection_id) === id);
+      if (!holder?.can_revoke) return;
+      confirmAction(`Thu hồi phiếu ${twoDigits(holder.ticket_number)} của ${holder.display_name}?`,
+        'Người này sẽ rời danh sách tham gia ván và bị khóa quyền chọn phiếu đến khi quản trị viên mở lại trong mục Người chơi.',
+        'Thu hồi và khóa quyền', () => perform(() => api.revokeParticipantTicket(round.id, holder.selection_id), {
+          success: 'Đã thu hồi phiếu và khóa quyền chọn.',
+          fallback: 'Chưa thu hồi được phiếu. Hãy thử lại.',
+        }), true);
+      break;
+    }
     case 'ticket-options':
       if (state.ticket) openDialog(ticketOptions(state));
+      break;
+    case 'open-audio':
+      previousAudioMarkup = audioOptions(state);
+      openDialog(previousAudioMarkup);
       break;
     case 'toggle-number-audio':
       void toggleRoundAudio();
@@ -703,6 +747,8 @@ document.addEventListener('input', (event) => {
     state.musicVolumeDraft = Number(field.value);
     backgroundMusicAudio.volume = state.musicVolumeDraft / 100;
     field.form.querySelector('[data-music-volume-label]').textContent = `${state.musicVolumeDraft}%`;
+    field.form.querySelector('[type="submit"]').disabled = state.busy
+      || state.musicVolumeDraft === state.round?.background_music_volume;
   }
   if (field.dataset.draft === 'message') state.messageDraft = field.value;
   if (field.dataset.draft === 'search') {
@@ -720,6 +766,13 @@ document.addEventListener('change', (event) => {
     fieldset.hidden = !visible;
     fieldset.disabled = !visible;
   }
+  const details = form.querySelector('[data-voice-details]');
+  if (details) details.hidden = !event.target.checked;
+  const audience = form.querySelector('[data-voice-audience]');
+  if (audience) {
+    audience.hidden = !event.target.checked;
+    audience.querySelector('input').disabled = !event.target.checked;
+  }
 });
 
 function voiceFields(data, round) {
@@ -733,7 +786,8 @@ function voiceFields(data, round) {
       gap_ms: Math.round(Number(data.get(`${key}Gap`) ?? previous.gap_ms / 1000) * 1000),
     }];
   }));
-  script.line_gap_ms = Math.round(Number(data.get('lineGap') ?? round?.voice_script?.line_gap_ms ?? 700) * 1000);
+  const gap = data.get('lineGap');
+  script.line_gap_ms = gap == null ? (round?.voice_script?.line_gap_ms ?? 700) : Math.round(Number(gap) * 1000);
   return { enabled, script };
 }
 
@@ -797,7 +851,12 @@ document.addEventListener('submit', async (event) => {
   }
 });
 
-dialog.addEventListener('close', () => { confirmation = null; });
+dialog.addEventListener('close', () => {
+  confirmation = null;
+  if (!dialog.open && dialog.querySelector('[data-audio-options]')) {
+    app.querySelector('[data-focus="audio-menu"]')?.focus({ preventScroll: true });
+  }
+});
 dialog.addEventListener('click', (event) => {
   if (event.target !== dialog) return;
   const bounds = dialog.getBoundingClientRect();
@@ -817,7 +876,7 @@ window.addEventListener('thiep-session-expired', () => {
   gameRevision += 1;
   state.profile = null;
   state.backgroundMusic = false;
-  renderMusicDock();
+  syncBackgroundMusic();
   stopRealtime();
 });
 void startGame();

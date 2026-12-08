@@ -38,7 +38,7 @@ export async function loadRound({ isAdmin, profileId, gameId, previousRound }) {
     : rounds.find((item) => item.id === previousRound && ['playing', 'paused', 'waiting'].includes(item.status))
       ?? active ?? rounds.find((item) => item.status === 'waiting') ?? rounds[0];
 
-  const empty = { round: null, permission, covers: [], board: [], waitingHints: [], ticket: null, roster: [], selectedCount: 0 };
+  const empty = { round: null, permission, covers: [], board: [], unselectedCount: 0, waitingHints: [], ticket: null, roster: [], selectedCount: 0 };
   if (!round) {
     if (isAdmin || permission?.can_access) {
       const presence = await rpc('loto_room_presence', { p_session_id: null });
@@ -52,9 +52,9 @@ export async function loadRound({ isAdmin, profileId, gameId, previousRound }) {
   const liveRequest = rpc('loto_live_status', args).then((live) => ({
     live, sampleMs: (requestedAt + performance.now()) / 2,
   }));
-  const [covers, board, { live, sampleMs }, presence] = await Promise.all([
+  const [covers, participants, { live, sampleMs }, presence] = await Promise.all([
     isAdmin ? [] : rpc('loto_ticket_catalog', args),
-    isAdmin ? rpc('loto_board', args) : [],
+    isAdmin ? rpc('admin_loto_participants', args) : null,
     liveRequest,
     rpc('loto_room_presence', args),
   ]);
@@ -64,9 +64,14 @@ export async function loadRound({ isAdmin, profileId, gameId, previousRound }) {
   const { waiting_hints: waitingHints, server_now: serverNow, ...progress } = live;
   if (progress.voice_call) progress.voice_call = { ...progress.voice_call, reveal_at: voiceRevealAt(progress.voice_call) };
   const voiceClock = serverNow ? { serverMs: Date.parse(serverNow), sampleMs } : null;
-  return { round: { ...round, ...progress, voiceClock }, permission, covers, board, waitingHints, ticket,
+  return { round: { ...round, ...progress, voiceClock }, permission, covers, waitingHints, ticket,
+    board: participants?.holders ?? [], unselectedCount: participants?.unselected_count ?? 0,
     roster: presence?.players ?? [], selectedCount: presence?.selected_count ?? 0 };
 }
+
+export const revokeParticipantTicket = (roundId, selectionId) => rpc('admin_revoke_loto_ticket', {
+  p_session_id: roundId, p_selection_id: selectionId,
+});
 
 export const loadHistory = () => rpc('loto_recent_history');
 
