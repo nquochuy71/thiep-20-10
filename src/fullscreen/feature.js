@@ -1,3 +1,5 @@
+import { isAppWindow } from '../pwa/display.js';
+
 const storageKey = 'thiep-feature-fullscreen';
 
 function featurePath(pathname) {
@@ -5,6 +7,7 @@ function featurePath(pathname) {
 }
 
 export function armFeatureFullscreen(menu) {
+  if (isAppWindow()) return;
   menu.addEventListener('click', (event) => {
     const link = event.target.closest('a[href]');
     if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey ||
@@ -21,6 +24,7 @@ export function enterFeatureFullscreenOnInteraction() {
     sessionStorage.removeItem(storageKey);
   } catch { return; }
 
+  if (isAppWindow()) return;
   const root = document.documentElement;
   const enter = root.requestFullscreen ?? root.webkitRequestFullscreen;
   if (!enter || (document.fullscreenEnabled ?? document.webkitFullscreenEnabled) === false) return;

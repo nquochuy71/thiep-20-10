@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "Thiệp & Tiện ích",
+  "short_name": "H9",
+  "description": "Thiệp sinh nhật, trò chơi ngày Tết, đếm ngược Tết và đồng hồ.",
+  "lang": "vi",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8f5ee",
+  "theme_color": "#f8f5ee",
+  "icons": [
+    { "src": "/app-icons/h9-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/app-icons/h9-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

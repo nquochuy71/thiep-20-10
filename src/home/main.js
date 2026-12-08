@@ -1,8 +1,9 @@
 import {
-  ArrowRight, ArrowUpRight, Cake, CalendarClock, Clock, createIcons, Dices, LockKeyhole, LogIn, LogOut, Mail,
+  ArrowRight, ArrowUpRight, Cake, CalendarClock, Clock, createIcons, Dices, Download, LockKeyhole, LogIn, LogOut, Mail,
 } from 'lucide';
 import { removeLegacySession, signOut, watchPublicSession } from '../auth/client.js';
 import { armFeatureFullscreen } from '../fullscreen/feature.js';
+import { createInstallControl } from '../pwa/install.js';
 import './fullscreen.js';
 
 const signIn = document.querySelector('#hubSignIn');
@@ -10,9 +11,10 @@ const signOutButton = document.querySelector('#hubSignOut');
 const guestAccess = document.querySelector('#guestAccess');
 const memberTools = document.querySelectorAll('[data-member-tool]');
 const accountStatus = document.querySelector('#hubAccountStatus');
+const installControl = createInstallControl();
 armFeatureFullscreen(document.querySelector('#menuGrid'));
 
-createIcons({ icons: { ArrowRight, ArrowUpRight, Cake, CalendarClock, Clock, Dices, LockKeyhole, LogIn, LogOut, Mail } });
+createIcons({ icons: { ArrowRight, ArrowUpRight, Cake, CalendarClock, Clock, Dices, Download, LockKeyhole, LogIn, LogOut, Mail } });
 removeLegacySession();
 
 watchPublicSession((signedIn) => {
@@ -20,6 +22,7 @@ watchPublicSession((signedIn) => {
   signOutButton.hidden = !signedIn;
   guestAccess.hidden = signedIn;
   memberTools.forEach((tool) => { tool.hidden = !signedIn; });
+  installControl.setSignedIn(signedIn);
   accountStatus.hidden = true;
 });
 

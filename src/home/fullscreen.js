@@ -1,9 +1,11 @@
+import { isAppWindow } from '../pwa/display.js';
+
 const button = document.getElementById('hubFullscreen');
 const root = document.documentElement;
 const enter = root.requestFullscreen ?? root.webkitRequestFullscreen;
 const exit = document.exitFullscreen ?? document.webkitExitFullscreen;
 
-if (button && ['quochuy9.id.vn', 'www.quochuy9.id.vn'].includes(location.hostname) && enter && exit) {
+if (button && !isAppWindow() && ['quochuy9.id.vn', 'www.quochuy9.id.vn'].includes(location.hostname) && enter && exit) {
   const isFullscreen = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
   const update = () => {
     button.textContent = isFullscreen() ? 'Thu nhỏ' : 'Toàn màn hình';
@@ -15,7 +17,7 @@ if (button && ['quochuy9.id.vn', 'www.quochuy9.id.vn'].includes(location.hostnam
   };
   async function firstInteraction(event) {
     if (event.target === button || event.target.closest?.('#hubFullscreen') || event.repeat) return;
-    if (event.target.closest?.('a[href]')) return;
+    if (event.target.closest?.('a[href], #hubInstall, #hubInstallDialog')) return;
     stopAuto();
     try { if (!isFullscreen()) await enter.call(root); }
     catch { /* The explicit fullscreen button remains available. */ }
