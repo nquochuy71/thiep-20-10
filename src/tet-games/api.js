@@ -64,7 +64,7 @@ export async function loadRound({ isAdmin, profileId, gameId, previousRound }) {
   const { waiting_hints: waitingHints, server_now: serverNow, ...progress } = live;
   if (progress.voice_call) progress.voice_call = { ...progress.voice_call, reveal_at: voiceRevealAt(progress.voice_call) };
   const voiceClock = serverNow ? { serverMs: Date.parse(serverNow), sampleMs } : null;
-  return { round: { ...round, ...progress, voiceClock }, permission, covers, waitingHints, ticket,
+  return { round: { ...round, ...progress, voiceClock }, permission, covers, waitingHints: waitingHints ?? [], ticket,
     board: participants?.holders ?? [], unselectedCount: participants?.unselected_count ?? 0,
     roster: presence?.players ?? [], selectedCount: presence?.selected_count ?? 0 };
 }
@@ -74,29 +74,6 @@ export const revokeParticipantTicket = (roundId, selectionId) => rpc('admin_revo
 });
 
 export const loadHistory = () => rpc('loto_recent_history');
-
-export async function loadPlayers(gameId) {
-  const [profiles, permissions] = await Promise.all([
-    supabase.from('profiles').select('id, username, display_name, is_active').eq('role', 'player').is('removed_at',null).order('username'),
-    supabase.from('user_game_permissions').select('user_id, can_access, can_pick_ticket, can_send_reactions, can_change_mark_mode').eq('game_id', gameId),
-  ]);
-  const byUser = new Map(value(permissions).map((item) => [item.user_id, item]));
-  return value(profiles).map((profile) => ({ ...profile,
-    can_access: byUser.get(profile.id)?.can_access ?? false,
-    can_pick_ticket: byUser.get(profile.id)?.can_pick_ticket ?? false,
-    can_send_reactions: byUser.get(profile.id)?.can_send_reactions ?? true,
-    can_change_mark_mode: byUser.get(profile.id)?.can_change_mark_mode ?? true,
-  }));
-}
-
-export async function createPlayer(account) {
-  const result = await supabase.functions.invoke('admin-create-tet-player', { body: account });
-  if (result.error?.context instanceof Response) {
-    const details = await result.error.context.json().catch(() => ({}));
-    throw new Error(details.error || 'account_creation_failed');
-  }
-  return value(result);
-}
 
 export const changeTicket = (roundId, ticketId) => rpc('loto_change_ticket', { p_session_id: roundId, p_ticket_id: ticketId });
 export const releaseTicket = (roundId, ticketId) => rpc('loto_release_ticket', { p_session_id: roundId, p_ticket_id: ticketId });
@@ -127,16 +104,6 @@ export const roundAction = (roundId, action, drawInterval = null) => rpc('admin_
   p_session_id: roundId, p_action: action, p_draw_interval_ms: drawInterval,
 });
 export const drawNumber = (roundId) => rpc('loto_draw_next_number', { p_session_id: roundId, p_force: true });
-export const setPlayerPermission = (playerId, canAccess, canPick) => rpc('admin_set_user_game_permission', {
-  p_user_id: playerId, p_game_code: 'loto_60', p_can_access: canAccess, p_can_pick_ticket: canPick,
-});
-export const setPlayerActive = (playerId, active) => rpc('admin_set_player_active', {
-  p_user_id: playerId, p_is_active: active,
-});
-export const setPlayerOption = (playerId, option, enabled) => rpc('loto_set_player_option', {
-  p_user_id: playerId, p_option: option, p_enabled: enabled,
-});
-
 async function sendLive(body) {
   const result = await supabase.functions.invoke('loto-live', { body });
   if (result.error?.context instanceof Response) {

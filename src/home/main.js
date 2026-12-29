@@ -53,10 +53,10 @@ updateToday();
 
 const wheelLink = menu.querySelector('.tool-wheel');
 let wheelWatch;
-const refreshSession = watchPublicSession((signedIn) => {
+const refreshSession = watchPublicSession((signedIn, isAdmin) => {
+  document.querySelector('.site-admin').hidden = !signedIn || !isAdmin;
   if (!signedIn) {
     wheelLink.hidden = true;
-    menu.querySelector('.tool-admin').hidden = true;
     document.querySelector('#noFeatures').hidden = true;
     for (const link of menu.querySelectorAll('[data-feature]')) link.hidden = false;
   }
@@ -64,7 +64,6 @@ const refreshSession = watchPublicSession((signedIn) => {
     wheelWatch ??= import('../wheel/menu.js').then(({ watchWheelLink }) =>
       watchWheelLink(() => !signOutButton.hidden, (show, access) => {
         wheelLink.hidden = !show;
-        menu.querySelector('.tool-admin').hidden = !access.admin;
         for (const link of menu.querySelectorAll('[data-feature]')) {
           link.hidden = !access.admin && access[link.dataset.feature] === false;
         }

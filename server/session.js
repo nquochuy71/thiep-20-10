@@ -128,6 +128,8 @@ export async function handleSession(request, env, options = {}) {
         return json(403, { error: 'account_inactive' });
       }
       result.session.persistent = input.remember === true;
+      // Display hint for the short status cache only. Protected routes always check the live profile.
+      result.session.adminHint = profile.role === 'admin';
       result.session.loginCheckedAt = Date.now();
       return json(200, { expiresAt }, await saveSession(request, config, result.session));
     }
@@ -144,6 +146,7 @@ export async function handleSession(request, env, options = {}) {
     if (!result.session) return json(result.status, { error: result.error });
     const { session } = result;
     const data = { userId: session.userId, expiresAt: session.expiresAt, serverNow: Date.now() };
+    if (input.action === 'status') data.isAdmin = result.profile ? result.profile.role === 'admin' : session.adminHint === true;
     if (input.action === 'access') Object.assign(data, {
       accessToken: session.accessToken, accessExpiresAt: Math.min(session.accessExpiresAt, session.expiresAt),
     });

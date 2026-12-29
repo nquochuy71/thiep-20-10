@@ -99,8 +99,14 @@ button:disabled { cursor: default; opacity: .65; }
 .tool-countdown { --tint: #fff0cf; --accent: #96570a; }
 .tool-clock { --tint: #dcecff; --accent: #235eaa; }
 .tool-wheel { --tint: #eee4ff; --accent: #6b41bc; }
-.tool-admin { --tint: #cefaee; --accent: #05694e; }
-@media (min-width:761px) { .tool-admin { grid-column:1/-1 } }
+.site-admin {
+  display:flex; align-items:center; gap:14px; margin-top:18px; padding:14px clamp(12px,2vw,24px);
+  border-radius:18px; background:linear-gradient(105deg,#d5f6e9,#f2fcf8);
+  color:#134e40; border:1px solid #b1e2cf; text-decoration:none;
+}
+.site-admin span { display:block; font-size:.88rem; color:#386258 }
+.site-admin svg { margin-left:auto; flex:none }
+.site-admin:is(:hover,:focus-visible) { border-color:var(--brand) }
 @media (min-width:761px) {
   .tool-grid:has(.tool-wheel:not([hidden])) { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }

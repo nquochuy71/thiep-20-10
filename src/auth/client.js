@@ -97,7 +97,7 @@ export function watchPublicSession(onChange = () => {}, onError = () => {}) {
     statusRequest = requestSession('status').then((session) => {
       if (version !== statusVersion) return;
       signedIn = Boolean(session);
-      onChange(signedIn);
+      onChange(signedIn, session?.isAdmin === true);
     }).catch(() => {
       if (version === statusVersion) onError();
     }).finally(() => {

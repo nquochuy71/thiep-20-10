@@ -2,9 +2,9 @@ import { supabase } from '../../utils/supabase.ts';
 import { guardProtectedPage } from '../auth/client.js';
 import { draw, randomColors, celebrate } from './art.js';
 
-import { ArrowLeft, ArrowRight, Plus, X, Play, Send, RotateCw, Pencil, Trash2, Users, createIcons } from 'lucide';
+import { ArrowLeft, ArrowRight, Plus, X, Play, Send, RotateCw, Pencil, Trash2, Maximize, Minimize, Flower2, Users, createIcons } from 'lucide';
 
-const icons = { ArrowLeft, ArrowRight, Plus, X, Play, Send, RotateCw, Pencil, Trash2, Users };
+const icons = { ArrowLeft, ArrowRight, Plus, X, Play, Send, RotateCw, Pencil, Trash2, Maximize, Minimize, Flower2, Users };
 createIcons({icons});
 const $ = id => document.getElementById(id);
 const form = $('setup');
@@ -31,6 +31,7 @@ function confirmAction(title, message, action) {
 
 function library() {
   draft = null;
+  dirty = false;
   form.hidden = $('stage').hidden = true;
   $('library').hidden = false;
   $('fresh').focus({preventScroll:true});
@@ -41,6 +42,27 @@ $('cancel').onclick = async () => {
   if (saving) return;
   if (dirty && !await confirmAction('Bỏ thay đổi?', 'Nội dung vừa chỉnh sửa chưa được lưu.', 'Bỏ thay đổi')) return;
   if (!state.room) library();
+};
+const backLink = document.querySelector('header a');
+if (location.hash === '#from-games') {
+  backLink.href = '/tro-choi-tet';
+  backLink.setAttribute('aria-label','Sảnh trò chơi');
+}
+const expand = $('expand');
+expand.hidden = !document.fullscreenEnabled;
+document.addEventListener('fullscreenchange', () => {
+  expand.setAttribute('aria-pressed',String(Boolean(document.fullscreenElement)));
+});
+expand.onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch { notice('Thiết bị chưa cho phép mở toàn màn hình.'); }
+};
+backLink.onclick = async event => {
+  if (form.hidden || !dirty || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  if (!saving && await confirmAction('Rời trang?', 'Thay đổi chưa lưu sẽ bị mất.', 'Rời trang')) location.assign(backLink.href);
 };
 const now = () => performance.now() + offset;
 
@@ -101,6 +123,8 @@ async function setup() {
 
 function resetForm(template) {
   dirty = false;
+  $('libraryFeedback').textContent = '';
+  $('accessWarning').hidden = true;
   $('error').textContent = '';
   selected = template;
   form.reset();
@@ -120,13 +144,15 @@ function resetForm(template) {
     $('spinner').value = config.spinner || '';
     if (!$('spinner').value) $('spinner').selectedIndex = 0;
     if ((config.spinner && !$('spinner').value) || viewers().filter(b=>b.checked).length < config.viewers.length)
-      alert('Một số tài khoản đã mất quyền. Hãy kiểm tra lại người xem và người quay.');
+      $('accessWarning').hidden = false;
   }
   filterPeople();
   toggleMode();
   form.hidden = false;
   $('library').hidden = true;
   $('stage').hidden = true;
+  if (!$('accessWarning').hidden) $('jump').click();
+  else window.scrollTo(0,0);
 }
 
 async function listTemplates() {
@@ -161,7 +187,6 @@ async function listTemplates() {
     open.onclick = () => {
       if (saving) return;
       resetForm(item);
-      window.scrollTo(0,0);
     };
     const remove = document.createElement('button');
     remove.className = 'light';
@@ -173,8 +198,7 @@ async function listTemplates() {
     preview.setAttribute('aria-label','Xem trước '+item.config.title);
     preview.onclick = () => {
       resetForm(item);
-      if ($('spinner').value !== (item.config.spinner || '') ||
-          viewers().filter(box=>box.checked).length !== item.config.viewers.length) return;
+      if (!$('accessWarning').hidden) return;
       previewDraft(item.config);
     };
     remove.onclick = async () => {
@@ -182,7 +206,7 @@ async function listTemplates() {
       remove.disabled = true;
       const result = await supabase.from('wheel_templates').delete().eq('id',item.id)
         .eq('updated_at',item.updated_at).select('id').single();
-      if (result.error) alert('Không xóa được. Vui lòng kiểm tra lại danh sách.');
+      $('libraryFeedback').textContent = result.error ? 'Không xóa được. Vui lòng kiểm tra lại danh sách.' : 'Đã xóa “'+item.config.title+'”.';
 
       await listTemplates();
     };
@@ -212,6 +236,7 @@ function filterPeople() {
 function updateCounts() {
   const people = viewers();
   const shown = people.filter(box=>!box.parentElement.hidden);
+  $('noMatches').hidden = !people.length || shown.length > 0;
   const checked = shown.filter(box=>box.checked).length;
   $('all').disabled = !shown.length;
   $('all').checked = checked > 0 && checked === shown.length;
@@ -337,7 +362,7 @@ function render() {
   draft = null;
   if (!room) {
     $('stage').hidden = true;
-    if (!admin) location.replace('/');
+    if (!admin) location.replace(backLink.href);
     else void setup();
     return;
   }

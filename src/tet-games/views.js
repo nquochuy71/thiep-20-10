@@ -6,8 +6,6 @@ const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '
 export const esc = (value = '') => String(value ?? '').replace(/[&<>"']/g, (char) => entities[char]);
 export const icon = (name) => `<i data-lucide="${name}" aria-hidden="true"></i>`;
 export const twoDigits = (value) => value == null ? '–' : String(value).padStart(2, '0');
-export const searchKey = value => value.trim().toLocaleLowerCase('vi').normalize('NFD')
-  .replace(/\p{M}/gu, '').replaceAll('đ', 'd');
 
 const roundStatuses = {
   waiting: 'Chờ bắt đầu', playing: 'Đang chơi', paused: 'Tạm dừng', finished: 'Đã kết thúc', cancelled: 'Đã hủy',
@@ -16,12 +14,12 @@ export const roundStatus = (round) => roundStatuses[round?.status] ?? 'Chưa m�
 const color = (value, fallback) => /^#[\da-f]{6}$/i.test(value ?? '') ? value : fallback;
 const initials = (name) => Array.from(String(name ?? '').trim()).slice(0, 2).join('').toLocaleUpperCase('vi');
 const avatar = (name, extra = '') => `<span class="avatar ${extra}" aria-hidden="true">${esc(initials(name) || 'T')}</span>`;
-const mark = () => `<span class="brand-mark">${icon('dices')}</span>`;
+const mark = () => `<span class="brand-mark">${icon('flower-2')}</span>`;
 
 function topBar(back, label, right = '') {
   return `<header class="top-bar"><div class="top-bar-inner">
     <a class="icon-button back-link" href="${back}" aria-label="${esc(label)}">${icon('arrow-left')}</a>
-    <span class="top-brand">${mark()} Trò chơi ngày Tết</span>
+    <span class="top-brand">${mark()} ${back === '/' ? 'Trò chơi Tết' : 'Lô tô 50 số'}</span>
     <div class="top-right">${right}</div>
   </div></header>`;
 }
@@ -35,8 +33,8 @@ export function note(message, kind = '') {
 }
 
 const gameStyles = {
-  loto_60: { title: 'Lô tô 50 số', text: 'Chọn phiếu và dò số cùng mọi người.', icon: 'ticket', theme: 'loto' },
-  lucky_spin: { title: 'Quay số may mắn', text: 'Vòng quay bất ngờ.', icon: 'rotate-cw', theme: 'spin' },
+  loto_60: { title: 'Lô tô 50 số', text: 'Chọn phiếu, nghe gọi số và dò cùng nhau.', art: new URL('../home/lottery.svg',import.meta.url).href, theme: 'loto' },
+  lucky_spin: { title: 'Quay số may mắn', text: 'Cùng chờ xem ai sẽ gặp may.', art: new URL('../wheel/prize.svg',import.meta.url).href, theme: 'spin' },
   bau_cua: { title: 'Bầu cua', text: 'Trò chơi dân gian ngày Tết.', icon: 'dices', theme: 'bau-cua' },
 };
 
@@ -45,22 +43,22 @@ export function lobbyView(state) {
   const userName = state.profile.display_name || state.profile.username;
   return `${topBar('/', 'Trang chủ', logoutButton())}
     <main class="content lobby-page" id="view-heading" tabindex="-1">
-      <section class="lobby-banner">
+      <section class="festival-hero">
         <div class="user-chip">${avatar(userName)} <span>${esc(label)}</span></div>
-        <h1>Chào ${esc(userName)}!</h1>
-        <p>Chọn trò chơi để bắt đầu.</p>
-        <img class="lobby-art" src="${new URL('../home/lottery.svg', import.meta.url).href}" alt="" width="128" height="112">
+        <h1 title="${esc(userName)}">Chào ${esc(userName)}!</h1>
+        <p>Chúc bạn một năm đầy may mắn!</p>
+        <img src="${new URL('./lanterns.svg', import.meta.url).href}" alt="" width="220" height="210">
       </section>
-      <h2 class="section-title">Trò chơi</h2>
-      <div class="game-list">${state.games.map((game) => {
+      <h2 class="section-title">Chọn trò chơi</h2>
+      <div class="game-list">${[...state.games].sort((a,b) => Number(a.status !== 'active') - Number(b.status !== 'active')).map((game) => {
         const design = gameStyles[game.code];
         if (!design || game.status === 'disabled') return '';
         const wheel = game.code === 'lucky_spin';
         if (wheel && !state.wheelVisible) return '';
         const enabled = wheel || (game.code === 'loto_60' && (game.status === 'active' || state.profile.role === 'admin'));
-        const body = `<span class="game-symbol">${icon(design.icon)}</span><span class="game-copy"><strong>${esc(game.name || design.title)}</strong><span>${esc(design.text)}</span></span>
-          ${enabled ? `<span class="game-arrow">${state.profile.role === 'admin' ? 'Quản trị' : 'Vào phòng'} ${icon('arrow-right')}</span>` : `<span class="pill subtle">${game.status === 'maintenance' ? 'Bảo trì' : 'Sắp mở'}</span>`}`;
-        return enabled ? `<a class="game-link ${design.theme}" href="${wheel ? '/quay-so' : '#loto'}">${body}</a>` : `<div class="game-link ${design.theme} locked" aria-disabled="true">${body}</div>`;
+        const body = `<span class="game-symbol">${design.art ? `<img src="${design.art}" alt="">` : icon(design.icon)}</span><span class="game-copy"><strong>${esc(game.name || design.title)}</strong><span>${esc(design.text)}</span></span>
+          ${enabled ? `<span class="game-arrow">${state.profile.role === 'admin' ? (wheel ? 'Mở thư viện' : 'Điều hành ván') : 'Vào phòng'} ${icon('arrow-right')}</span>` : `<span class="pill subtle">${game.status === 'maintenance' ? 'Bảo trì' : 'Sắp mở'}</span>`}`;
+        return enabled ? `<a class="game-link ${design.theme}" href="${wheel ? '/quay-so#from-games' : '#loto'}">${body}</a>` : `<div class="game-link ${design.theme} locked" aria-disabled="true">${body}</div>`;
       }).join('')}</div>
     </main>`;
 }
@@ -84,7 +82,7 @@ function ticketCover(cover, busy) {
   const state = cover.is_mine ? 'mine' : cover.is_taken ? 'taken' : cover.can_select ? 'available' : 'locked';
   const badge = { mine: 'Phiếu của bạn', taken: 'Đã có người chọn', available: 'Có thể chọn', locked: 'Đang khóa' }[state];
   return `<button type="button" class="cover ${state}" style="--cover-accent:${color(cover.color_hex, '#26735b')};--cover-paper:${color(cover.bg_hex, '#f6f0dd')}"
-    data-action="${action}" data-id="${esc(cover.ticket_id)}" data-focus="cover-${esc(cover.ticket_id)}"
+    data-action="${action}" data-ticket="${esc(twoDigits(cover.ticket_number))}" data-id="${esc(cover.ticket_id)}" data-focus="cover-${esc(cover.ticket_id)}"
     ${busy || (!cover.is_mine && !cover.can_select) ? 'disabled' : ''} aria-label="Phiếu ${twoDigits(cover.ticket_number)} · ${esc(cover.color_name)} · ${badge}">
     <span class="cover-top"><span>Phiếu ${twoDigits(cover.ticket_number)}</span>${icon(state === 'mine' ? 'circle-check' : state === 'available' ? 'arrow-up-right' : 'lock-keyhole')}</span>
     <span class="cover-pattern" aria-hidden="true">${'<span></span>'.repeat(15)}</span>
@@ -108,20 +106,24 @@ export function playerView(state) {
     : 'Việc chọn và đổi phiếu đã khóa.';
   return `${topBar('#loto', 'Về phòng chờ', logoutButton())}
     <main class="content catalog-page" id="view-heading" tabindex="-1">
-      <header class="page-intro"><div><h1>Lô tô 50 số</h1><p>${round ? esc(round.title) : 'Chọn phiếu và dò số'}</p></div>${statusPill(round)}</header>
+      <header class="page-intro"><div><h1>Kho phiếu</h1><p>${round ? esc(round.title) : 'Chọn phiếu và dò số'}</p></div>${statusPill(round)}</header>
       ${state.gameError ? note(state.gameError, 'problem') : ''}
       ${!state.gameReady ? '<p class="loading" role="status">Đang tải ván chơi…</p>' : permission?.can_access === false
         ? emptyState('Chưa có quyền vào Lô tô', 'Liên hệ quản trị viên để mở quyền tham gia.', 'lock-keyhole')
         : !round ? emptyState('Chưa có ván để chơi', 'Ván mới sẽ hiện ở đây khi quản trị viên mở.')
           : `<section aria-labelledby="ticket-list-heading">
               ${ticket ? `<a href="#loto/phieu" class="own-ticket-link">${icon('ticket-check')}<span><strong>Phiếu ${twoDigits(ticket.ticket_number)} của bạn</strong><small>Mở phiếu dò số</small></span>${icon('chevron-right')}</a>` : ''}
-              <div class="section-line"><h2 id="ticket-list-heading">${ticket ? 'Đổi phiếu' : 'Chọn phiếu'}</h2></div>
+              <div class="section-line"><h2 id="ticket-list-heading">${ticket ? 'Đổi phiếu' : 'Chọn phiếu'}</h2>
+                ${state.covers.length > 6 ? `<input class="ticket-search" type="search" inputmode="numeric" maxlength="4" placeholder="Tìm số phiếu"
+                  aria-label="Tìm số phiếu" data-focus="ticket-search" value="${esc(state.ticketQuery)}">` : ''}
+              </div>
               <p class="catalog-hint">${hint}</p>
               <div class="segmented catalog-filters" role="group" aria-label="Lọc phiếu">
                 <button type="button" data-action="filter-all" data-focus="filter-all" aria-pressed="${!state.availableOnly}">Tất cả (${state.covers.length})</button>
                 <button type="button" data-action="filter-open" data-focus="filter-open" aria-pressed="${state.availableOnly}">Có thể chọn (${available.length})</button>
               </div>
-              ${shown.length ? `<div class="cover-grid">${shown.map(cover => ticketCover(cover, state.busy)).join('')}</div>`
+              ${shown.length ? `<div class="cover-grid">${shown.map(cover => ticketCover(cover, state.busy)).join('')}</div>
+                <p class="muted catalog-empty" data-no-match role="status" hidden>Không có phiếu khớp. Hãy đổi số hoặc bộ lọc.</p>`
                 : '<p class="muted catalog-empty" role="status">Hiện chưa có phiếu nào để chọn.</p>'}
             </section>`}
       ${state.gameError ? `<button type="button" class="secondary-button retry-button" data-action="refresh">${icon('rotate-cw')} Thử lại</button>` : ''}
@@ -189,9 +191,9 @@ function waitingRoom(state) {
   const { round, ticket, roster, permission } = state;
   const selected = state.selectedCount;
   const canSelect = round?.status === 'waiting';
-  return `${topBar('#', 'Menu trò chơi', audioButton(state) + logoutButton())}
+  return `${topBar('#', 'Sảnh trò chơi', audioButton(state) + logoutButton())}
     <main class="content room-page" id="view-heading" tabindex="-1">
-      <header class="page-intro"><div><h1>Phòng chờ Lô tô</h1><p>${esc(round?.title || 'Lô tô 50 số')}</p></div>${statusPill(round)}</header>
+      <header class="page-intro"><div><h1>Phòng chờ</h1><p>${esc(round?.title || 'Lô tô 50 số')}</p></div>${statusPill(round)}</header>
       ${state.gameError ? note(state.gameError, 'problem') : ''}
       ${!state.gameReady ? '<p class="loading" role="status">Đang tải phòng chờ…</p>' : permission?.can_access === false
         ? emptyState('Chưa có quyền vào Lô tô', 'Liên hệ quản trị viên để mở quyền tham gia.', 'lock-keyhole')
@@ -282,7 +284,7 @@ function liveTicket(state) {
     </div>
     ${state.gameError ? `<div class="live-error" role="status">${icon('wifi-off')} ${esc(state.gameError)}</div>` : ''}
     <section class="ticket-paper" aria-label="Phiếu Lô tô ${twoDigits(ticket.ticket_number)}">
-      <div class="ticket-grid" style="--ticket-rows:${grid.length};--ticket-cols:${grid[0].length}">${rows}</div>
+      <div class="ticket-grid${grid.length === 10 && grid[0].length === 5 ? ' fifty' : ''}" style="--ticket-rows:${grid.length};--ticket-cols:${grid[0].length}">${rows}</div>
     </section>
     <footer class="live-footer"><span>${modeLabels[selection.mark_mode] ?? 'Tự động'}</span><span>${round.total_drawn || 0}/${roundNumberLimit(round)} số đã gọi</span></footer>
   </main>`;
@@ -440,33 +442,6 @@ function winnerList(round) {
     ? `<p class="winner-line">${icon('trophy')} <strong>Đã Kinh</strong> ${round.winner_summary.map((winner) => esc(winner.display_name)).join(', ')}</p>` : '';
 }
 
-function adminPlayers(state) {
-  return `<section class="panel player-panel"><div class="section-line"><div><h2>Tài khoản người chơi</h2><p class="muted">Mở quyền chọn phiếu cho từng người.</p></div>
-    <a class="primary-button small-button" href="/tai-khoan">${icon('users-round')} <span>Quản lý</span></a></div>
-    ${state.peopleError ? `${note(state.peopleError, 'problem')}<button type="button" class="secondary-button" data-action="retry-players">Thử lại</button>` : ''}
-    ${!state.peopleReady && !state.peopleError ? '<p role="status" class="loading">Đang tải tài khoản…</p>' : ''}
-    ${state.peopleReady && !state.players.length ? emptyState('Chưa có người chơi', 'Bấm Quản lý để tạo tài khoản đầu tiên.', 'users-round') : ''}
-    ${state.players.length ? `<label class="search-field" for="people-search">${icon('search')}
-      <input type="search" id="people-search" data-draft="search" data-focus="people-search" value="${esc(state.search)}" placeholder="Tìm tên người chơi" aria-label="Tìm tên người chơi"></label>
-      <ul class="people-list">${state.players.map((player) => `<li class="person" data-search="${esc(searchKey(`${player.display_name} ${player.username}`))}"
-        ${state.search && !searchKey(`${player.display_name} ${player.username}`).includes(searchKey(state.search)) ? 'hidden' : ''}>
-        <div class="person-head">${avatar(player.display_name)}<div><strong>${esc(player.display_name)}</strong><small>@${esc(player.username)}</small></div>
-        <button class="text-button ${player.is_active ? 'danger' : ''}" type="button" data-action="player-active" data-player="${esc(player.id)}" data-focus="active-${esc(player.id)}" ${state.busy ? 'disabled' : ''}>${player.is_active ? 'Khóa tài khoản' : 'Mở tài khoản'}</button></div>
-        <div class="person-access">${permissionToggle(state, player, 'access', 'Vào Lô tô', player.can_access)}
-          ${permissionToggle(state, player, 'pick', 'Chọn phiếu', player.can_pick_ticket)}
-          ${permissionToggle(state, player, 'reactions', 'Thả icon', player.can_send_reactions)}
-          ${permissionToggle(state, player, 'mode', 'Đổi chế độ', player.can_change_mark_mode)}</div>
-      </li>`).join('')}</ul><p class="no-results muted" role="status">Không tìm thấy người chơi phù hợp.</p>` : ''}
-  </section>`;
-}
-
-function permissionToggle(state, player, option, label, checked) {
-  const disabled = state.busy || !player.is_active || (option === 'pick' && !player.can_access);
-  return `<div class="toggle-row"><span>${label}</span><button class="switch" type="button" role="switch"
-    aria-label="${label} · ${esc(player.display_name)}" aria-checked="${checked}" data-action="permission"
-    data-player="${esc(player.id)}" data-permission="${option}" data-focus="${option}-${esc(player.id)}" ${disabled ? 'disabled' : ''}></button></div>`;
-}
-
 function adminMessages(state) {
   const enabled = state.round && !['finished', 'cancelled'].includes(state.round.status);
   return `<section class="panel"><h2>Gửi thông báo</h2><p class="muted">Thông báo sẽ hiện trên màn hình của người chơi trong ván.</p>
@@ -477,14 +452,14 @@ function adminMessages(state) {
 }
 
 export function adminView(state) {
-  const tabs = [['round', 'layout-dashboard', 'Ván chơi'], ['players', 'users-round', 'Người chơi'], ['messages', 'bell', 'Thông báo'], ['history', 'trophy', 'Lịch sử']];
+  const tabs = [['round', 'layout-dashboard', 'Ván chơi'], ['messages', 'bell', 'Thông báo'], ['history', 'trophy', 'Lịch sử']];
   return `${topBar('#', 'Menu trò chơi', audioButton(state) + logoutButton())}
     <main class="content admin-page" id="view-heading" tabindex="-1"><header class="page-intro"><div>
-      <h1>Quản trị Lô tô</h1><p>Điều hành ván Lô tô 50 số</p></div></header>
+      <h1>Quản trị Lô tô</h1><p>Mở ván, gọi số và theo dõi người chơi</p></div></header>
       <nav class="admin-nav" aria-label="Quản trị Lô tô">${tabs.map(([id, ico, label]) =>
         `<button type="button" data-action="admin-tab" data-tab="${id}" data-focus="tab-${id}" aria-current="${state.panel === id ? 'page' : 'false'}">${icon(ico)} ${label}</button>`).join('')}</nav>
       ${state.gameError ? note(state.gameError, 'problem') : ''}
-      ${state.panel === 'history' ? historyView(state) : state.panel === 'players' ? adminPlayers(state) : state.panel === 'messages' ? adminMessages(state)
+      ${state.panel === 'history' ? historyView(state) : state.panel === 'messages' ? adminMessages(state)
         : state.gameReady ? adminRound(state) : '<p class="loading" role="status">Đang tải ván chơi…</p>'}
     </main>`;
 }

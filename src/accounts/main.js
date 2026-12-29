@@ -1,5 +1,5 @@
 import { guardProtectedPage } from '../auth/client.js';
-import { supabase, createPlayer } from '../tet-games/api.js';
+import { supabase } from '../../utils/supabase.ts';
 
 const $ = id => document.getElementById(id);
 const dialog = document.querySelector('dialog');
@@ -11,15 +11,13 @@ let selected;
 let busy = false;
 
 async function load() {
-  const game = await supabase.from('games').select('id').eq('code','loto_60').single();
-  if (game.error) throw game.error;
   const [profiles, access] = await Promise.all([
     supabase.from('profiles')
       .select('id,username,display_name,is_active,removed_at,can_clock,can_tet,can_wheel,can_spin')
       .eq('role','player').order('username'),
     supabase.from('user_game_permissions')
-      .select('user_id,can_access,can_pick_ticket,can_send_reactions,can_change_mark_mode')
-      .eq('game_id',game.data.id),
+      .select('user_id,can_access,can_pick_ticket,can_send_reactions,can_change_mark_mode,games!inner(code)')
+      .eq('games.code','loto_60'),
   ]);
   if (profiles.error || access.error) throw profiles.error || access.error;
   const byId = new Map(access.data.map(p => [p.user_id,p]));
@@ -33,7 +31,7 @@ function render() {
   list.replaceChildren();
   const users = players.filter(p => !p.removed_at);
   const active = users.filter(p => p.is_active).length;
-  $('counts').textContent = users.length+' người chơi · '+active+' đang mở · '+(users.length-active)+' đã khóa';
+  $('counts').textContent = users.length+' thành viên · '+active+' đang mở · '+(users.length-active)+' đã khóa';
   const filter = $('filter').value;
   const term = normalize($('search').value);
   for (const p of players) {
@@ -84,6 +82,16 @@ function edit(player) {
   document.querySelector('.body').scrollTop = 0;
 }
 
+async function createAccount(account) {
+  const {data,error} = await supabase.functions.invoke('admin-create-tet-player', {body:account});
+  if (error?.context instanceof Response) {
+    const details = await error.context.json().catch(() => ({}));
+    throw new Error(details.error || 'account_creation_failed');
+  }
+  if (error) throw error;
+  return data;
+}
+
 async function change(op,player) {
   if (busy) return;
   if (op === 'trash' && !confirm('Xóa @'+player.username+'? Tài khoản sẽ bị khóa và chuyển vào thùng rác.')) return;
@@ -96,7 +104,7 @@ async function change(op,player) {
   try {
     const displayName = $('name').value.trim();
     if (op === 'create') {
-      created = await createPlayer({username:$('username').value.trim(),displayName,password:$('password').value});
+      created = await createAccount({username:$('username').value.trim(),displayName,password:$('password').value});
     } else {
       const settings = Object.fromEntries(rights.map(el => [el.name,el.checked]));
       settings.display_name = displayName;

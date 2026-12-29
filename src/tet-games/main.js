@@ -1,12 +1,12 @@
 import {
   createIcons, ArrowLeft, ArrowRight, ArrowUpRight, Bell, Check, ChevronRight, CircleAlert, CircleCheck,
-  Dices, Eye, EyeOff, Headphones, Info, LayoutDashboard, LockKeyhole, LogOut, Menu, Music2, Pause, Play, Plus, RotateCw,
-  Search, Send, SmilePlus, Ticket, TicketCheck, Trophy, UsersRound, Volume2, WifiOff, X,
+  Dices, Flower2, Headphones, Info, LayoutDashboard, LockKeyhole, LogOut, Menu, Music2, Pause, Play, Plus, RotateCw,
+  Send, SmilePlus, Ticket, TicketCheck, Trophy, UsersRound, Volume2, WifiOff, X,
 } from 'lucide';
 import * as api from './api.js';
 import {
   adminView, audioOptions, canPlayRoundMusic, esc, icon, lobbyView, playerView, reactionPicker,
-  reactionLimit, reactionsRemaining, searchKey, ticketOptions, twoDigits,
+  reactionLimit, reactionsRemaining, ticketOptions, twoDigits,
 } from './views.js';
 import { celebrateRound, dropReaction } from './live-effects.js';
 import { canPlayRoundVoice, setNumberAudio, stopNumberAudio, syncNumberAudio } from './number-audio.js';
@@ -15,8 +15,8 @@ import { guardProtectedPage, signOut } from '../auth/client.js';
 import './style.css';
 
 const icons = {
-  ArrowLeft, ArrowRight, ArrowUpRight, Bell, Check, ChevronRight, CircleAlert, CircleCheck, Dices, Eye,
-  EyeOff, Info, LayoutDashboard, LockKeyhole, LogOut, Menu, Pause, Play, Plus, RotateCw, Search, Send, SmilePlus,
+  ArrowLeft, ArrowRight, ArrowUpRight, Bell, Check, ChevronRight, CircleAlert, CircleCheck, Dices, Flower2,
+  Info, LayoutDashboard, LockKeyhole, LogOut, Menu, Pause, Play, Plus, RotateCw, Send, SmilePlus,
   Headphones, Music2, Ticket, TicketCheck, Trophy, UsersRound, Volume2, WifiOff, X,
 };
 const app = document.querySelector('#app');
@@ -33,12 +33,12 @@ let pendingMusicPlay = null;
 
 const state = {
   ready: false, profile: null, games: [], route: 'lobby', panel: 'round', authError: '',
-  busy: false, gameReady: false, peopleReady: false, gameError: '', peopleError: '',
-  round: null, permission: null, covers: [], ticket: null, board: [], unselectedCount: 0, waitingHints: [], players: [], roster: [], selectedCount: 0,
+  busy: false, gameReady: false, gameError: '',
+  round: null, permission: null, covers: [], ticket: null, board: [], unselectedCount: 0, waitingHints: [], roster: [], selectedCount: 0,
   roundHistory: [], historyReady: false, historyError: '',
-  reactionSending: false, availableOnly: false,
+  reactionSending: false, availableOnly: false, ticketQuery: '',
   numberAudio: false, backgroundMusic: false,
-  newRoundDraft: {}, timingDraft: {}, messageDraft: '', search: '', markUpdates: new Set(),
+  newRoundDraft: {}, timingDraft: {}, messageDraft: '', markUpdates: new Set(),
 };
 
 let previousMarkup = '';
@@ -49,7 +49,6 @@ let gameRevision = 0;
 let gameRequest = null;
 let refreshAgain = false;
 let refreshTimer;
-let peopleRequest = null;
 let historyRequest = null;
 import { watchWheelLink } from '../wheel/menu.js';
 let realtimeChannel = null;
@@ -62,6 +61,18 @@ let confirmation = null;
 const isAdmin = () => state.profile?.role === 'admin';
 const lotoGame = () => state.games.find((game) => game.code === 'loto_60');
 const inGame = () => state.profile && state.route !== 'lobby';
+
+function filterCatalog() {
+  const message = app.querySelector('[data-no-match]');
+  if (!message) return;
+  const term = state.ticketQuery.trim();
+  let found = false;
+  for (const card of app.querySelectorAll('[data-ticket]')) {
+    card.hidden = !card.dataset.ticket.includes(term);
+    if (!card.hidden) found = true;
+  }
+  message.hidden = found;
+}
 
 function paint() {
   if (!state.ready) return;
@@ -79,6 +90,7 @@ function paint() {
   const openVoiceDetails = app.querySelector('details[data-voice-details][open]')?.dataset.voiceDetails;
   previousMarkup = markup;
   app.innerHTML = markup;
+  if (state.route === 'catalog') filterCatalog();
   if (openVoiceDetails) {
     const details = app.querySelector(`details[data-voice-details="${CSS.escape(openVoiceDetails)}"]`);
     if (details) details.open = true;
@@ -168,10 +180,9 @@ function friendlyError(error, fallback) {
   if (message.includes('reaction_limit')) return `Bạn đã dùng hết ${reactionLimit} lượt thả cảm xúc trong ván này.`;
   if (message.includes('round_not_playing')) return 'Bạn có thể thả cảm xúc khi ván đang chơi.';
   if (message.includes('reaction_not_allowed')) return 'Bạn chưa có quyền thả cảm xúc trong ván này.';
-  if (/username_taken/.test(message)) return 'Tên đăng nhập này đã được dùng.';
-  if (/weak_password|invalid_password_length/.test(message)) return 'Mật khẩu cần ít nhất 6 ký tự và đáp ứng yêu cầu của Supabase.';
+
   if (message.includes('round_already_open')) return 'Đã có ván đang mở. Hãy kết thúc hoặc hủy ván đó trước.';
-  if (/invalid_account|email_address_invalid/.test(message)) return 'Tên đăng nhập hoặc tên hiển thị chưa hợp lệ.';
+
   if (/invalid login credentials|invalid_credentials/.test(message)) return 'Tên đăng nhập hoặc mật khẩu chưa đúng.';
   if (/failed to fetch|network|fetcherror/.test(message)) return 'Mất kết nối. Hãy kiểm tra mạng và thử lại.';
   return fallback;
@@ -271,10 +282,7 @@ function watchRound() {
     .on('postgres_changes', {
       event: '*', schema: 'public', table: 'user_game_permissions',
       ...(isAdmin() ? {} : { filter: `user_id=eq.${state.profile.id}` }),
-    }, () => {
-      refresh();
-      if (isAdmin() && state.panel === 'players') void refreshPlayers();
-    });
+    }, refresh);
   if (state.round) {
     const roundId = state.round.id;
     const filter = `session_id=eq.${roundId}`;
@@ -357,6 +365,7 @@ function refreshGame() {
         const previous = state.round;
         const changedRound = previous?.id !== snapshot.round?.id;
         if (changedRound) {
+          state.ticketQuery = '';
           state.availableOnly = false;
           state.timingDraft = {};
           state.musicVolumeDraft = null;
@@ -413,24 +422,6 @@ function refreshHistory() {
   return historyRequest;
 }
 
-function refreshPlayers() {
-  if (!isAdmin() || !lotoGame()) return Promise.resolve();
-  if (peopleRequest) return peopleRequest;
-  const revision = identityRevision;
-  peopleRequest = (async () => {
-    try {
-      const players = await api.loadPlayers(lotoGame().id);
-      if (revision !== identityRevision) return;
-      Object.assign(state, { players, peopleReady: true, peopleError: '' });
-    } catch (error) {
-      if (revision !== identityRevision) return;
-      state.peopleError = friendlyError(error, 'Chưa tải được danh sách người chơi.');
-    }
-    paint();
-  })().finally(() => { peopleRequest = null; });
-  return peopleRequest;
-}
-
 function readRoute() {
   const routes = { '#loto': 'loto', '#loto/phieu': 'ticket', '#loto/chon-phieu': 'catalog', '#loto/lich-su': 'history' };
   const route = routes[location.hash];
@@ -442,6 +433,7 @@ function routeChanged({ focus = false } = {}) {
   const previous = state.route;
   state.route = readRoute();
   if (previous !== state.route) {
+    state.ticketQuery = '';
     hideDialog();
     window.scrollTo(0, 0);
   }
@@ -500,7 +492,7 @@ async function startGame() {
   }
 }
 
-async function perform(action, { success, fallback = 'Thao tác chưa thực hiện được. Hãy thử lại.', people = false } = {}) {
+async function perform(action, { success, fallback = 'Thao tác chưa thực hiện được. Hãy thử lại.' } = {}) {
   if (state.busy) return false;
   const revision = identityRevision;
   state.busy = true;
@@ -508,15 +500,14 @@ async function perform(action, { success, fallback = 'Thao tác chưa thực hi�
   try {
     await action();
     if (revision !== identityRevision) return false;
-    if (people) await refreshPlayers();
-    else await refreshGame();
+    await refreshGame();
     if (revision !== identityRevision) return false;
     if (success) toast(success, 'success');
     return true;
   } catch (error) {
     if (revision !== identityRevision) return false;
     toast(friendlyError(error, fallback), 'error');
-    if (!people) void refreshGame();
+    void refreshGame();
     return false;
   } finally {
     if (revision === identityRevision) {
@@ -602,17 +593,7 @@ const roundConfirmations = {
 document.addEventListener('click', (event) => {
   const control = event.target.closest('[data-action]');
   if (!control || control.disabled) return;
-  const { action, id, tab, mode, roundAction, player, permission, number } = control.dataset;
-  if (action === 'show-password') {
-    const field = control.closest('.password-wrap').querySelector('input');
-    field.type = field.type === 'password' ? 'text' : 'password';
-    const visible = field.type === 'text';
-    control.setAttribute('aria-pressed', String(visible));
-    control.setAttribute('aria-label', visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
-    control.innerHTML = icon(visible ? 'eye-off' : 'eye');
-    createIcons({ icons, root: control });
-    return;
-  }
+  const { action, id, tab, mode, roundAction, number } = control.dataset;
   if (action === 'close-dialog') { hideDialog(); return; }
   if (action === 'confirm') {
     const proceed = confirmation;
@@ -633,11 +614,6 @@ document.addEventListener('click', (event) => {
       state.historyReady = false;
       paint();
       void refreshHistory();
-      break;
-    case 'retry-players':
-      state.peopleError = '';
-      paint();
-      void refreshPlayers();
       break;
     case 'filter-open':
     case 'filter-all':
@@ -713,7 +689,6 @@ document.addEventListener('click', (event) => {
       if (!isAdmin() || state.panel === tab) return;
       state.panel = tab;
       app.querySelector('.admin-nav')?.scrollIntoView({ block: 'nearest' });
-      if (tab === 'players') void refreshPlayers();
       if (tab === 'history') void refreshHistory();
       paint();
       break;
@@ -740,32 +715,17 @@ document.addEventListener('click', (event) => {
         if (result?.reason === 'voice_cooldown') throw new Error('voice_cooldown');
       });
       break;
-    case 'permission': {
-      const current = state.players.find((user) => user.id === player);
-      if (!isAdmin() || !current) return;
-      if (permission === 'reactions' || permission === 'mode') {
-        const enabled = permission === 'reactions' ? current.can_send_reactions : current.can_change_mark_mode;
-        void perform(() => api.setPlayerOption(current.id, permission, !enabled), { people: true, success: 'Đã cập nhật quyền.' });
-        return;
-      }
-      const access = permission === 'access' ? !current.can_access : current.can_access;
-      const pick = permission === 'pick' ? !current.can_pick_ticket : access && current.can_pick_ticket;
-      void perform(() => api.setPlayerPermission(current.id, access, pick), { people: true, success: 'Đã cập nhật quyền.' });
-      break;
-    }
-    case 'player-active': {
-      const current = state.players.find((user) => user.id === player);
-      if (!isAdmin() || !current) return;
-      const run = () => perform(() => api.setPlayerActive(current.id, !current.is_active), { people: true, success: 'Đã cập nhật tài khoản.' });
-      if (current.is_active) confirmAction(`Khóa ${current.display_name}?`, 'Người này sẽ mất quyền vào trò chơi.', 'Khóa tài khoản', run, true);
-      else void run();
-      break;
-    }
+
   }
 });
 
 document.addEventListener('input', (event) => {
   const field = event.target;
+  if (field.matches('.ticket-search')) {
+    state.ticketQuery = field.value;
+    filterCatalog();
+    return;
+  }
   if (field.form?.dataset.form === 'new-round') {
     state.newRoundDraft[field.name] = field.type === 'checkbox' ? field.checked : field.value;
   } else if (field.form?.dataset.form === 'round-timing') {
@@ -779,11 +739,6 @@ document.addEventListener('input', (event) => {
       || state.musicVolumeDraft === state.round?.background_music_volume;
   }
   if (field.dataset.draft === 'message') state.messageDraft = field.value;
-  if (field.dataset.draft === 'search') {
-    state.search = field.value;
-    const term = searchKey(state.search);
-    app.querySelectorAll('[data-search]').forEach((row) => { row.hidden = !row.dataset.search.includes(term); });
-  }
 });
 
 document.addEventListener('change', (event) => {

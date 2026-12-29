@@ -39,6 +39,17 @@ function mockAuth(t, check = () => Response.json(profile)) {
   return calls;
 }
 
+test('home admin link follows session role and cannot authorize a protected page', async t => {
+  const user = { ...profile, role: 'admin' };
+  mockAuth(t, () => Response.json(user));
+  const cookie = cookieOf(await login(true));
+  assert.equal((await (await post('status', cookie)).json()).isAdmin, true);
+  user.role = 'player';
+  assert.equal((await visit('/tai-khoan', cookie)).response.status, 303);
+  const playerCookie = cookieOf(await login(true));
+  assert.equal((await (await post('status', playerCookie)).json()).isAdmin, false);
+});
+
 test('feature permissions apply to direct URLs and admin tools', async t => {
   const user = { ...profile, role: 'player', can_clock: false, can_tet: false, can_wheel: false, can_loto: false };
   mockAuth(t, () => Response.json(user));

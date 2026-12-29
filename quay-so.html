@@ -3,21 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#281653">
+  <meta name="theme-color" content="#073f39">
   <title>Quay số may mắn</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/src/wheel/style.css">
 </head>
 <body>
-<header><a href="/"><i data-lucide="arrow-left"></i>Trang chủ</a><b>Quay số may mắn</b></header>
+<header class="top-bar">
+  <div class="top-bar-inner">
+    <a class="icon-button back-link" href="/" aria-label="Trang chủ"><i data-lucide="arrow-left"></i></a>
+    <span class="top-brand"><span class="brand-mark"><i data-lucide="flower-2"></i></span>Quay số may mắn</span>
+    <div class="top-right">
+      <button type="button" id="expand" class="icon-button" aria-label="Toàn màn hình" aria-pressed="false" hidden>
+        <i data-lucide="maximize"></i><i data-lucide="minimize"></i>
+      </button>
+    </div>
+  </div>
+</header>
 <main>
   <p id="notice" role="alert">Đang kết nối…</p>
   <section id="library" hidden>
-    <div class="hero">
+    <div class="festival-hero">
       <img src="/src/wheel/prize.svg" alt="">
-      <h1>Vòng quay<br>của bạn</h1>
+      <span class="eyebrow">Thư viện</span>
+      <h1>Vòng quay của bạn</h1>
       <button id="fresh"><i data-lucide="plus"></i>Tạo mới</button>
     </div>
-    <h2>Đã lưu <span id="total"></span></h2>
+    <h2>Vòng quay đã lưu <span id="total"></span></h2>
+    <p id="libraryFeedback" role="status"></p>
     <input type="search" hidden id="find" placeholder="Tìm vòng quay" aria-label="Tìm vòng quay">
     <div id="templates" aria-live="polite">Đang tải…</div>
     <p id="empty" hidden>Không tìm thấy vòng quay phù hợp.</p>
@@ -37,7 +52,9 @@
     </fieldset>
     <fieldset id="access" tabindex="-1">
       <legend>Ai được xem? <span id="count"></span></legend>
+      <p id="accessWarning" role="alert" hidden>Một số tài khoản đã mất quyền. Hãy chọn lại người xem và người quay trước khi lưu.</p>
       <input id="search" type="search" placeholder="Tìm tên người xem" aria-label="Tìm người xem" hidden>
+      <small id="noMatches" hidden>Không tìm thấy người xem phù hợp.</small>
       <label class="row"><input type="checkbox" id="all"> <span id="allLabel">Chọn tất cả</span></label>
       <div id="audience" class="list"></div>
     </fieldset>
