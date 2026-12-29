@@ -5,7 +5,7 @@ import {
 } from 'lucide';
 import * as api from './api.js';
 import {
-  adminView, audioOptions, canPlayRoundMusic, esc, icon, lobbyView, playerForm, playerView, reactionPicker,
+  adminView, audioOptions, canPlayRoundMusic, esc, icon, lobbyView, playerView, reactionPicker,
   reactionLimit, reactionsRemaining, searchKey, ticketOptions, twoDigits,
 } from './views.js';
 import { celebrateRound, dropReaction } from './live-effects.js';
@@ -51,6 +51,7 @@ let refreshAgain = false;
 let refreshTimer;
 let peopleRequest = null;
 let historyRequest = null;
+import { watchWheelLink } from '../wheel/menu.js';
 let realtimeChannel = null;
 let broadcastChannel = null;
 let realtimeKey = '';
@@ -479,6 +480,11 @@ async function startGame() {
     const session = await guardProtectedPage({ needsAccess: true });
     if (!session) return;
     const { profile, games } = await api.loadAccount(session.userId);
+    watchWheelLink(() => state.route === 'lobby', visible => {
+      if (visible === state.wheelVisible) return;
+      state.wheelVisible = visible;
+      if (state.ready) paint();
+    });
     if (!profile?.is_active) {
       state.authError = 'Chưa xác nhận được quyền chơi của tài khoản.';
       state.ready = true;
@@ -711,9 +717,6 @@ document.addEventListener('click', (event) => {
       if (tab === 'history') void refreshHistory();
       paint();
       break;
-    case 'new-player':
-      if (isAdmin()) openDialog(playerForm());
-      break;
     case 'round-action': {
       if (!isAdmin() || !state.round) return;
       const roundId = state.round.id;
@@ -827,21 +830,7 @@ document.addEventListener('submit', async (event) => {
   if (button.disabled) return;
   button.disabled = true;
   try {
-    if (type === 'create-player') {
-      const errorLine = form.querySelector('.form-error');
-      errorLine.hidden = true;
-      try {
-        const user = await api.createPlayer({ username: String(data.get('username')).trim(),
-          displayName: String(data.get('displayName')).trim(), password: String(data.get('password')) });
-        form.reset();
-        hideDialog();
-        toast(`Đã tạo @${user.username}. Bạn có thể mở quyền chọn phiếu.`, 'success');
-        await refreshPlayers();
-      } catch (error) {
-        errorLine.textContent = friendlyError(error, 'Chưa tạo được tài khoản. Hãy thử lại.');
-        errorLine.hidden = false;
-      }
-    } else if (type === 'new-round') {
+    if (type === 'new-round') {
       const title = String(data.get('title')).trim() || 'Ván Lô tô ngày Tết';
       const voice = { ...voiceFields(data), adminOnly: data.has('voiceAdminOnly') };
       if (await perform(() => api.createRound(title, Math.round(Number(data.get('speed') ?? 3.5) * 1000),

@@ -170,7 +170,18 @@ export async function protectRequest(request, env) {
       return { response: new Response(null, { status: 303, headers: { ...NO_STORE,
         Location: safeReturnPath(url.searchParams.get('next')), ...(result.cookie ? { 'Set-Cookie': result.cookie } : {}) } }) };
     }
-    if (result.session) return { headers: { ...NO_STORE, ...(result.cookie ? { 'Set-Cookie': result.cookie } : {}) } };
+    if (result.session) {
+      const headers = { ...NO_STORE, ...(result.cookie ? { 'Set-Cookie': result.cookie } : {}) };
+      const permission = {
+        '/dong-ho': 'can_clock', '/dem-nguoc-tet': 'can_tet', '/api/time': 'can_tet',
+        '/tro-choi-tet': 'can_loto', '/quay-so': 'can_wheel',
+      }[route];
+      if (result.profile.role !== 'admin' && (route === '/tai-khoan' || result.profile[permission] === false)) {
+        if (route === '/api/time') return { response: json(403, { error: 'forbidden' }, result.cookie) };
+        return { response: new Response(null, { status: 303, headers: { ...headers, Location: '/' } }) };
+      }
+      return { headers };
+    }
     if (result.status === 429) return { response: json(429, { error: result.error }) };
     if (login) return { headers: NO_STORE };
     if (route === '/api/time') return { response: json(401, { error: 'not_signed_in' }) };

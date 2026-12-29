@@ -1,4 +1,6 @@
 const protectedPaths = new Map([
+  ['/quay-so', '/quay-so'],
+  ['/tai-khoan', '/tai-khoan'],
   ['/dem-nguoc-tet', '/dem-nguoc-tet'],
   ['/dem-nguoc-tet/index', '/dem-nguoc-tet'],
   ['/dong-ho', '/dong-ho'],

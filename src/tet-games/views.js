@@ -55,10 +55,12 @@ export function lobbyView(state) {
       <div class="game-list">${state.games.map((game) => {
         const design = gameStyles[game.code];
         if (!design || game.status === 'disabled') return '';
-        const enabled = game.code === 'loto_60' && (game.status === 'active' || state.profile.role === 'admin');
+        const wheel = game.code === 'lucky_spin';
+        if (wheel && !state.wheelVisible) return '';
+        const enabled = wheel || (game.code === 'loto_60' && (game.status === 'active' || state.profile.role === 'admin'));
         const body = `<span class="game-symbol">${icon(design.icon)}</span><span class="game-copy"><strong>${esc(game.name || design.title)}</strong><span>${esc(design.text)}</span></span>
           ${enabled ? `<span class="game-arrow">${state.profile.role === 'admin' ? 'Quản trị' : 'Vào phòng'} ${icon('arrow-right')}</span>` : `<span class="pill subtle">${game.status === 'maintenance' ? 'Bảo trì' : 'Sắp mở'}</span>`}`;
-        return enabled ? `<a class="game-link ${design.theme}" href="#loto">${body}</a>` : `<div class="game-link ${design.theme} locked" aria-disabled="true">${body}</div>`;
+        return enabled ? `<a class="game-link ${design.theme}" href="${wheel ? '/quay-so' : '#loto'}">${body}</a>` : `<div class="game-link ${design.theme} locked" aria-disabled="true">${body}</div>`;
       }).join('')}</div>
     </main>`;
 }
@@ -440,10 +442,10 @@ function winnerList(round) {
 
 function adminPlayers(state) {
   return `<section class="panel player-panel"><div class="section-line"><div><h2>Tài khoản người chơi</h2><p class="muted">Mở quyền chọn phiếu cho từng người.</p></div>
-    <button class="primary-button small-button" data-action="new-player" type="button">${icon('plus')} <span>Thêm</span></button></div>
+    <a class="primary-button small-button" href="/tai-khoan">${icon('users-round')} <span>Quản lý</span></a></div>
     ${state.peopleError ? `${note(state.peopleError, 'problem')}<button type="button" class="secondary-button" data-action="retry-players">Thử lại</button>` : ''}
     ${!state.peopleReady && !state.peopleError ? '<p role="status" class="loading">Đang tải tài khoản…</p>' : ''}
-    ${state.peopleReady && !state.players.length ? emptyState('Chưa có người chơi', 'Bấm Thêm để tạo tài khoản đầu tiên.', 'users-round') : ''}
+    ${state.peopleReady && !state.players.length ? emptyState('Chưa có người chơi', 'Bấm Quản lý để tạo tài khoản đầu tiên.', 'users-round') : ''}
     ${state.players.length ? `<label class="search-field" for="people-search">${icon('search')}
       <input type="search" id="people-search" data-draft="search" data-focus="people-search" value="${esc(state.search)}" placeholder="Tìm tên người chơi" aria-label="Tìm tên người chơi"></label>
       <ul class="people-list">${state.players.map((player) => `<li class="person" data-search="${esc(searchKey(`${player.display_name} ${player.username}`))}"
@@ -485,17 +487,4 @@ export function adminView(state) {
       ${state.panel === 'history' ? historyView(state) : state.panel === 'players' ? adminPlayers(state) : state.panel === 'messages' ? adminMessages(state)
         : state.gameReady ? adminRound(state) : '<p class="loading" role="status">Đang tải ván chơi…</p>'}
     </main>`;
-}
-
-export function playerForm() {
-  return `<div class="dialog-head"><h2 id="dialog-title">Thêm người chơi</h2><button class="icon-button" type="button" data-action="close-dialog" aria-label="Đóng">${icon('x')}</button></div>
-    <form class="stack-form" data-form="create-player">
-      <label for="player-display">Tên hiển thị</label><input id="player-display" name="displayName" maxlength="80" required autocomplete="off">
-      <label for="player-username">Tên đăng nhập</label><input id="player-username" name="username" minlength="3" maxlength="32" autocapitalize="none" spellcheck="false" autocomplete="off" required aria-describedby="username-hint">
-      <small id="username-hint" class="muted">Dùng chữ, số, dấu chấm, gạch ngang hoặc gạch dưới.</small>
-      <label for="player-password">Mật khẩu</label><div class="password-wrap"><input id="player-password" name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password" required>
-        <button type="button" class="icon-button password-eye" data-action="show-password" aria-label="Hiện mật khẩu" aria-pressed="false">${icon('eye')}</button></div>
-      <small class="muted">Ít nhất 6 ký tự.</small><p class="form-error" role="alert" hidden></p>
-      <button class="primary-button" type="submit">${icon('plus')} Tạo tài khoản</button>
-    </form>`;
 }

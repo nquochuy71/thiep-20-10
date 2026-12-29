@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Quản trị tài khoản</title>
+  <link rel="stylesheet" href="/src/accounts/style.css">
+</head>
+<body>
+<main>
+  <nav><a href="/">‹ Trang chủ</a><a href="/quay-so">Quay số may mắn ›</a></nav>
+  <header>
+    <img src="/src/home/accounts.svg" alt="" width="104">
+    <h1>Quản trị tài khoản</h1>
+    <p id="counts">Đang tải danh sách…</p>
+    <button id="add" disabled>＋ Thêm tài khoản</button>
+  </header>
+  <p id="notice" role="status"></p>
+  <div class="filters">
+    <input id="search" aria-label="Tìm tài khoản" type="search" placeholder="Tìm tên hoặc tài khoản">
+    <select id="filter" aria-label="Lọc tài khoản">
+      <option value="all">Tất cả</option><option value="active">Đang mở</option>
+      <option value="locked">Đã khóa</option><option value="trash">Thùng rác</option>
+    </select>
+  </div>
+  <section id="list" aria-label="Người chơi"></section>
+</main>
+<dialog>
+  <form>
+    <div class="bar"><h2></h2><button type="button" id="cancel" aria-label="Đóng">✕</button></div>
+    <div class="body">
+      <label>Tên hiển thị<input id="name" maxlength="80" required autocomplete="off"></label>
+      <div id="credentials">
+        <label>Tên đăng nhập<input id="username" minlength="3" maxlength="32" autocapitalize="none" autocomplete="off" spellcheck="false"></label>
+        <small>3–32 ký tự, dùng chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới.</small>
+        <label>Mật khẩu<input id="password" type="password" minlength="6" maxlength="128" autocomplete="new-password"></label>
+        <small>Tối thiểu 6 ký tự. Bạn có thể điều chỉnh quyền sau khi tạo.</small>
+      </div>
+      <div id="permissions">
+        <fieldset><legend>Truy cập website</legend>
+          <label><input type="checkbox" name="is_active">Cho phép đăng nhập</label>
+          <label><input type="checkbox" name="can_clock">Đồng hồ</label>
+          <label><input type="checkbox" name="can_tet">Đếm ngược Tết</label>
+        </fieldset>
+        <fieldset><legend>Quay số may mắn</legend>
+          <label><input type="checkbox" name="can_wheel">Được mời xem</label>
+          <label><input type="checkbox" name="can_spin">Được giao quay</label>
+          <small>Người xem và người quay được chọn riêng khi tạo từng vòng.</small>
+        </fieldset>
+        <fieldset><legend>Trò chơi Tết</legend>
+          <label><input type="checkbox" name="can_access">Vào phòng Lô tô</label>
+          <label><input type="checkbox" name="can_pick_ticket">Chọn phiếu</label>
+          <label><input type="checkbox" name="can_send_reactions">Gửi cảm xúc</label>
+          <label><input type="checkbox" name="can_change_mark_mode">Đổi chế độ đánh dấu</label>
+        </fieldset>
+        <button type="button" id="remove">Chuyển vào thùng rác</button>
+      </div>
+    </div>
+    <footer><p role="alert" id="error"></p><button id="save">Lưu thay đổi</button></footer>
+  </form>
+</dialog>
+<script type="module" src="/src/accounts/main.js"></script>
+</body>
+</html>

@@ -77,7 +77,7 @@ export const loadHistory = () => rpc('loto_recent_history');
 
 export async function loadPlayers(gameId) {
   const [profiles, permissions] = await Promise.all([
-    supabase.from('profiles').select('id, username, display_name, is_active').eq('role', 'player').order('username'),
+    supabase.from('profiles').select('id, username, display_name, is_active').eq('role', 'player').is('removed_at',null).order('username'),
     supabase.from('user_game_permissions').select('user_id, can_access, can_pick_ticket, can_send_reactions, can_change_mark_mode').eq('game_id', gameId),
   ]);
   const byUser = new Map(value(permissions).map((item) => [item.user_id, item]));

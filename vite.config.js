@@ -45,6 +45,8 @@ function localApiAndCleanUrlsPlugin(env) {
     ['/dem-nguoc-tet', '/dem-nguoc-tet/index.html'],
     ['/dong-ho', '/dong-ho/index.html'],
     ['/tro-choi-tet', '/tro-choi-tet.html'],
+    ['/quay-so', '/quay-so.html'],
+    ['/tai-khoan', '/tai-khoan.html'],
     ['/dang-nhap', '/dang-nhap.html'],
   ]);
 
@@ -118,6 +120,8 @@ export default defineConfig(({ mode }) => ({
         demNguocTet: resolve(__dirname, 'dem-nguoc-tet/index.html'),
         dongHo: resolve(__dirname, 'dong-ho/index.html'),
         troChoiTet: resolve(__dirname, 'tro-choi-tet.html'),
+        wheel: resolve(__dirname, 'quay-so.html'),
+        accounts: resolve(__dirname, 'tai-khoan.html'),
         dangNhap: resolve(__dirname, 'dang-nhap.html'),
       },
     },

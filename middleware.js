@@ -8,7 +8,7 @@ function securityHeaders(pathname) {
 
   const headers = { 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin' };
-  if (login || route === '/tro-choi-tet') {
+  if (login || ['/tro-choi-tet','/quay-so','/tai-khoan'].includes(route)) {
     let connections = "'self'";
     try {
       const api = new URL(process.env.VITE_SUPABASE_URL ?? '');

@@ -51,7 +51,27 @@ function updateToday() {
 document.addEventListener('visibilitychange', updateToday);
 updateToday();
 
+const wheelLink = menu.querySelector('.tool-wheel');
+let wheelWatch;
 const refreshSession = watchPublicSession((signedIn) => {
+  if (!signedIn) {
+    wheelLink.hidden = true;
+    menu.querySelector('.tool-admin').hidden = true;
+    document.querySelector('#noFeatures').hidden = true;
+    for (const link of menu.querySelectorAll('[data-feature]')) link.hidden = false;
+  }
+  else {
+    wheelWatch ??= import('../wheel/menu.js').then(({ watchWheelLink }) =>
+      watchWheelLink(() => !signOutButton.hidden, (show, access) => {
+        wheelLink.hidden = !show;
+        menu.querySelector('.tool-admin').hidden = !access.admin;
+        for (const link of menu.querySelectorAll('[data-feature]')) {
+          link.hidden = !access.admin && access[link.dataset.feature] === false;
+        }
+        document.querySelector('#noFeatures').hidden = Boolean(menu.querySelector('a:not([hidden])'));
+      }));
+    wheelWatch.then(refresh => refresh());
+  }
   checking.hidden = true;
   retry.hidden = true;
   signIn.hidden = signedIn;

@@ -40,22 +40,33 @@
       <p id="guestAccess" hidden><i data-lucide="lock-keyhole" aria-hidden="true"></i>Dành cho thành viên</p>
     </div>
     <nav id="menuGrid" class="tool-grid" aria-label="Tiện ích">
-      <a class="tool-card tool-games" href="/tro-choi-tet">
+      <a class="tool-card tool-games" data-feature="loto" href="/tro-choi-tet">
         <img class="tool-icon" src="/src/home/lottery.svg" alt="" width="72" height="63">
         <div><h2>Trò chơi ngày Tết</h2><p>Lô tô 50 số cùng bạn bè</p></div>
         <i class="tool-arrow" data-lucide="chevron-right" aria-hidden="true"></i>
       </a>
-      <a class="tool-card tool-countdown" href="/dem-nguoc-tet">
+      <a class="tool-card tool-wheel" href="/quay-so" hidden>
+        <img class="tool-icon" src="/src/home/wheel.svg" alt="" width="80" height="70">
+        <div><h2>Quay số may mắn</h2><p>Cùng chờ đón kết quả</p></div>
+        <i class="tool-arrow" data-lucide="chevron-right" aria-hidden="true"></i>
+      </a>
+      <a class="tool-card tool-countdown" data-feature="tet" href="/dem-nguoc-tet">
         <img class="tool-icon" src="/src/home/calendar.svg" alt="" width="72" height="63">
         <div><h2>Đếm ngược Tết</h2><p>Tết Tây và Tết Nguyên đán</p></div>
         <i class="tool-arrow" data-lucide="chevron-right" aria-hidden="true"></i>
       </a>
-      <a class="tool-card tool-clock" href="/dong-ho">
+      <a class="tool-card tool-clock" data-feature="clock" href="/dong-ho">
         <img class="tool-icon" src="/src/home/alarm.svg" alt="" width="72" height="63">
         <div><h2>Đồng hồ</h2><p>Hẹn giờ và Pomodoro</p></div>
         <i class="tool-arrow" data-lucide="chevron-right" aria-hidden="true"></i>
       </a>
+      <a class="tool-card tool-admin" href="/tai-khoan" hidden>
+        <img class="tool-icon" src="/src/home/accounts.svg" alt="" width="80" height="70">
+        <div><h2>Quản trị tài khoản</h2><p>Người chơi và quyền truy cập</p></div>
+        <i class="tool-arrow" data-lucide="chevron-right" aria-hidden="true"></i>
+      </a>
     </nav>
+    <p id="noFeatures" class="account-status" hidden>Chưa có tiện ích nào được mở cho tài khoản của bạn.</p>
     <p id="hubAccountStatus" class="account-status" role="status" hidden></p>
     <button id="hubRetry" class="site-button button-light" type="button" hidden>Thử lại</button>
     <div class="home-actions">

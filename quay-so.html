@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#281653">
+  <title>Quay số may mắn</title>
+  <link rel="stylesheet" href="/src/wheel/style.css">
+</head>
+<body>
+<header><a href="/"><i data-lucide="arrow-left"></i>Trang chủ</a><b>Quay số may mắn</b></header>
+<main>
+  <p id="notice" role="alert">Đang kết nối…</p>
+  <section id="library" hidden>
+    <div class="hero">
+      <img src="/src/wheel/prize.svg" alt="">
+      <h1>Vòng quay<br>của bạn</h1>
+      <button id="fresh"><i data-lucide="plus"></i>Tạo mới</button>
+    </div>
+    <h2>Đã lưu <span id="total"></span></h2>
+    <input type="search" hidden id="find" placeholder="Tìm vòng quay" aria-label="Tìm vòng quay">
+    <div id="templates" aria-live="polite">Đang tải…</div>
+    <p id="empty" hidden>Không tìm thấy vòng quay phù hợp.</p>
+  </section>
+  <form id="setup" hidden>
+    <div class="bar"><h1>Tạo vòng quay</h1><button id="cancel" type="button" aria-label="Về thư viện"><i data-lucide="x"></i></button></div>
+    <label>Tên vòng quay<input id="title" maxlength="80" required value="Vòng quay may mắn"></label>
+    <fieldset id="entries" tabindex="-1">
+      <legend>Nội dung các ô <span id="slots"></span></legend>
+      <div class="tabs">
+        <label><input name="source" type="radio" checked id="accounts"> Tài khoản</label>
+        <label><input name="source" type="radio"> Nhập từng dòng</label>
+      </div>
+      <div id="names" class="list"></div>
+      <textarea hidden rows="5" id="lines" aria-label="Mỗi dòng một ô" placeholder="Mỗi dòng một ô&#10;Giải nhất&#10;Giải nhì"></textarea>
+      <small>2–100 ô, tối đa 60 ký tự mỗi ô. Tên sửa ở đây chỉ dùng cho vòng quay.</small>
+    </fieldset>
+    <fieldset id="access" tabindex="-1">
+      <legend>Ai được xem? <span id="count"></span></legend>
+      <input id="search" type="search" placeholder="Tìm tên người xem" aria-label="Tìm người xem" hidden>
+      <label class="row"><input type="checkbox" id="all"> <span id="allLabel">Chọn tất cả</span></label>
+      <div id="audience" class="list"></div>
+    </fieldset>
+    <label>Người quay<select id="spinner"><option value="">Quản trị viên</option></select></label>
+    <small>Người được giao quay tự có quyền xem.</small>
+    <footer>
+      <p id="error" role="alert"></p>
+      <div class="bar">
+        <button type="button" id="jump"><i data-lucide="users"></i><span></span></button>
+        <button id="save">Lưu và xem trước<i data-lucide="arrow-right"></i></button>
+      </div>
+    </footer>
+  </form>
+  <section id="stage" hidden>
+    <div class="caption"><span id="badge"></span>
+    <h1 id="heading" tabindex="-1"></h1></div>
+    <div class="wheel"><div class="disc"><canvas width="1200" height="1200" aria-hidden="true"></canvas></div><i aria-hidden="true">★</i></div>
+    <div class="controls"><div id="status" role="status"></div>
+    <div id="actions">
+      <button id="publish"><i data-lucide="send"></i>Xác nhận và phát hành</button>
+      <button class="light" id="edit"><i data-lucide="pencil"></i>Chỉnh sửa</button>
+      <button class="light" id="back">Thư viện</button>
+      <button id="spin"><i data-lucide="play"></i>Quay ngay</button>
+      <button id="next"><i data-lucide="rotate-cw"></i>Tiếp tục lượt mới</button>
+      <button class="light" id="close">Thoát vòng quay</button>
+    </div>
+    <details><summary></summary><ol></ol></details></div>
+  </section>
+</main>
+<dialog aria-labelledby="question">
+  <h2 id="question"></h2><p id="explain"></p>
+  <div class="bar"><button class="light" id="no" autofocus>Hủy</button><button id="yes"></button></div>
+</dialog>
+<script type="module" src="/src/wheel/main.js"></script>
+</body>
+</html>

@@ -39,6 +39,22 @@ function mockAuth(t, check = () => Response.json(profile)) {
   return calls;
 }
 
+test('feature permissions apply to direct URLs and admin tools', async t => {
+  const user = { ...profile, role: 'player', can_clock: false, can_tet: false, can_wheel: false, can_loto: false };
+  mockAuth(t, () => Response.json(user));
+  const cookie = cookieOf(await login(true));
+  for (const path of ['/dong-ho/index.html','/dem-nguoc-tet','/quay-so.html','/tro-choi-tet','/tai-khoan']) {
+    const { response } = await visit(path, cookie);
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get('location'), '/');
+  }
+  assert.equal((await visit('/api/time', cookie)).response.status, 403);
+  user.can_clock = true;
+  assert.equal((await visit('/dong-ho',cookie)).response, undefined);
+  user.role = 'admin';
+  assert.equal((await visit('/tai-khoan',cookie)).response, undefined);
+});
+
 test('remembered login reuses the initial profile check only for status', async (t) => {
   const calls = mockAuth(t);
   const response = await login(true);
