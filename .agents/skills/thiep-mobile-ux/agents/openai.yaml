@@ -1,0 +1,6 @@
+interface:
+  display_name: "Thiệp · Mobile UX"
+  short_description: "Thiết kế web cảm ứng và trạng thái dữ liệu Supabase"
+  default_prompt: "Dùng $thiep-mobile-ux để tối ưu thao tác di động và phản hồi dữ liệu cho trang hiện tại."
+policy:
+  allow_implicit_invocation: true

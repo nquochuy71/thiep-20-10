@@ -1,5 +1,5 @@
 import { DAY, readSessionCookie, sealSession, sessionCookie, validSessionSecret } from './session-cookie.js';
-import { protectedRoute, signInPath } from './routes.js';
+import { protectedRoute, safeReturnPath, signInPath } from './routes.js';
 import { reserveLoginAttempt } from './login-limiter.js';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
@@ -44,13 +44,14 @@ async function loadActiveProfile(config, session) {
   const response = await upstream(config, '/rest/v1/rpc/thiep_check_active_profile', {
     token: session.accessToken, method: 'POST', body: {},
   });
-  if ([401, 403].includes(response.status)) return null;
   if (!response.ok) throw new Error('Auth profile check failed');
   const profile = await response.json();
-  return profile?.is_active === true && profile.id === session.userId ? profile : null;
+  if (profile === null || profile?.is_active === false) return null;
+  if (profile?.is_active !== true || profile.id !== session.userId) throw new Error('Invalid profile response');
+  return profile;
 }
 
-async function currentSession(request, config, { minimumValidity = 30_000, checkProfile = true } = {}) {
+async function currentSession(request, config, { minimumValidity = 30_000, checkProfile = true, statusOnly = false } = {}) {
   const original = await readSessionCookie(request, config.secret);
   if (!original) return { error: 'not_signed_in', status: 401 };
   let session = original;
@@ -58,8 +59,12 @@ async function currentSession(request, config, { minimumValidity = 30_000, check
     const refreshed = await exchange(config, 'refresh_token', { refresh_token: session.refreshToken }, original.expiresAt);
     if (!refreshed.session) return refreshed;
     session = refreshed.session;
+    session.persistent = original.persistent;
     if (session.userId !== original.userId || session.expiresAt <= Date.now()) return { error: 'not_signed_in', status: 401 };
   }
+  // Only the public UI may reuse the recent login check. Never skip authorization
+  // on protected routes or when releasing an access token.
+  if (statusOnly && Date.now() - session.loginCheckedAt < 15_000) return { session };
   const profile = checkProfile ? await loadActiveProfile(config, session) : null;
   if (session.expiresAt <= Date.now()) return { error: 'not_signed_in', status: 401 };
   if (checkProfile && !profile) return { error: 'account_inactive', status: 403 };
@@ -67,7 +72,7 @@ async function currentSession(request, config, { minimumValidity = 30_000, check
 }
 
 async function saveSession(request, config, session) {
-  return sessionCookie(request, await sealSession(session, config.secret), session.expiresAt);
+  return sessionCookie(request, await sealSession(session, config.secret), session.expiresAt, session.persistent !== false);
 }
 
 function json(status, data, cookie) {
@@ -113,13 +118,17 @@ export async function handleSession(request, env, options = {}) {
         await attempt.release();
         throw error;
       }
-      if (result.status !== 401) await attempt.release();
-      if (!result.session) return json(result.status, { error: result.error });
-      const profile = await loadActiveProfile(config, result.session);
+      if (!result.session) {
+        if (result.status !== 401) await attempt.release();
+        return json(result.status, { error: result.error });
+      }
+      const [profile] = await Promise.all([loadActiveProfile(config, result.session), attempt.release()]);
       if (!profile) {
         await revokeSession(config, result.session);
         return json(403, { error: 'account_inactive' });
       }
+      result.session.persistent = input.remember === true;
+      result.session.loginCheckedAt = Date.now();
       return json(200, { expiresAt }, await saveSession(request, config, result.session));
     }
     if (input?.action === 'logout') {
@@ -130,10 +139,11 @@ export async function handleSession(request, env, options = {}) {
     }
     if (input?.action !== 'status' && input?.action !== 'access') return json(400, { error: 'invalid_request' });
 
-    const result = await currentSession(request, config);
-    if (!result.session) return json(result.status, { error: result.error }, result.status !== 429 ? sessionCookie(request) : null);
+    const result = await currentSession(request, config, { statusOnly: input.action === 'status' });
+    // A late response from a previous tab must not clear a newer login cookie.
+    if (!result.session) return json(result.status, { error: result.error });
     const { session } = result;
-    const data = { userId: session.userId, expiresAt: session.expiresAt };
+    const data = { userId: session.userId, expiresAt: session.expiresAt, serverNow: Date.now() };
     if (input.action === 'access') Object.assign(data, {
       accessToken: session.accessToken, accessExpiresAt: Math.min(session.accessExpiresAt, session.expiresAt),
     });
@@ -144,21 +154,28 @@ export async function handleSession(request, env, options = {}) {
 }
 
 export async function protectRequest(request, env) {
-  const route = protectedRoute(new URL(request.url).pathname);
-  if (!route) return {};
+  const url = new URL(request.url);
+  const route = protectedRoute(url.pathname);
+  const login = /^\/dang-nhap(?:\.html)?\/?$/.test(url.pathname);
+  if (!route && !login) return {};
   const config = configuration(env);
   const unavailable = () => new Response('Máy chủ chưa thể xác minh phiên đăng nhập. Vui lòng thử lại.', {
     status: 503, headers: { ...NO_STORE, 'Content-Type': 'text/plain; charset=utf-8' },
   });
-  if (!config) return { response: unavailable() };
+  if (!config) return login ? { headers: NO_STORE } : { response: unavailable() };
 
   try {
     const result = await currentSession(request, config);
+    if (login && result.session) {
+      return { response: new Response(null, { status: 303, headers: { ...NO_STORE,
+        Location: safeReturnPath(url.searchParams.get('next')), ...(result.cookie ? { 'Set-Cookie': result.cookie } : {}) } }) };
+    }
     if (result.session) return { headers: { ...NO_STORE, ...(result.cookie ? { 'Set-Cookie': result.cookie } : {}) } };
     if (result.status === 429) return { response: json(429, { error: result.error }) };
-    if (route === '/api/time') return { response: json(401, { error: 'not_signed_in' }, sessionCookie(request)) };
+    if (login) return { headers: NO_STORE };
+    if (route === '/api/time') return { response: json(401, { error: 'not_signed_in' }) };
     return { response: new Response(null, { status: 303, headers: { ...NO_STORE,
-      Location: signInPath(route), 'Set-Cookie': sessionCookie(request) } }) };
+      Location: signInPath(route) } }) };
   } catch {
     return { response: unavailable() };
   }

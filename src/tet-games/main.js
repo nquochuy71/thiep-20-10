@@ -6,12 +6,12 @@ import {
 import * as api from './api.js';
 import {
   adminView, audioOptions, canPlayRoundMusic, esc, icon, lobbyView, playerForm, playerView, reactionPicker,
-  reactionLimit, reactionsRemaining, ticketOptions, twoDigits,
+  reactionLimit, reactionsRemaining, searchKey, ticketOptions, twoDigits,
 } from './views.js';
 import { celebrateRound, dropReaction } from './live-effects.js';
 import { canPlayRoundVoice, setNumberAudio, stopNumberAudio, syncNumberAudio } from './number-audio.js';
 import { voiceLines, voiceLineSettings } from './voice-script.js';
-import { guardProtectedPage, requireLogin, signOut } from '../auth/client.js';
+import { guardProtectedPage, signOut } from '../auth/client.js';
 import './style.css';
 
 const icons = {
@@ -36,7 +36,7 @@ const state = {
   busy: false, gameReady: false, peopleReady: false, gameError: '', peopleError: '',
   round: null, permission: null, covers: [], ticket: null, board: [], unselectedCount: 0, waitingHints: [], players: [], roster: [], selectedCount: 0,
   roundHistory: [], historyReady: false, historyError: '',
-  reactionSending: false,
+  reactionSending: false, availableOnly: false,
   numberAudio: false, backgroundMusic: false,
   newRoundDraft: {}, timingDraft: {}, messageDraft: '', search: '', markUpdates: new Set(),
 };
@@ -67,7 +67,7 @@ function paint() {
   syncBackgroundMusic();
   refreshAudioOptions();
   const markup = !state.profile ? `<main class="boot"><div><p role="alert">${esc(state.authError)}</p>
-    <a href="/">Về trang chủ</a></div></main>` : state.route === 'lobby' ? lobbyView(state)
+    <a href="/tro-choi-tet">Thử lại</a> · <a href="/">Về trang chủ</a></div></main>` : state.route === 'lobby' ? lobbyView(state)
     : isAdmin() ? adminView(state) : playerView(state);
   if (markup === previousMarkup) return;
 
@@ -356,11 +356,13 @@ function refreshGame() {
         const previous = state.round;
         const changedRound = previous?.id !== snapshot.round?.id;
         if (changedRound) {
+          state.availableOnly = false;
           state.timingDraft = {};
           state.musicVolumeDraft = null;
           seenBroadcasts.clear();
           clearRoundEffects();
         }
+        if (state.ticket?.selection?.id !== snapshot.ticket?.selection?.id) state.markUpdates = new Set();
         if (snapshot.permission?.can_send_reactions === false && dialog.querySelector('.reaction-picker')) hideDialog();
         reactToSnapshot(snapshot);
         Object.assign(state, snapshot, { gameReady: true, gameError: '' });
@@ -478,7 +480,9 @@ async function startGame() {
     if (!session) return;
     const { profile, games } = await api.loadAccount(session.userId);
     if (!profile?.is_active) {
-      requireLogin();
+      state.authError = 'Chưa xác nhận được quyền chơi của tài khoản.';
+      state.ready = true;
+      paint();
       return;
     }
     Object.assign(state, { profile, games, ready: true });
@@ -542,6 +546,7 @@ async function toggleNumber(number, control) {
   }
   const pending = state.markUpdates;
   pending.add(number);
+  control.setAttribute('aria-busy', 'true');
   try {
     await api.markCell(selection.id, number, !marked);
     await refreshGame();
@@ -549,6 +554,9 @@ async function toggleNumber(number, control) {
     if (state.markUpdates === pending) toast(friendlyError(error, 'Chưa đánh dấu được số này.'), 'error');
   } finally {
     pending.delete(number);
+    if (pending === state.markUpdates) {
+      app.querySelector(`[data-focus="mark-${number}"]`)?.setAttribute('aria-busy', 'false');
+    }
   }
 }
 
@@ -613,6 +621,22 @@ document.addEventListener('click', (event) => {
       break;
     case 'refresh':
       void refreshGame();
+      break;
+    case 'retry-history':
+      state.historyError = '';
+      state.historyReady = false;
+      paint();
+      void refreshHistory();
+      break;
+    case 'retry-players':
+      state.peopleError = '';
+      paint();
+      void refreshPlayers();
+      break;
+    case 'filter-open':
+    case 'filter-all':
+      state.availableOnly = action === 'filter-open';
+      paint();
       break;
     case 'open-ticket':
       if (state.ticket) navigate('#loto/phieu');
@@ -682,6 +706,7 @@ document.addEventListener('click', (event) => {
     case 'admin-tab':
       if (!isAdmin() || state.panel === tab) return;
       state.panel = tab;
+      app.querySelector('.admin-nav')?.scrollIntoView({ block: 'nearest' });
       if (tab === 'players') void refreshPlayers();
       if (tab === 'history') void refreshHistory();
       paint();
@@ -753,7 +778,7 @@ document.addEventListener('input', (event) => {
   if (field.dataset.draft === 'message') state.messageDraft = field.value;
   if (field.dataset.draft === 'search') {
     state.search = field.value;
-    const term = state.search.toLocaleLowerCase('vi');
+    const term = searchKey(state.search);
     app.querySelectorAll('[data-search]').forEach((row) => { row.hidden = !row.dataset.search.includes(term); });
   }
 });

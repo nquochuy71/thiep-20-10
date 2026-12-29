@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#ffffff">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="/app-icons/h9-180.png">
-  <title>Đồng Hồ · Liquid Glass</title>
+  <title>Đồng hồ · H9</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
@@ -23,14 +23,13 @@
   <!-- Lớp hiệu ứng hoa/lá/tuyết Liquid Glass rơi theo mùa -->
   <canvas id="seasonCanvas" class="season-canvas" aria-hidden="true"></canvas>
 
-  <!-- Nút Menu 3 gạch Liquid Glass góc trên trái (tự ẩn sau 10s không di chuyển chuột) -->
-  <button id="menuToggleBtn" class="hamburger-btn" type="button" aria-label="Mở menu điều khiển"
+  <a class="clock-home home-link" href="/"><i data-lucide="home" aria-hidden="true"></i>Trang chủ</a>
+  <button id="menuToggleBtn" class="hamburger-btn" type="button" aria-label="Tùy chỉnh đồng hồ" aria-haspopup="dialog"
     aria-expanded="false" aria-controls="glassMenuDrawer">
-    <i data-lucide="menu" aria-hidden="true"></i>
+    <i data-lucide="sliders-horizontal" aria-hidden="true"></i> Tùy chỉnh
   </button>
 
-  <!-- Ngăn kéo Menu Liquid Glass chứa: Về trang chủ, 3 Tab cấu hình & Đổi nền -->
-  <aside id="glassMenuDrawer" class="glass-drawer hidden" aria-label="Bảng điều khiển đồng hồ">
+  <dialog id="glassMenuDrawer" class="glass-drawer" aria-label="Bảng điều khiển đồng hồ">
     <div class="drawer-head">
       <a href="/" class="home-link" aria-label="Về menu chính">
         <i data-lucide="home" aria-hidden="true"></i>
@@ -95,15 +94,15 @@
         <div class="duration-inputs" aria-label="Thiết lập thời gian đếm ngược">
           <label class="num-field">
             <span>Giờ</span>
-            <input id="inputHours" type="number" min="0" max="99" value="0">
+            <input id="inputHours" type="number" inputmode="numeric" min="0" max="99" value="0">
           </label>
           <label class="num-field">
             <span>Phút</span>
-            <input id="inputMinutes" type="number" min="0" max="59" value="5">
+            <input id="inputMinutes" type="number" inputmode="numeric" min="0" max="59" value="5">
           </label>
           <label class="num-field">
             <span>Giây</span>
-            <input id="inputSeconds" type="number" min="0" max="59" value="0">
+            <input id="inputSeconds" type="number" inputmode="numeric" min="0" max="59" value="0">
           </label>
         </div>
 
@@ -371,12 +370,13 @@
         </button>
       </div>
     </div>
-  </aside>
+  </dialog>
 
   <!-- Màn hình chính: Chỉ hiển thị 3 thẻ lật Giờ · Phút · Giây tối giản -->
   <main class="clock-stage">
+    <p id="clockDate" class="clock-date"></p>
     <p id="pomodoroPhase" class="sub-badge pomodoro-phase hidden" role="status"></p>
-    <section class="flip-board" aria-label="Đồng hồ lật giờ phút giây">
+    <section class="flip-board" role="timer" aria-live="off" aria-label="Giờ, phút, giây">
       <div class="flip-unit-wrap">
         <div class="flip-card" id="clockHours">
           <div class="flip-half flip-top"><span data-text="00">00</span></div>
@@ -445,6 +445,12 @@
       <span>Đã hết thời gian đếm ngược</span>
       <button id="dismissAlertBtn" class="mini-btn" type="button">Đóng</button>
     </div>
+    <nav class="quick-modes" aria-label="Chuyển chế độ">
+      <button type="button" data-mode="realtime" aria-pressed="true"><i data-lucide="clock" aria-hidden="true"></i>Giờ VN</button>
+      <button type="button" data-mode="countdown" aria-pressed="false"><i data-lucide="hourglass" aria-hidden="true"></i>Hẹn giờ</button>
+      <button type="button" data-mode="stopwatch" aria-pressed="false"><i data-lucide="timer" aria-hidden="true"></i>Bấm giờ</button>
+      <button type="button" data-mode="pomodoro" aria-pressed="false"><i data-lucide="target" aria-hidden="true"></i>Pomodoro</button>
+    </nav>
   </main>
 
   <script type="module" src="/src/fullscreen/feature-entry.js"></script>

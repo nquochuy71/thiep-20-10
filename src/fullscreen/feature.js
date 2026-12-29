@@ -31,7 +31,7 @@ export function enterFeatureFullscreenOnInteraction() {
 
   // A new document needs its own user gesture. Leave the original click intact.
   window.addEventListener('click', function onFirstClick(event) {
-    if (!event.isTrusted) return;
+    if (!event.isTrusted || event.target.closest?.('button, input, label, select, textarea, summary, dialog, [contenteditable]')) return;
     window.removeEventListener('click', onFirstClick);
     const link = event.target.closest?.('a[href]');
     const leavesPage = link && (link.origin !== location.origin ||

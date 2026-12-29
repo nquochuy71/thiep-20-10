@@ -7,7 +7,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="/app-icons/h9-180.png">
   <meta name="description" content="Đếm ngược đến Tết Dương lịch và Tết Âm lịch theo giờ Việt Nam.">
-  <title>Đếm ngược Tết · Thiệp &amp; Tiện ích</title>
+  <title>Đếm ngược Tết · H9</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
@@ -36,29 +36,25 @@
   <canvas id="fxCanvas" aria-hidden="true"></canvas>
 
   <main class="site-container tet-main">
-    <header class="tet-hero">
-      <div class="tet-hero-copy">
-        <h1>Đếm ngược Tết</h1>
-        <p>Hẹn nhau vào khoảnh khắc giao thừa.</p>
-      </div>
-    </header>
-
+    <h1 class="sr-only">Đếm ngược Tết</h1>
     <section class="countdown-card" aria-label="Bộ đếm đến giao thừa">
       <div class="tabs" role="tablist" aria-label="Chọn mốc đếm ngược">
         <button id="tabSolar" class="tab-btn active" type="button" role="tab" aria-selected="true" aria-controls="countdownPanel">
           <i data-lucide="sun" aria-hidden="true"></i>
-          <span><strong>Tết Tây</strong><small id="tabSolarSub">Dương lịch</small></span>
+          <span><strong>Tết Dương lịch</strong><small id="tabSolarSub">Dương lịch</small></span>
         </button>
         <button id="tabLunar" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="countdownPanel" tabindex="-1">
           <i data-lucide="moon-star" aria-hidden="true"></i>
-          <span><strong>Tết Ta</strong><small id="tabLunarSub">Âm lịch</small></span>
+          <span><strong>Tết Nguyên đán</strong><small id="tabLunarSub">Âm lịch</small></span>
         </button>
       </div>
       <div id="countdownPanel" class="countdown-panel" role="tabpanel" aria-labelledby="tabSolar" tabindex="0">
-        <div class="target-header">
-          <h2 id="targetTitle">Đang tải mốc Tết…</h2>
-          <p id="targetDateText"></p>
-        </div>
+        <header class="tet-hero">
+          <div class="tet-hero-copy">
+            <h2 id="targetTitle">Đang tải mốc Tết…</h2>
+            <p id="targetDateText"></p>
+          </div>
+        </header>
         <div class="celebration-banner hidden" id="celebrationBanner" role="status"></div>
         <div class="timer-grid" role="timer" aria-label="Thời gian còn lại">
           <div class="time-box">
@@ -107,27 +103,23 @@
           </div>
         </div>
       </div>
-      <div class="dual-verify-grid" aria-label="So sánh hai mốc Tết">
-        <button type="button" class="dual-item active" id="summarySolarBtn" aria-pressed="true">
-          <span>Tết Tây</span><strong id="summarySolarValue">—</strong>
-        </button>
-        <button type="button" class="dual-item" id="summaryLunarBtn" aria-pressed="false">
-          <span>Tết Ta</span><strong id="summaryLunarValue">—</strong>
-        </button>
-      </div>
+      <button type="button" class="compare-target" id="compareTarget">
+        <span id="otherTarget"></span><strong id="otherTime"></strong><i data-lucide="chevron-right" aria-hidden="true"></i>
+      </button>
     </section>
 
     <section class="sync-bar" aria-labelledby="sync-title">
       <div class="sync-info">
         <div class="sync-heading"><h2 id="sync-title">Giờ Việt Nam <span>UTC+7</span></h2><strong id="vnNowClock">--:--:--</strong></div>
         <p id="vnNowDates" class="now-dates"></p>
-        <p class="sync-meta"><span class="sync-dot" id="syncDot" aria-hidden="true"></span><span id="syncStatus">Đang đồng bộ</span></p>
+        <p id="vnLunar" class="now-dates"></p>
+        <p class="sync-meta" role="status"><span class="sync-dot" id="syncDot" aria-hidden="true"></span><span id="syncStatus">Đang đồng bộ</span></p>
       </div>
-      <button id="resyncBtn" class="site-button button-light" type="button"><i data-lucide="refresh-cw" aria-hidden="true"></i><span id="resyncLabel">Đồng bộ giờ</span></button>
+      <div class="tet-actions">
+        <button id="resyncBtn" class="site-button button-light" type="button"><i data-lucide="refresh-cw" aria-hidden="true"></i><span id="resyncLabel">Đồng bộ giờ</span></button>
+        <button class="site-button" id="launchFireworks" type="button"><i data-lucide="sparkles" aria-hidden="true"></i>Bắn pháo hoa</button>
+      </div>
     </section>
-    <div class="tet-actions">
-      <button class="site-button button-light" id="launchFireworks" type="button"><i data-lucide="sparkles" aria-hidden="true"></i>Bắn pháo hoa</button>
-    </div>
   </main>
   <script type="module" src="/src/fullscreen/feature-entry.js"></script>
   <script type="module" src="/src/auth/protected.js"></script>

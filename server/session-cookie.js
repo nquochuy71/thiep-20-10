@@ -55,7 +55,8 @@ export async function readSessionCookie(request, secret, now = Date.now()) {
   }
 }
 
-export function sessionCookie(request, value = '', expiresAt = 0) {
+export function sessionCookie(request, value = '', expiresAt = 0, persistent = true) {
   const url = new URL(request.url);
-  return `${cookieName(url)}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.max(0, Math.floor((expiresAt - Date.now()) / 1000))}${url.protocol === 'https:' ? '; Secure' : ''}`;
+  const lifetime = persistent ? `; Max-Age=${Math.max(0, Math.floor((expiresAt - Date.now()) / 1000))}` : '';
+  return `${cookieName(url)}=${value}; Path=/; HttpOnly; SameSite=Lax${lifetime}${url.protocol === 'https:' ? '; Secure' : ''}`;
 }

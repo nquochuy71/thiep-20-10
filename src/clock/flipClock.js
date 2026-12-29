@@ -5,6 +5,9 @@ export function createFlipClock({ hoursEl, minutesEl, secondsEl }) {
     minutes: minutesEl,
     seconds: secondsEl,
   };
+  for (const card of Object.values(cards)) {
+    card?.querySelector('.flip-bottom')?.setAttribute('aria-hidden', 'true');
+  }
   const lastValues = {
     hours: null,
     minutes: null,

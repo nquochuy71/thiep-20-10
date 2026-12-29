@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 112">
+  <defs>
+    <linearGradient id="paper" x2=".3" y2="1"><stop stop-color="#fffbdc"/><stop offset="1" stop-color="#ffda90"/></linearGradient>
+    <linearGradient id="red" x2=".2" y2="1"><stop stop-color="#ff794b"/><stop offset="1" stop-color="#c62439"/></linearGradient>
+    <radialGradient id="ball" cx=".32" cy=".26" r=".78"><stop stop-color="#fff291"/><stop offset=".6" stop-color="#ffbd37"/><stop offset="1" stop-color="#e7681b"/></radialGradient>
+    <g id="row" fill="#ec7645">
+      <rect width="11" height="10" rx="2"/><rect x="14" width="11" height="10" rx="2" fill="#ffbc65"/><rect x="28" width="11" height="10" rx="2"/><rect x="42" width="11" height="10" rx="2" fill="#ffbc65"/>
+    </g>
+  </defs>
+  <g transform="rotate(-15 50 55)">
+    <rect x="17" y="13" width="70" height="84" rx="9" fill="#981f35"/>
+    <rect x="17" y="9" width="70" height="84" rx="9" fill="url(#red)"/>
+    <rect x="22" y="27" width="60" height="61" rx="5" fill="url(#paper)"/>
+    <path d="M39 18h26" stroke="#fff7ca" stroke-width="5" stroke-linecap="round"/>
+    <use href="#row" x="26" y="33"/><use href="#row" x="26" y="46"/><use href="#row" x="26" y="59"/><use href="#row" x="26" y="72"/>
+    <path d="m39 51 4 4 8-10m3-7 4 4 8-10" fill="none" stroke="#16665a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <circle cx="91" cy="77" r="29" fill="#9f3136" opacity=".28"/>
+  <circle cx="92" cy="74" r="29" fill="url(#ball)"/>
+  <circle cx="90" cy="71" r="18" fill="#fffbe1"/>
+  <path d="m82 64 15-2-7 18" fill="none" stroke="#a6282d" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M106 14q1 12 12 12-11 1-12 12-1-11-12-12 11 0 12-12M10 70q1 7 8 8-7 0-8 8-1-8-8-8 7-1 8-8" fill="#f9b139"/>
+</svg>

@@ -1,7 +1,7 @@
 import {
   createIcons,
   createElement,
-  Menu,
+  SlidersHorizontal,
   X,
   Home,
   Palette,
@@ -28,7 +28,7 @@ import {
   Target,
 } from 'lucide';
 import { HN_WALLPAPERS } from 'virtual:hn-wallpapers';
-import { pad2 } from '../tet/lunar.js';
+import { getVnDateParts, pad2 } from '../tet/lunar.js';
 import { createTimeSyncService } from '../tet/timeSync.js';
 import { createFlipClock } from './flipClock.js';
 import { createBgSlideshow, TRANSITION_LIST } from './bgSlideshow.js';
@@ -87,6 +87,7 @@ import { createPomodoro, validPomodoroMinutes } from './pomodoro.js';
   const windTestBtn = $('#windTestBtn');
 
   const modeTabs = Array.from(document.querySelectorAll('.mode-tab'));
+  const quickModes = document.querySelectorAll('.quick-modes button');
   const panels = {
     realtime: $('#panelRealtime'),
     countdown: $('#panelCountdown'),
@@ -195,8 +196,9 @@ import { createPomodoro, validPomodoroMinutes } from './pomodoro.js';
   };
 
   let bgState = {
-    source: HN_WALLPAPERS.length ? 'hn' : 'preset', // 'hn' | 'preset' | 'custom'
-    preset: 'white',
+    // Avoid downloading the full-resolution slideshow until the user chooses it.
+    source: 'preset',
+    preset: 'forest',
     customImage: null,
     imageIsDark: false,
     hnImageIsDark: true,
@@ -347,9 +349,15 @@ import { createPomodoro, validPomodoroMinutes } from './pomodoro.js';
 
   function setDrawerOpen(open) {
     drawerOpen = Boolean(open);
-    glassMenuDrawer.classList.toggle('hidden', !drawerOpen);
+    if (drawerOpen) {
+      glassMenuDrawer.showModal();
+      glassMenuDrawer.scrollTop = 0;
+      drawerCloseBtn.focus({ preventScroll: true });
+    } else {
+      glassMenuDrawer.close();
+      menuToggleBtn.focus({ preventScroll: true });
+    }
     menuToggleBtn.setAttribute('aria-expanded', String(drawerOpen));
-    menuToggleBtn.classList.toggle('hidden', drawerOpen);
     if (drawerOpen) {
       document.body.classList.remove('hud-idle');
       if (hudIdleTimer) {
@@ -494,8 +502,7 @@ import { createPomodoro, validPomodoroMinutes } from './pomodoro.js';
       const dispSec = Math.floor(getStopwatchElapsedMs() / 1000);
       return Math.floor(dispSec / intervalSec);
     }
-    const { countdown } = timeService.getSnapshot();
-    const now = countdown.currentSolar;
+    const now = getVnDateParts(timeService.getNowEpochMs());
     const secOfDay = now.hour * 3600 + now.minute * 60 + now.second;
     return Math.floor(secOfDay / intervalSec);
   }
@@ -513,6 +520,7 @@ import { createPomodoro, validPomodoroMinutes } from './pomodoro.js';
     if (seasonGrid) {
       seasonGrid.querySelectorAll('.season-btn').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.season === bgState.season);
+        btn.setAttribute('aria-pressed', String(btn.dataset.season === bgState.season));
       });
     }
   }
@@ -664,6 +672,7 @@ import { createPomodoro, validPomodoroMinutes } from './pomodoro.js';
 
     swatchGrid.querySelectorAll('.swatch-btn').forEach((btn) => {
       btn.classList.toggle('active', !isHnMode && !hasCustom && btn.dataset.preset === bgState.preset);
+      btn.setAttribute('aria-pressed', String(btn.classList.contains('active')));
     });
 
     seasonEffect.setTheme({ digitFrost: digitRatio, isDark });
@@ -718,9 +727,15 @@ import { createPomodoro, validPomodoroMinutes } from './pomodoro.js';
   // =========================================================
   // TAB 1: ĐỒNG HỒ THỰC GIỜ VIỆT NAM
   // =========================================================
+  const clockDate = $('#clockDate');
+  let shownDate;
   function renderRealtime(animate = true) {
     const { sync, countdown } = timeService.getSnapshot();
     const now = countdown.currentSolar;
+    if (shownDate !== now.dateStr) {
+      shownDate = now.dateStr;
+      clockDate.textContent = `${now.weekdayName}, ${now.day} tháng ${now.month}, ${now.year}`;
+    }
 
     let displayHour = now.hour;
     let period = '';
@@ -1028,12 +1043,15 @@ import { createPomodoro, validPomodoroMinutes } from './pomodoro.js';
       const isSelected = tab.dataset.mode === nextMode;
       tab.classList.toggle('active', isSelected);
       tab.setAttribute('aria-selected', String(isSelected));
+      tab.tabIndex = isSelected ? 0 : -1;
     });
+    quickModes.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === nextMode)));
 
     Object.entries(panels).forEach(([key, panel]) => {
       panel.classList.toggle('hidden', key !== nextMode);
     });
     pomodoroPhase.classList.toggle('hidden', nextMode !== 'pomodoro');
+    clockDate.classList.toggle('hidden', nextMode !== 'realtime');
 
     lastSyncedCycleSlot = null;
     lastWindSlot = null;
@@ -1045,12 +1063,21 @@ import { createPomodoro, validPomodoroMinutes } from './pomodoro.js';
     renderStageControls();
   }
 
-  function tickLoop() {
+  let lastTick = 0;
+  let lastSecond;
+  function tickLoop(now) {
+    requestAnimationFrame(tickLoop);
+    // Only the running stopwatch displays fractions of a second.
+    if (now - lastTick < 80 && !(activeMode === 'stopwatch' && sw.running)) return;
+    lastTick = now;
     if (cd.running) updateCountdown(true);
-    if (activeMode === 'realtime') renderRealtime(true);
+    if (activeMode === 'realtime') {
+      const second = Math.floor(timeService.getNowEpochMs() / 1000);
+      if (second !== lastSecond) renderRealtime(true);
+      lastSecond = second;
+    }
     else if (activeMode === 'stopwatch') updateStopwatch(true);
     else if (activeMode === 'pomodoro') updatePomodoro(true);
-    requestAnimationFrame(tickLoop);
   }
 
   async function syncVnClock() {
@@ -1079,7 +1106,7 @@ import { createPomodoro, validPomodoroMinutes } from './pomodoro.js';
   function bootstrap() {
     createIcons({
       icons: {
-        Menu,
+        SlidersHorizontal,
         X,
         Home,
         Palette,
@@ -1119,11 +1146,15 @@ import { createPomodoro, validPomodoroMinutes } from './pomodoro.js';
     document.addEventListener('fullscreenchange', syncFullscreenButton);
     document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
 
-    document.addEventListener('pointerdown', (e) => {
-      wakeHud();
-      if (drawerOpen && !glassMenuDrawer.contains(e.target) && !menuToggleBtn.contains(e.target)) {
-        setDrawerOpen(false);
-      }
+    glassMenuDrawer.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      setDrawerOpen(false);
+    });
+    glassMenuDrawer.addEventListener('click', (event) => {
+      if (event.target !== glassMenuDrawer) return;
+      const box = glassMenuDrawer.getBoundingClientRect();
+      if (event.clientX < box.left || event.clientX > box.right ||
+          event.clientY < box.top || event.clientY > box.bottom) setDrawerOpen(false);
     });
 
     ['mousemove', 'pointermove', 'touchstart', 'keydown'].forEach((evt) => {
@@ -1132,10 +1163,9 @@ import { createPomodoro, validPomodoroMinutes } from './pomodoro.js';
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (drawerOpen) return; // Native dialog cancel handles Escape.
         if (getFullscreenElement()) {
           exitFullscreen();
-        } else if (drawerOpen) {
-          setDrawerOpen(false);
         }
         return;
       }
@@ -1304,8 +1334,18 @@ import { createPomodoro, validPomodoroMinutes } from './pomodoro.js';
     }
 
     // Mode tabs
-    modeTabs.forEach((tab) => {
+    quickModes.forEach(button => button.addEventListener('click', () => switchMode(button.dataset.mode)));
+    modeTabs.forEach((tab, index) => {
+      tab.tabIndex = index === 0 ? 0 : -1;
       tab.addEventListener('click', () => switchMode(tab.dataset.mode));
+      tab.addEventListener('keydown', (event) => {
+        const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 }[event.key];
+        if (!delta) return;
+        event.preventDefault();
+        const next = modeTabs[(index + delta + modeTabs.length) % modeTabs.length];
+        switchMode(next.dataset.mode);
+        next.focus();
+      });
     });
 
     // Tab 1: Realtime

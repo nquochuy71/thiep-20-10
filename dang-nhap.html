@@ -3,22 +3,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f8f5ee">
+  <meta name="theme-color" content="#f6f9f8">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="/app-icons/h9-180.png">
-  <title>Đăng nhập · Thiệp &amp; Tiện ích</title>
+  <title>Đăng nhập · H9</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
+  <link id="site-fonts" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="preload" as="style">
   <link rel="stylesheet" href="/src/home/style.css">
   <link rel="stylesheet" href="/src/auth/style.css">
 </head>
-<body>
+<body class="portal">
   <header class="site-header">
     <div class="site-container header-inner">
       <a class="site-brand" href="/">
-        <span class="brand-icon"><i data-lucide="mail" aria-hidden="true"></i></span>
-        <span>Thiệp &amp; Tiện ích</span>
+        <img src="/app-icons/h9-192.png" width="40" height="40" alt="H9">
+        <span>Tiện ích</span>
       </a>
       <a class="site-button button-light" href="/"><i data-lucide="arrow-left" aria-hidden="true"></i>Trang chủ</a>
     </div>
@@ -35,30 +35,38 @@
         </ul>
       </aside>
       <section class="auth-card" aria-labelledby="login-title">
-        <h1 id="login-title">Đăng nhập</h1>
-        <p class="auth-intro">Dùng tài khoản đã được cấp để mở các tiện ích.</p>
-        <p class="auth-destination" id="login-destination" hidden></p>
+        <header class="auth-heading">
+          <h1 id="login-title">Đăng nhập</h1>
+          <p class="auth-intro" id="login-destination">Dùng tài khoản đã được cấp để mở các tiện ích.</p>
+        </header>
         <p class="auth-error" id="login-error" role="alert" tabindex="-1" hidden></p>
         <form id="login-form" method="post" action="/api/session">
           <div class="auth-field">
             <label for="login-user">Tên đăng nhập</label>
-            <input id="login-user" name="username" autocomplete="username" autocapitalize="none"
-              spellcheck="false" placeholder="Nhập tên đăng nhập" maxlength="32" required>
+            <div class="auth-input">
+              <i data-lucide="user-round" aria-hidden="true"></i>
+              <input id="login-user" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" enterkeyhint="next"
+                spellcheck="false" placeholder="Nhập tên đăng nhập" maxlength="32" required>
+              <button class="field-action" id="clear-user" type="button" aria-label="Xóa tên đăng nhập" hidden>
+                <i data-lucide="x" aria-hidden="true"></i>
+              </button>
+            </div>
           </div>
           <div class="auth-field">
             <label for="login-password">Mật khẩu</label>
-            <div class="auth-password">
-              <input id="login-password" name="password" type="password" autocomplete="current-password"
+            <div class="auth-input">
+              <i data-lucide="key-round" aria-hidden="true"></i>
+              <input id="login-password" name="password" type="password" autocomplete="current-password" enterkeyhint="go"
                 placeholder="Nhập mật khẩu" maxlength="128" required>
-              <button class="auth-password-toggle" id="password-toggle" type="button"
+              <button class="field-action" id="password-toggle" type="button"
                 aria-label="Hiện mật khẩu" aria-pressed="false" aria-controls="login-password">
                 <i data-lucide="eye" aria-hidden="true"></i>
               </button>
             </div>
           </div>
           <label class="auth-remember">
-            <input type="checkbox" name="remember">
-            <span>Ghi nhớ đăng nhập trong 7 ngày</span>
+            <input type="checkbox" name="remember" checked>
+            <span>Ghi nhớ đăng nhập trong 7 ngày<small>Bỏ chọn nếu bạn dùng máy chung.</small></span>
           </label>
           <button class="site-button button-primary auth-submit" type="submit" disabled>
             <span id="login-submit-label">Đăng nhập</span><i data-lucide="arrow-right" aria-hidden="true"></i>

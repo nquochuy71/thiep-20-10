@@ -3,79 +3,74 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f8f5ee">
+  <meta name="theme-color" content="#f6f9f8">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="/app-icons/h9-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/app-icons/h9-180.png">
-  <meta name="description" content="Tạo thiệp chúc mừng sinh nhật và mở các tiện ích của bạn.">
-  <title>Thiệp &amp; Tiện ích</title>
+  <meta name="description" content="Xem giờ Việt Nam và lịch âm hôm nay. Mở đồng hồ, đếm ngược Tết và chơi lô tô cùng bạn bè.">
+  <title>H9 · Tiện ích</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
+  <link id="site-fonts" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="preload" as="style">
   <link rel="stylesheet" href="/src/home/style.css">
 </head>
-<body>
+<body class="portal hub">
   <header class="site-header">
     <div class="site-container header-inner">
       <a class="site-brand" href="/">
-        <span class="brand-icon"><i data-lucide="mail" aria-hidden="true"></i></span>
-        <span>Thiệp &amp; Tiện ích</span>
+        <img src="/app-icons/h9-192.png" width="40" height="40" alt="H9">
+        <span>Tiện ích</span>
       </a>
       <div class="header-actions">
-        <a id="hubSignIn" class="site-button button-light" href="/dang-nhap">Đăng nhập<i data-lucide="log-in" aria-hidden="true"></i></a>
-        <button id="hubSignOut" class="site-button button-light" type="button" hidden>Đăng xuất<i data-lucide="log-out" aria-hidden="true"></i></button>
+        <span id="hubSession" class="session-status" role="status">Đang kiểm tra…</span>
+        <a id="hubSignIn" class="site-button button-primary" href="/dang-nhap" hidden><i data-lucide="log-in" aria-hidden="true"></i>Đăng nhập</a>
+        <button id="hubSignOut" class="site-button button-light" type="button" hidden><i data-lucide="log-out" aria-hidden="true"></i>Đăng xuất</button>
       </div>
     </div>
   </header>
-
   <main class="site-container home-main">
-    <h1 class="page-title">Thiệp &amp; Tiện ích</h1>
-    <nav id="menuGrid" class="tool-grid" aria-label="Chức năng">
-      <a class="tool-card tool-birthday" href="/sinh-nhat">
-        <span class="tool-icon"><i data-lucide="cake" aria-hidden="true"></i></span>
-        <div><h2>Chúc mừng sinh nhật</h2><p>Tạo thiệp và gửi lời chúc theo cách của bạn.</p></div>
-        <i class="tool-arrow" data-lucide="arrow-up-right" aria-hidden="true"></i>
+    <section class="today" aria-label="Hôm nay">
+      <p class="zone"><i data-lucide="map-pin" aria-hidden="true"></i>Giờ Việt Nam</p>
+      <time id="localTime">--:--</time>
+      <p id="todayDate"></p>
+      <p class="lunar"><i data-lucide="moon" aria-hidden="true"></i><span id="lunarDate"></span></p>
+    </section>
+    <div class="tools-heading">
+      <h1>Khám phá</h1>
+      <p id="guestAccess" hidden><i data-lucide="lock-keyhole" aria-hidden="true"></i>Dành cho thành viên</p>
+    </div>
+    <nav id="menuGrid" class="tool-grid" aria-label="Tiện ích">
+      <a class="tool-card tool-games" href="/tro-choi-tet">
+        <img class="tool-icon" src="/src/home/lottery.svg" alt="" width="72" height="63">
+        <div><h2>Trò chơi ngày Tết</h2><p>Lô tô 50 số cùng bạn bè</p></div>
+        <i class="tool-arrow" data-lucide="chevron-right" aria-hidden="true"></i>
       </a>
-      <a class="tool-card tool-games" href="/tro-choi-tet" data-member-tool hidden>
-        <span class="tool-icon"><i data-lucide="dices" aria-hidden="true"></i></span>
-        <div><h2>Trò chơi ngày Tết</h2><p>Chọn phiếu và chơi Lô tô cùng mọi người.</p></div>
-        <i class="tool-arrow" data-lucide="arrow-up-right" aria-hidden="true"></i>
+      <a class="tool-card tool-countdown" href="/dem-nguoc-tet">
+        <img class="tool-icon" src="/src/home/calendar.svg" alt="" width="72" height="63">
+        <div><h2>Đếm ngược Tết</h2><p>Tết Tây và Tết Nguyên đán</p></div>
+        <i class="tool-arrow" data-lucide="chevron-right" aria-hidden="true"></i>
       </a>
-      <a class="tool-card tool-countdown" href="/dem-nguoc-tet" data-member-tool hidden>
-        <span class="tool-icon"><i data-lucide="calendar-clock" aria-hidden="true"></i></span>
-        <div><h2>Đếm ngược Tết</h2><p>Theo dõi thời gian đến Tết Tây và Tết Ta.</p></div>
-        <i class="tool-arrow" data-lucide="arrow-up-right" aria-hidden="true"></i>
-      </a>
-      <a class="tool-card tool-clock" href="/dong-ho" data-member-tool hidden>
-        <span class="tool-icon"><i data-lucide="clock" aria-hidden="true"></i></span>
-        <div><h2>Đồng hồ</h2><p>Giờ Việt Nam, hẹn giờ, bấm giờ và Pomodoro.</p></div>
-        <i class="tool-arrow" data-lucide="arrow-up-right" aria-hidden="true"></i>
+      <a class="tool-card tool-clock" href="/dong-ho">
+        <img class="tool-icon" src="/src/home/alarm.svg" alt="" width="72" height="63">
+        <div><h2>Đồng hồ</h2><p>Hẹn giờ và Pomodoro</p></div>
+        <i class="tool-arrow" data-lucide="chevron-right" aria-hidden="true"></i>
       </a>
     </nav>
-
-    <section id="guestAccess" class="guest-access" aria-labelledby="guest-title">
-      <span class="guest-icon"><i data-lucide="lock-keyhole" aria-hidden="true"></i></span>
-      <div>
-        <h2 id="guest-title">Tiện ích dành cho thành viên</h2>
-        <p>Đăng nhập bằng tài khoản đã được cấp để mở các tiện ích.</p>
-      </div>
-      <a class="site-button button-light" href="/dang-nhap">Đăng nhập<i data-lucide="arrow-right" aria-hidden="true"></i></a>
-    </section>
-
     <p id="hubAccountStatus" class="account-status" role="status" hidden></p>
+    <button id="hubRetry" class="site-button button-light" type="button" hidden>Thử lại</button>
     <div class="home-actions">
       <button id="hubInstall" class="site-button button-primary" type="button" aria-describedby="hubInstallHint" hidden>
         <i data-lucide="download" aria-hidden="true"></i>Cài ứng dụng
       </button>
       <button id="hubFullscreen" class="site-button button-light" type="button" aria-pressed="false" hidden>Toàn màn hình</button>
     </div>
-    <p id="hubInstallHint" class="install-accessible">Cài Thiệp &amp; Tiện ích để mở từ màn hình chính hoặc danh sách ứng dụng.</p>
+    <p id="hubInstallHint" class="install-accessible">Cài H9 để mở từ màn hình chính hoặc danh sách ứng dụng.</p>
     <p id="hubInstallStatus" class="install-status" role="status" hidden></p>
   </main>
   <dialog id="hubInstallDialog" class="install-dialog" aria-labelledby="hubInstallTitle">
     <div class="install-heading">
       <img src="/app-icons/h9-192.png" alt="" width="48" height="48" loading="lazy">
-      <h2 id="hubInstallTitle">Cài Thiệp &amp; Tiện ích</h2>
+      <h2 id="hubInstallTitle">Cài H9</h2>
     </div>
     <p id="hubInstallInstructions"></p>
     <form method="dialog">

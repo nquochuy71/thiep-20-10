@@ -1,4 +1,4 @@
-import { ArrowLeft, createIcons, Headphones, MoonStar, Music, RefreshCw, Sparkles, Sun, Volume2 } from 'lucide';
+import { ArrowLeft, ChevronRight, createIcons, Headphones, MoonStar, Music, RefreshCw, Sparkles, Sun, Volume2 } from 'lucide';
 import { pad2 } from './lunar.js';
 import { createFestiveEffects } from './effects.js';
 import { createTimeSyncService } from './timeSync.js';
@@ -27,10 +27,10 @@ import { createTetAudioController } from './audio.js';
   };
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const summarySolarBtn = $('#summarySolarBtn');
-  const summaryLunarBtn = $('#summaryLunarBtn');
-  const summarySolarValue = $('#summarySolarValue');
-  const summaryLunarValue = $('#summaryLunarValue');
+  const compareTarget = $('#compareTarget');
+  const otherTarget = $('#otherTarget');
+  const otherTime = $('#otherTime');
+  const vnLunar = $('#vnLunar');
 
   const syncDot = $('#syncDot');
   const syncStatus = $('#syncStatus');
@@ -149,11 +149,11 @@ import { createTetAudioController } from './audio.js';
 
     // Active header
     if (activeTab === 'solar') {
-      setText(targetTitle, countdown.solar.title);
+      setText(targetTitle, `Tết Dương lịch\n${countdown.solar.targetYear}`);
       setText(targetDateText, `00:00 · ${countdown.solar.targetWeekday}, ${countdown.solar.targetDateStr}`);
     } else {
-      setText(targetTitle, countdown.lunar.title);
-      setText(targetDateText, `Mùng 1 tháng Giêng · ${countdown.lunar.targetDateStr} dương lịch`);
+      setText(targetTitle, `Tết Nguyên đán\n${countdown.lunar.canChi} ${countdown.lunar.targetYear}`);
+      setText(targetDateText, `Mùng 1 tháng Giêng · ${countdown.lunar.targetDateStr}`);
     }
 
     // Celebration banner if today is 1/1 Solar or 1/1 Lunar
@@ -174,13 +174,14 @@ import { createTetAudioController } from './audio.js';
     updateFlipCard('minutes', pad2(rem.minutes));
     updateFlipCard('seconds', pad2(rem.seconds));
 
-    // Dual quick comparison strip
-    summarySolarValue.textContent = formatCompactRemaining(countdown.solar.remaining);
-    summaryLunarValue.textContent = formatCompactRemaining(countdown.lunar.remaining);
+    const other = activeTab === 'solar' ? countdown.lunar : countdown.solar;
+    setText(otherTarget, activeTab === 'solar' ? 'Tết Nguyên đán' : 'Tết Dương lịch');
+    setText(otherTime, formatCompactRemaining(other.remaining));
 
     // Verified Vietnam current time readout
     vnNowClock.textContent = countdown.currentSolar.timeStr;
-    setText(vnNowDates, `${countdown.currentSolar.weekdayName}, ${countdown.currentSolar.dateStr} · Âm lịch ${countdown.currentLunar.dateStr} (${countdown.currentLunar.canChi})`);
+    setText(vnNowDates, `${countdown.currentSolar.weekdayName}, ${countdown.currentSolar.dateStr}`);
+    setText(vnLunar, `Âm lịch · ${countdown.currentLunar.dateStr} · ${countdown.currentLunar.canChi}`);
 
     renderSyncMeta(sync);
   }
@@ -198,10 +199,6 @@ import { createTetAudioController } from './audio.js';
     tabSolarBtn.tabIndex = isSolar ? 0 : -1;
     tabLunarBtn.tabIndex = isSolar ? -1 : 0;
 
-    summarySolarBtn.classList.toggle('active', isSolar);
-    summaryLunarBtn.classList.toggle('active', !isSolar);
-    summarySolarBtn.setAttribute('aria-pressed', String(isSolar));
-    summaryLunarBtn.setAttribute('aria-pressed', String(!isSolar));
     countdownPanel.setAttribute('aria-labelledby', isSolar ? 'tabSolar' : 'tabLunar');
 
     // Smoothly flip cards from current tab numbers to the newly selected tab numbers
@@ -239,7 +236,7 @@ import { createTetAudioController } from './audio.js';
   }
 
   function bootstrap() {
-    createIcons({ icons: { ArrowLeft, Headphones, MoonStar, Music, RefreshCw, Sparkles, Sun, Volume2 } });
+    createIcons({ icons: { ArrowLeft, ChevronRight, Headphones, MoonStar, Music, RefreshCw, Sparkles, Sun, Volume2 } });
     const audio = createTetAudioController(renderAudioControls);
     renderAudioControls(audio.getState());
 
@@ -254,14 +251,22 @@ import { createTetAudioController } from './audio.js';
     renderCountdown(fx, timeService, true);
     triggerSync(fx, timeService);
 
-    // Smooth 150ms poll to keep seconds crisp on second boundaries
-    setInterval(() => renderCountdown(fx, timeService, false), 150);
+    // Schedule the next visible second against the synchronized clock.
+    let tickTimer;
+    function tick() {
+      clearTimeout(tickTimer);
+      if (document.hidden) return;
+      renderCountdown(fx, timeService);
+      tickTimer = setTimeout(tick, 1005 - timeService.getNowEpochMs() % 1000);
+    }
+    tick();
 
     // Periodic background re-sync every 5 minutes
-    setInterval(() => triggerSync(fx, timeService), 5 * 60 * 1000);
+    setInterval(() => { if (!document.hidden) triggerSync(fx, timeService); }, 5 * 60 * 1000);
 
     // Re-sync if tab was hidden for more than 90 seconds
     document.addEventListener('visibilitychange', () => {
+      tick();
       if (document.hidden) {
         hiddenAtMs = Date.now();
       } else if (hiddenAtMs && Date.now() - hiddenAtMs > 90 * 1000) {
@@ -271,8 +276,10 @@ import { createTetAudioController } from './audio.js';
 
     tabSolarBtn.addEventListener('click', () => switchTab('solar', fx, timeService));
     tabLunarBtn.addEventListener('click', () => switchTab('lunar', fx, timeService));
-    summarySolarBtn.addEventListener('click', () => switchTab('solar', fx, timeService));
-    summaryLunarBtn.addEventListener('click', () => switchTab('lunar', fx, timeService));
+    compareTarget.addEventListener('click', () => {
+      switchTab(activeTab === 'solar' ? 'lunar' : 'solar', fx, timeService);
+      (activeTab === 'solar' ? tabSolarBtn : tabLunarBtn).focus({ preventScroll: true });
+    });
 
     // Keyboard arrow support on tablist
     [tabSolarBtn, tabLunarBtn].forEach((btn) => {
@@ -287,6 +294,17 @@ import { createTetAudioController } from './audio.js';
     });
 
     resyncBtn.addEventListener('click', () => triggerSync(fx, timeService));
+
+    const soundMenu = document.querySelector('.tet-audio');
+    document.addEventListener('pointerdown', event => {
+      if (!soundMenu.contains(event.target)) soundMenu.open = false;
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && soundMenu.open) {
+        soundMenu.open = false;
+        soundMenu.querySelector('summary').focus();
+      }
+    });
 
     if (musicToggleBtn) {
       musicToggleBtn.addEventListener('click', () => {

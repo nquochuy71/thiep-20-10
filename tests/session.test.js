@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handleSession, protectRequest } from '../server/session.js';
+import { DAY, readSessionCookie, sealSession } from '../server/session-cookie.js';
+
+const env = {
+  SESSION_COOKIE_SECRET: 'ab'.repeat(32),
+  SUPABASE_URL: 'https://auth.example.test',
+  SUPABASE_PUBLISHABLE_KEY: 'test',
+  SUPABASE_SECRET_KEY: 'test-server',
+};
+const origin = 'https://example.test';
+const profile = { id: 'member', is_active: true };
+const tokens = { user: profile, access_token: 'access', refresh_token: 'refresh', expires_in: 3600 };
+
+function request(path, cookie = '', body) {
+  return new Request(origin + path, {
+    method: body ? 'POST' : 'GET', headers: { cookie, origin, 'content-type': 'application/json' },
+    body: body && JSON.stringify(body),
+  });
+}
+const post = (action, cookie, fields) => handleSession(request('/api/session', cookie, { action, ...fields }), env);
+const visit = (path, cookie) => protectRequest(request(path, cookie), env);
+const login = (remember) => post('login', '', { username: 'member', password: 'dummy', remember });
+const cookieOf = (response) => response.headers.get('set-cookie').split(';')[0];
+
+function mockAuth(t, check = () => Response.json(profile)) {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.equal(new URL(url).origin, env.SUPABASE_URL);
+    const endpoint = url.split('/').at(-1);
+    calls.push(endpoint);
+    if (endpoint === 'thiep_check_active_profile') return check();
+    if (endpoint === 'thiep_reserve_login') return Response.json(0);
+    if (endpoint === 'thiep_release_login' || endpoint === 'logout?scope=local') return new Response(null);
+    if (endpoint.startsWith('token?grant_type=')) return Response.json(tokens);
+    throw new Error('Unexpected request');
+  });
+  return calls;
+}
+
+test('remembered login reuses the initial profile check only for status', async (t) => {
+  const calls = mockAuth(t);
+  const response = await login(true);
+  assert.equal(response.status, 200);
+  const header = response.headers.get('set-cookie');
+  assert.match(header, /^__Host-thiep_session=.*HttpOnly; SameSite=Lax; Max-Age=(604800|604799);/);
+  assert.match(header, /; Secure$/);
+  const cookie = cookieOf(response);
+  const status = await (await post('status', cookie)).json();
+  assert.ok(status.expiresAt - status.serverNow <= 7 * DAY && status.expiresAt - status.serverNow > 6 * DAY);
+  assert.equal(status.accessToken, undefined);
+  assert.equal(calls.length, 4);
+  assert.equal((await visit('/dong-ho', cookie)).response, undefined);
+  assert.equal((await (await post('access', cookie)).json()).accessToken, 'access');
+  assert.equal(calls.filter(name => name === 'thiep_check_active_profile').length, 3);
+});
+
+test('session-only cookies remain session-only after rotation and logout clears them', async (t) => {
+  const calls = mockAuth(t);
+  const response = await login(false);
+  assert.doesNotMatch(response.headers.get('set-cookie'), /Max-Age|Expires/i);
+  const session = await readSessionCookie(request('/', cookieOf(response)), env.SESSION_COOKIE_SECRET);
+  assert.ok(session.expiresAt <= Date.now() + DAY);
+  session.accessExpiresAt = Date.now();
+  const cookie = '__Host-thiep_session=' + await sealSession(session, env.SESSION_COOKIE_SECRET);
+  const refreshed = await post('status', cookie);
+  assert.equal(refreshed.status, 200);
+  assert.ok(calls.includes('token?grant_type=refresh_token'));
+  assert.doesNotMatch(refreshed.headers.get('set-cookie'), /Max-Age|Expires/i);
+  const logout = await post('logout', cookieOf(refreshed));
+  assert.match(logout.headers.get('set-cookie'), /Max-Age=0/);
+  assert.ok(calls.includes('logout?scope=local'));
+});
+
+test('login redirects members before rendering and accepts only local member routes', async (t) => {
+  mockAuth(t);
+  const cookie = cookieOf(await login(true));
+  for (const [next, expected] of [['/dong-ho', '/dong-ho'], ['https://evil.test', '/'], ['/api/time', '/']]) {
+    const { response } = await visit('/dang-nhap?next=' + encodeURIComponent(next), cookie);
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get('location'), expected);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+  }
+  assert.equal((await visit('/dang-nhap')).response, undefined);
+  const guest = (await visit('/dong-ho')).response;
+  assert.equal(guest.headers.get('location'), '/dang-nhap?next=%2Fdong-ho');
+  assert.equal(guest.headers.has('set-cookie'), false);
+  assert.equal((await post('status')).headers.has('set-cookie'), false);
+});
+
+test('temporary upstream errors do not revoke sessions or authorize protected pages', async (t) => {
+  let check = () => Response.json(profile);
+  mockAuth(t, () => check());
+  const cookie = cookieOf(await login(true));
+  check = () => new Response(null, { status: 503 });
+  assert.equal((await visit('/dong-ho', cookie)).response.status, 503);
+  const failed = await post('access', cookie);
+  assert.equal(failed.status, 503);
+  assert.equal(failed.headers.has('set-cookie'), false);
+  check = () => Response.json(null);
+  assert.equal((await post('access', cookie)).status, 403);
+  assert.equal((await visit('/tro-choi-tet', cookie)).response.status, 303);
+});
+
+test('expired and malformed cookies cannot open member pages or return an access token', async (t) => {
+  const calls = mockAuth(t);
+  const expired = await sealSession({ userId: 'member', accessToken: 'access', refreshToken: 'refresh',
+    accessExpiresAt: Date.now() + DAY, expiresAt: Date.now() - 1000 }, env.SESSION_COOKIE_SECRET);
+  for (const value of [expired, 'invalid']) {
+    const cookie = '__Host-thiep_session=' + value;
+    assert.equal((await visit('/dong-ho', cookie)).response.status, 303);
+    assert.equal((await post('access', cookie)).status, 401);
+    assert.equal((await visit('/dang-nhap', cookie)).response, undefined);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('session endpoint rejects requests from a different origin before contacting Supabase', async (t) => {
+  const calls = mockAuth(t);
+  const req = request('/api/session', '', { action: 'login', username: 'member', password: 'dummy' });
+  req.headers.set('origin', 'https://other.test');
+  assert.equal((await handleSession(req, env)).status, 403);
+  assert.equal(calls.length, 0);
+});

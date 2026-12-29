@@ -1,6 +1,7 @@
 import {
-  ArrowRight, ArrowUpRight, Cake, CalendarClock, Clock, createIcons, Dices, Download, LockKeyhole, LogIn, LogOut, Mail,
+  ChevronRight, createIcons, Download, LockKeyhole, LogIn, LogOut, MapPin, Moon,
 } from 'lucide';
+import { convertSolar2Lunar, getVnDateParts, getYearCanChi } from '../tet/lunar.js';
 import { removeLegacySession, signOut, watchPublicSession } from '../auth/client.js';
 import { armFeatureFullscreen } from '../fullscreen/feature.js';
 import { createInstallControl } from '../pwa/install.js';
@@ -9,30 +10,81 @@ import './fullscreen.js';
 const signIn = document.querySelector('#hubSignIn');
 const signOutButton = document.querySelector('#hubSignOut');
 const guestAccess = document.querySelector('#guestAccess');
-const memberTools = document.querySelectorAll('[data-member-tool]');
 const accountStatus = document.querySelector('#hubAccountStatus');
+const checking = document.querySelector('#hubSession');
+const retry = document.querySelector('#hubRetry');
+const menu = document.querySelector('#menuGrid');
+document.querySelector('#site-fonts').rel = 'stylesheet';
 const installControl = createInstallControl();
-armFeatureFullscreen(document.querySelector('#menuGrid'));
+armFeatureFullscreen(menu);
+menu.addEventListener('click', event => {
+  const link = event.target.closest('a');
+  if (!link || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  link.setAttribute('aria-busy', 'true');
+  setTimeout(() => link.removeAttribute('aria-busy'), 8000);
+});
+window.addEventListener('pageshow', ({ persisted }) => {
+  if (!persisted) return;
+  menu.querySelectorAll('[aria-busy]').forEach(link => link.removeAttribute('aria-busy'));
+  signOutButton.disabled = false;
+  signOutButton.removeAttribute('aria-busy');
+});
 
-createIcons({ icons: { ArrowRight, ArrowUpRight, Cake, CalendarClock, Clock, Dices, Download, LockKeyhole, LogIn, LogOut, Mail } });
+createIcons({ icons: { ChevronRight, Download, LockKeyhole, LogIn, LogOut, MapPin, Moon } });
 removeLegacySession();
 
-watchPublicSession((signedIn) => {
+const clock = document.querySelector('#localTime');
+const date = document.querySelector('#todayDate');
+const lunar = document.querySelector('#lunarDate');
+let minuteTimer;
+function updateToday() {
+  clearTimeout(minuteTimer);
+  if (document.hidden) return;
+  const vn = getVnDateParts(Date.now());
+  clock.dateTime = vn.isoVn;
+  clock.textContent = vn.timeStr.slice(0, 5);
+  date.textContent = `${vn.weekdayName}, ${vn.day} tháng ${vn.month}, ${vn.year}`;
+  const [day, month, year, leap] = convertSolar2Lunar(vn.day, vn.month, vn.year);
+  lunar.textContent = `Âm lịch · ${day}/${month}${leap ? ' nhuận' : ''} năm ${getYearCanChi(year)}`;
+  minuteTimer = setTimeout(updateToday, 60_000 - vn.second * 1000 - vn.millisecond);
+}
+document.addEventListener('visibilitychange', updateToday);
+updateToday();
+
+const refreshSession = watchPublicSession((signedIn) => {
+  checking.hidden = true;
+  retry.hidden = true;
   signIn.hidden = signedIn;
   signOutButton.hidden = !signedIn;
   guestAccess.hidden = signedIn;
-  memberTools.forEach((tool) => { tool.hidden = !signedIn; });
   installControl.setSignedIn(signedIn);
+  if (accountStatus.dataset.error === 'session') accountStatus.hidden = true;
+}, () => {
+  checking.hidden = true;
+  if (signOutButton.hidden) signIn.hidden = false;
+  retry.hidden = false;
+  accountStatus.dataset.error = 'session';
+  accountStatus.textContent = 'Chưa kiểm tra được phiên đăng nhập. Hãy kiểm tra kết nối và thử lại.';
+  accountStatus.hidden = false;
+});
+
+retry.addEventListener('click', () => {
+  retry.hidden = true;
+  checking.hidden = false;
   accountStatus.hidden = true;
+  refreshSession();
 });
 
 signOutButton.addEventListener('click', async () => {
   signOutButton.disabled = true;
+  signOutButton.setAttribute('aria-busy', 'true');
   accountStatus.hidden = true;
   try {
     await signOut();
   } catch {
     signOutButton.disabled = false;
+    signOutButton.removeAttribute('aria-busy');
+    accountStatus.dataset.error = 'logout';
     accountStatus.textContent = 'Chưa đăng xuất được. Vui lòng thử lại.';
     accountStatus.hidden = false;
   }

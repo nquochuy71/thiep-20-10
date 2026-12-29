@@ -11,21 +11,8 @@ if (button && !isAppWindow() && ['quochuy9.id.vn', 'www.quochuy9.id.vn'].include
     button.textContent = isFullscreen() ? 'Thu nhỏ' : 'Toàn màn hình';
     button.setAttribute('aria-pressed', String(isFullscreen()));
   };
-  const stopAuto = () => {
-    document.removeEventListener('pointerup', firstInteraction, true);
-    document.removeEventListener('keydown', firstInteraction, true);
-  };
-  async function firstInteraction(event) {
-    if (event.target === button || event.target.closest?.('#hubFullscreen') || event.repeat) return;
-    if (event.target.closest?.('a[href], #hubInstall, #hubInstallDialog')) return;
-    stopAuto();
-    try { if (!isFullscreen()) await enter.call(root); }
-    catch { /* The explicit fullscreen button remains available. */ }
-  }
-
   button.hidden = false;
   button.addEventListener('click', async () => {
-    stopAuto();
     try {
       if (isFullscreen()) await exit.call(document);
       else await enter.call(root);
@@ -34,6 +21,4 @@ if (button && !isAppWindow() && ['quochuy9.id.vn', 'www.quochuy9.id.vn'].include
   });
   document.addEventListener('fullscreenchange', update);
   document.addEventListener('webkitfullscreenchange', update);
-  document.addEventListener('pointerup', firstInteraction, true);
-  document.addEventListener('keydown', firstInteraction, true);
 }

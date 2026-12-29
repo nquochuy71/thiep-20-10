@@ -28,7 +28,7 @@ export function createInstallControl() {
     button.hidden = !signedIn || installedThisVisit || isAppWindow();
     if (button.hidden && dialog.open) dialog.close();
     status.hidden = !signedIn || !installedThisVisit || isAppWindow();
-    if (!status.hidden) status.textContent = 'Đã cài Thiệp & Tiện ích.';
+    if (!status.hidden) status.textContent = 'Đã cài H9.';
   }
 
   function markInstalled() {

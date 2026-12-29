@@ -43,7 +43,6 @@ function hnWallpapersPlugin() {
 function localApiAndCleanUrlsPlugin(env) {
   const cleanRoutes = new Map([
     ['/dem-nguoc-tet', '/dem-nguoc-tet/index.html'],
-    ['/sinh-nhat', '/sinh-nhat/index.html'],
     ['/dong-ho', '/dong-ho/index.html'],
     ['/tro-choi-tet', '/tro-choi-tet.html'],
     ['/dang-nhap', '/dang-nhap.html'],
@@ -117,7 +116,6 @@ export default defineConfig(({ mode }) => ({
       input: {
         main: resolve(__dirname, 'index.html'),
         demNguocTet: resolve(__dirname, 'dem-nguoc-tet/index.html'),
-        sinhNhat: resolve(__dirname, 'sinh-nhat/index.html'),
         dongHo: resolve(__dirname, 'dong-ho/index.html'),
         troChoiTet: resolve(__dirname, 'tro-choi-tet.html'),
         dangNhap: resolve(__dirname, 'dang-nhap.html'),

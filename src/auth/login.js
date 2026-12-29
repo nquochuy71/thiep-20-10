@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, CalendarClock, Clock, createIcons, Dices, Eye, EyeOff, LayoutGrid, Mail } from 'lucide';
+import { ArrowLeft, ArrowRight, CalendarClock, Clock, createIcons, Dices, Eye, EyeOff, LayoutGrid, KeyRound, UserRound, X } from 'lucide';
 import { safeReturnPath } from '../../server/routes.js';
 import { removeLegacySession, requestSession } from './client.js';
 
@@ -8,7 +8,7 @@ const destinations = {
   '/dem-nguoc-tet': 'Đếm ngược Tết',
   '/dong-ho': 'Đồng hồ',
 };
-const icons = { ArrowLeft, ArrowRight, CalendarClock, Clock, Dices, Eye, EyeOff, LayoutGrid, Mail };
+const icons = { ArrowLeft, ArrowRight, CalendarClock, Clock, Dices, Eye, EyeOff, LayoutGrid, KeyRound, UserRound, X };
 const errors = {
   invalid_credentials: 'Tên đăng nhập hoặc mật khẩu chưa đúng.',
   account_inactive: 'Tài khoản chưa được mở. Vui lòng liên hệ quản trị viên.',
@@ -18,13 +18,15 @@ const errors = {
 };
 
 const form = document.querySelector('#login-form');
+const username = document.querySelector('#login-user');
+const clearUser = document.querySelector('#clear-user');
 const password = document.querySelector('#login-password');
 const passwordToggle = document.querySelector('#password-toggle');
 const submit = form.querySelector('button[type="submit"]');
 const submitLabel = document.querySelector('#login-submit-label');
 const errorNotice = document.querySelector('#login-error');
 const destination = document.querySelector('#login-destination');
-let submitted = false;
+document.querySelector('#site-fonts').rel = 'stylesheet';
 
 function showError(message) {
   errorNotice.textContent = message;
@@ -41,20 +43,39 @@ function showPassword(show) {
 
 function setBusy(busy) {
   submit.disabled = busy;
+  passwordToggle.disabled = busy;
+  clearUser.disabled = busy;
+  username.readOnly = password.readOnly = busy;
+  form.elements.remember.disabled = busy;
   submitLabel.textContent = busy ? 'Đang đăng nhập…' : 'Đăng nhập';
   form.setAttribute('aria-busy', String(busy));
 }
 
 if (destinations[redirect]) {
   destination.textContent = `Tiếp tục đến ${destinations[redirect]}`;
-  destination.hidden = false;
 }
 
 passwordToggle.addEventListener('click', () => showPassword(password.type === 'password'));
+clearUser.addEventListener('click', () => {
+  username.value = '';
+  username.dispatchEvent(new Event('input', { bubbles: true }));
+  username.focus();
+});
+username.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || event.isComposing || password.value) return;
+  event.preventDefault();
+  if (username.reportValidity()) password.focus();
+});
+form.addEventListener('input', () => {
+  clearUser.hidden = !username.value;
+  if (!errorNotice.hidden) showError('');
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && password.type === 'text') showPassword(false);
+});
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (submit.disabled) return;
-  submitted = true;
   const fields = new FormData(form);
   showError('');
   showPassword(false);
@@ -74,10 +95,13 @@ form.addEventListener('submit', async (event) => {
 });
 
 createIcons({ icons });
+clearUser.hidden = !username.value;
 setBusy(false);
 removeLegacySession();
-requestSession('status').then((session) => {
-  if (session && !submitted) location.replace(redirect);
-}).catch((error) => {
-  if (!submitted) showError(errors[error.message] || 'Chưa kiểm tra được phiên đăng nhập. Bạn vẫn có thể thử đăng nhập.');
+// Middleware checks normal navigations. Restored pages can bypass it.
+window.addEventListener('pageshow', ({ persisted }) => {
+  if (persisted) location.reload();
+});
+window.addEventListener('thiep-session-started', () => {
+  if (!submit.disabled) location.replace(redirect);
 });
