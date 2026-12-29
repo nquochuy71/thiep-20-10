@@ -35,7 +35,7 @@ export function note(message, kind = '') {
 const gameStyles = {
   loto_60: { title: 'Lô tô 50 số', text: 'Chọn phiếu, nghe gọi số và dò cùng nhau.', art: new URL('../home/lottery.svg',import.meta.url).href, theme: 'loto' },
   lucky_spin: { title: 'Quay số may mắn', text: 'Cùng chờ xem ai sẽ gặp may.', art: new URL('../wheel/prize.svg',import.meta.url).href, theme: 'spin' },
-  bau_cua: { title: 'Bầu cua', text: 'Trò chơi dân gian ngày Tết.', icon: 'dices', theme: 'bau-cua' },
+  bau_cua: { title: 'Bầu cua tôm cá', text: 'Chọn linh vật, xóc bát và đua điểm.', art: new URL('../bau-cua/cua.svg',import.meta.url).href, theme: 'bau-cua' },
 };
 
 export function lobbyView(state) {
@@ -50,15 +50,19 @@ export function lobbyView(state) {
         <img src="${new URL('./lanterns.svg', import.meta.url).href}" alt="" width="220" height="210">
       </section>
       <h2 class="section-title">Chọn trò chơi</h2>
+      ${state.loto === undefined ? '<p role="status">Đang tải danh sách trò chơi…</p>' : ''}
       <div class="game-list">${[...state.games].sort((a,b) => Number(a.status !== 'active') - Number(b.status !== 'active')).map((game) => {
         const design = gameStyles[game.code];
         if (!design || game.status === 'disabled') return '';
         const wheel = game.code === 'lucky_spin';
+        const bau = game.code === 'bau_cua';
+        if ((bau && !state.bau) || (game.code === 'loto_60' && !state.loto)) return '';
         if (wheel && !state.wheelVisible) return '';
-        const enabled = wheel || (game.code === 'loto_60' && (game.status === 'active' || state.profile.role === 'admin'));
+        const enabled = wheel || (bau && game.status === 'active') || (game.code === 'loto_60' && (game.status === 'active' || state.profile.role === 'admin'));
         const body = `<span class="game-symbol">${design.art ? `<img src="${design.art}" alt="">` : icon(design.icon)}</span><span class="game-copy"><strong>${esc(game.name || design.title)}</strong><span>${esc(design.text)}</span></span>
           ${enabled ? `<span class="game-arrow">${state.profile.role === 'admin' ? (wheel ? 'Mở thư viện' : 'Điều hành ván') : 'Vào phòng'} ${icon('arrow-right')}</span>` : `<span class="pill subtle">${game.status === 'maintenance' ? 'Bảo trì' : 'Sắp mở'}</span>`}`;
-        return enabled ? `<a class="game-link ${design.theme}" href="${wheel ? '/quay-so#from-games' : '#loto'}">${body}</a>` : `<div class="game-link ${design.theme} locked" aria-disabled="true">${body}</div>`;
+        const href = wheel ? '/quay-so#from-games' : bau ? '/bau-cua' : '#loto';
+        return enabled ? `<a class="game-link ${design.theme}" href="${href}">${body}</a>` : `<div class="game-link ${design.theme} locked" aria-disabled="true">${body}</div>`;
       }).join('')}</div>
     </main>`;
 }

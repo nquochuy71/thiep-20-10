@@ -21,10 +21,20 @@ h1 { font-size:clamp(1.5rem,5vw,2rem); line-height:1.2; margin:10px 0 18px; lett
 form { background:var(--paper); color:var(--ink); padding:clamp(16px,4vw,30px); border-radius:var(--rounded); border:1px solid var(--line); box-shadow:var(--card-shadow) }
 label,legend { font-weight:650 }
 input,select,textarea,button { font:inherit; color:inherit; border-radius:13px; border:1px solid var(--line); min-width:0 }
-input:not([type=checkbox],[type=radio]), select, textarea { background:white; display:block; width:100%; padding:12px; margin:6px 0; font-weight:500 }
+input:not([type=checkbox],[type=radio],[type=range]), select, textarea { background:white; display:block; width:100%; padding:12px; margin:6px 0; font-weight:500 }
 input[type=checkbox],input[type=radio] { width:21px; height:21px; accent-color:var(--jade); flex:none }
 input:disabled { opacity:.5 }
 fieldset { padding:0; margin:20px 0; min-width:0; border:none }
+.motion { border:1px solid var(--line); border-radius:16px; padding:10px 12px 12px; background:#f6faf7 }
+.motion legend { padding:0 6px }
+.motion label { display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:.9rem }
+.motion svg { color:var(--jade); width:18px }
+.motion output { margin-left:auto; color:var(--jade); font-weight:750; font-variant-numeric:tabular-nums }
+.adjust { display:flex; align-items:center; gap:10px; margin:6px 0 14px }
+.adjust button { flex:none; width:44px; min-height:44px; background:white; color:var(--jade); border:1px solid var(--line); box-shadow:0 2px 3px #073f3908; font-size:1.25rem }
+.adjust input { flex:1; width:0; margin:0; height:44px; accent-color:var(--jade); cursor:pointer }
+.motion small { margin:0; font-size:.81rem }
+#timing { color:#fce1a8; font-size:.9rem; margin-top:6px }
 .tabs { display:flex; background:var(--jade-soft); border-radius:14px; padding:4px; margin:8px 0 }
 .tabs label { flex:1; display:grid; place-items:center; position:relative; text-align:center; font-size:.93rem }
 .tabs input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer }

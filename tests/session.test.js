@@ -54,12 +54,17 @@ test('feature permissions apply to direct URLs and admin tools', async t => {
   const user = { ...profile, role: 'player', can_clock: false, can_tet: false, can_wheel: false, can_loto: false };
   mockAuth(t, () => Response.json(user));
   const cookie = cookieOf(await login(true));
-  for (const path of ['/dong-ho/index.html','/dem-nguoc-tet','/quay-so.html','/tro-choi-tet','/tai-khoan']) {
+  for (const path of ['/dong-ho/index.html','/dem-nguoc-tet','/quay-so.html','/tro-choi-tet','/bau-cua','/tai-khoan']) {
     const { response } = await visit(path, cookie);
     assert.equal(response.status, 303);
     assert.equal(response.headers.get('location'), '/');
   }
   assert.equal((await visit('/api/time', cookie)).response.status, 403);
+  user.can_bau = true;
+  assert.equal((await visit('/tro-choi-tet',cookie)).response, undefined);
+  assert.equal((await visit('/bau-cua.html',cookie)).response, undefined);
+  user.can_bau = false;
+  assert.equal((await visit('/bau-cua',cookie)).response.status, 303);
   user.can_clock = true;
   assert.equal((await visit('/dong-ho',cookie)).response, undefined);
   user.role = 'admin';

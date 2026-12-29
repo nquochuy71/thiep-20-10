@@ -40,6 +40,22 @@
   <form id="setup" hidden>
     <div class="bar"><h1>Tạo vòng quay</h1><button id="cancel" type="button" aria-label="Về thư viện"><i data-lucide="x"></i></button></div>
     <label>Tên vòng quay<input id="title" maxlength="80" required value="Vòng quay may mắn"></label>
+    <fieldset class="motion">
+      <legend>Chuyển động</legend>
+      <label for="duration"><i data-lucide="timer"></i>Thời gian quay <output id="durationText" for="duration">5 giây</output></label>
+      <div class="adjust">
+        <button type="button" data-adjust="duration" data-step="-1" aria-label="Giảm một giây">−</button>
+        <input type="range" id="duration" min="3" max="30" step="1" value="5">
+        <button type="button" data-adjust="duration" data-step="1" aria-label="Tăng một giây">+</button>
+      </div>
+      <label for="speed"><i data-lucide="gauge"></i>Tốc độ <output id="speedText" for="speed">1 vòng/giây</output></label>
+      <div class="adjust">
+        <button type="button" data-adjust="speed" data-step="-1" aria-label="Giảm nửa vòng mỗi giây">−</button>
+        <input type="range" id="speed" min="0.5" max="3" step="0.5" value="1">
+        <button type="button" data-adjust="speed" data-step="1" aria-label="Tăng nửa vòng mỗi giây">+</button>
+      </div>
+      <small>Tốc độ là mức trung bình dự kiến. Vòng quay chậm dần trước khi dừng. Mỗi ô có cơ hội trúng như nhau.</small>
+    </fieldset>
     <fieldset id="entries" tabindex="-1">
       <legend>Nội dung các ô <span id="slots"></span></legend>
       <div class="tabs">
@@ -73,6 +89,7 @@
     <h1 id="heading" tabindex="-1"></h1></div>
     <div class="wheel"><div class="disc"><canvas width="1200" height="1200" aria-hidden="true"></canvas></div><i aria-hidden="true">★</i></div>
     <div class="controls"><div id="status" role="status"></div>
+    <div id="timing" hidden></div>
     <div id="actions">
       <button id="publish"><i data-lucide="send"></i>Xác nhận và phát hành</button>
       <button class="light" id="edit"><i data-lucide="pencil"></i>Chỉnh sửa</button>

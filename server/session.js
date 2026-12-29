@@ -177,9 +177,11 @@ export async function protectRequest(request, env) {
       const headers = { ...NO_STORE, ...(result.cookie ? { 'Set-Cookie': result.cookie } : {}) };
       const permission = {
         '/dong-ho': 'can_clock', '/dem-nguoc-tet': 'can_tet', '/api/time': 'can_tet',
-        '/tro-choi-tet': 'can_loto', '/quay-so': 'can_wheel',
+        '/tro-choi-tet': 'can_loto', '/quay-so': 'can_wheel', '/bau-cua': 'can_bau',
       }[route];
-      if (result.profile.role !== 'admin' && (route === '/tai-khoan' || result.profile[permission] === false)) {
+      const denied = route === '/bau-cua' ? result.profile.can_bau !== true
+        : result.profile[permission] === false && !(route === '/tro-choi-tet' && result.profile.can_bau);
+      if (result.profile.role !== 'admin' && (route === '/tai-khoan' || denied)) {
         if (route === '/api/time') return { response: json(403, { error: 'forbidden' }, result.cookie) };
         return { response: new Response(null, { status: 303, headers: { ...headers, Location: '/' } }) };
       }

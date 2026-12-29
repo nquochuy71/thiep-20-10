@@ -6,6 +6,7 @@ const redirect = safeReturnPath(new URLSearchParams(location.search).get('next')
 const destinations = {
   '/tro-choi-tet': 'Trò chơi ngày Tết',
   '/quay-so': 'Quay số may mắn',
+  '/bau-cua': 'Bầu cua tôm cá',
   '/tai-khoan': 'Quản trị tài khoản',
   '/dem-nguoc-tet': 'Đếm ngược Tết',
   '/dong-ho': 'Đồng hồ',

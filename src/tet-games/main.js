@@ -472,8 +472,10 @@ async function startGame() {
     const session = await guardProtectedPage({ needsAccess: true });
     if (!session) return;
     const { profile, games } = await api.loadAccount(session.userId);
-    watchWheelLink(() => state.route === 'lobby', visible => {
-      if (visible === state.wheelVisible) return;
+    watchWheelLink(() => state.route === 'lobby', (visible, access) => {
+      if (visible === state.wheelVisible && state.bau === access.bau && state.loto === access.loto) return;
+      state.bau = access.bau;
+      state.loto = access.loto;
       state.wheelVisible = visible;
       if (state.ready) paint();
     });

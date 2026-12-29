@@ -1,10 +1,11 @@
 import { supabase } from '../../utils/supabase.ts';
 import { guardProtectedPage } from '../auth/client.js';
 import { draw, randomColors, celebrate } from './art.js';
+import { motionSettings, spinMotion, spinProgress } from './motion.js';
 
-import { ArrowLeft, ArrowRight, Plus, X, Play, Send, RotateCw, Pencil, Trash2, Maximize, Minimize, Flower2, Users, createIcons } from 'lucide';
+import { ArrowLeft, ArrowRight, Plus, X, Play, Send, RotateCw, Pencil, Trash2, Maximize, Minimize, Flower2, Users, Timer, Gauge, createIcons } from 'lucide';
 
-const icons = { ArrowLeft, ArrowRight, Plus, X, Play, Send, RotateCw, Pencil, Trash2, Maximize, Minimize, Flower2, Users };
+const icons = { ArrowLeft, ArrowRight, Plus, X, Play, Send, RotateCw, Pencil, Trash2, Maximize, Minimize, Flower2, Users, Timer, Gauge };
 createIcons({icons});
 const $ = id => document.getElementById(id);
 const form = $('setup');
@@ -121,6 +122,26 @@ async function setup() {
   await listTemplates();
 }
 
+const speedLabel = speed => speed.toLocaleString('vi-VN') + ' vòng/giây';
+function showMotion() {
+  for (const key of ['duration','speed']) {
+    const field = $(key);
+    const value = field.valueAsNumber;
+    const text = key === 'duration' ? value+' giây' : speedLabel(value);
+    $(key+'Text').value = text;
+    field.setAttribute('aria-valuetext',text);
+    field.previousElementSibling.disabled = value <= Number(field.min);
+    field.nextElementSibling.disabled = value >= Number(field.max);
+  }
+}
+for (const button of form.querySelectorAll('[data-adjust]')) {
+  button.onclick = () => {
+    const field = $(button.dataset.adjust);
+    field.stepUp(Number(button.dataset.step));
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+}
+
 function resetForm(template) {
   dirty = false;
   $('libraryFeedback').textContent = '';
@@ -130,6 +151,10 @@ function resetForm(template) {
   form.reset();
   form.querySelector('h1').textContent = template ? 'Sửa vòng quay' : 'Tạo vòng quay';
   const config = template?.config;
+  const {duration,speed} = motionSettings(config);
+  $('duration').value = duration;
+  $('speed').value = speed;
+  showMotion();
   const custom = config || $('names').children.length < 2;
   form.querySelectorAll('[name=source]')[custom ? 1 : 0].checked = true;
   for (const row of $('names').children) {
@@ -181,7 +206,8 @@ async function listTemplates() {
     copy.textContent = item.config.title;
     row.dataset.name = item.config.title;
     const hint = document.createElement('span');
-    hint.textContent = item.config.labels.length+' ô · Chỉnh sửa';
+    const {duration} = motionSettings(item.config);
+    hint.textContent = item.config.labels.length+' ô · '+duration+' giây · Chỉnh sửa';
     copy.append(hint);
     open.append(pie,copy);
     open.onclick = () => {
@@ -263,6 +289,7 @@ form.oninput = event => {
   if (event.target.id === 'search') return;
   dirty = true;
   $('error').textContent = '';
+  if (event.target.type === 'range') return showMotion();
   if (event.target.id === 'all') return;
   updateCounts();
 };
@@ -295,7 +322,8 @@ form.onsubmit = async event => {
   const spinner = $('spinner').value || null;
   const audience = viewers().filter(box => box.checked || box.value === spinner);
   const colors = selected?.config.colors.length === labels.length ? selected.config.colors : randomColors(labels);
-  const config = {title,labels,colors,spinner,viewers:audience.map(box => box.value)};
+  const config = {title,labels,colors,spinner,viewers:audience.map(box => box.value),
+    duration:$('duration').valueAsNumber, speed:$('speed').valueAsNumber};
   saving = $('save').disabled = true;
   $('save').setAttribute('aria-busy','true');
   form.inert = true;
@@ -318,7 +346,7 @@ form.onsubmit = async event => {
   previewDraft(config);
 };
 function previewDraft(config) {
-  draft = config;
+  draft = {...config,...motionSettings(config)};
   stage(draft,'Đã lưu · Xem trước');
   $('status').textContent = $('spinner').selectedOptions[0].text + ' quay';
   const info = document.createElement('span');
@@ -339,6 +367,9 @@ function stage(room, badge) {
   $('stage').hidden = false;
   $('badge').textContent = badge;
   $('heading').textContent = room.title;
+  const {duration,speed} = motionSettings(room);
+  $('timing').hidden = Boolean(room.start);
+  $('timing').textContent = duration+' giây · '+speedLabel(speed);
   $('heading').focus({preventScroll:true});
   document.querySelector('details').open = false;
   canvas.style.transform = '';
@@ -377,11 +408,12 @@ function render() {
   }
   actions();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const stop = 360 * (8 - room.winner / room.labels.length);
+  const {durationMs,stopDegrees} = spinMotion(room);
   status.textContent = 'Chuẩn bị quay…';
   function tick() {
-    const t = Math.min(1, Math.max(0, (now()-room.start)/7000));
-    if (!reduced || t === 1) canvas.style.transform = 'rotate('+stop*(1-(1-t)**3)+'deg)';
+    const elapsed = now() - room.start;
+    const t = Math.min(1, Math.max(0, elapsed/durationMs));
+    if (!reduced || t === 1) canvas.style.transform = 'rotate('+stopDegrees*spinProgress(t)+'deg)';
     if (t === 1) {
       status.textContent = 'Chúc mừng! · Ô '+(room.winner+1);
       const result = document.createElement('strong');
@@ -389,7 +421,7 @@ function render() {
       status.append(result);
       document.querySelector('ol').children[room.winner].classList.add('winner');
       actions(admin ? 'next' : '',exit);
-      if (now()-room.start < 9000) celebrate();
+      if (elapsed < durationMs + 2000) celebrate();
     } else {
       if (t && status.textContent !== 'Đang quay…') status.textContent = 'Đang quay…';
       frame = requestAnimationFrame(tick);

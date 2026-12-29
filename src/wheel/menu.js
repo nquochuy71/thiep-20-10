@@ -3,12 +3,16 @@ import { supabase } from '../../utils/supabase.ts';
 export function watchWheelLink(active, show) {
   let pending = false;
   let live = false;
+  let loaded = false;
   async function refresh() {
     if (!supabase || pending || document.hidden || !active()) return;
     pending = true;
     try {
-      const {data,error} = await supabase.rpc('lucky_wheel', {op:'menu'});
-      if (active() && !error) show(Boolean(data?.visible),data);
+      const {data,error} = await supabase.rpc('tet_game_menu');
+      if (active() && !error) {
+        loaded = true;
+        show(Boolean(data.visible),{...data,games:data.loto || data.bau});
+      }
     } finally { pending = false; }
   }
   document.addEventListener('visibilitychange', refresh);
@@ -19,7 +23,7 @@ export function watchWheelLink(active, show) {
       live = status === 'SUBSCRIBED';
       if (live) refresh();
     });
-  setInterval(() => { if (!live) refresh(); }, 4000);
+  setInterval(() => { if (!live || !loaded) refresh(); }, 4000);
   setInterval(() => { if (live) refresh(); }, 30000);
   refresh();
   return refresh;

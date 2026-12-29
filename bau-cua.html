@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#073f39">
+  <title>Bầu cua tôm cá · Trò chơi Tết</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/bau-cua/style.css">
+</head>
+<body>
+<header class="top-bar"><div class="top-bar-inner">
+  <a class="icon-button back-link" href="/tro-choi-tet" aria-label="Sảnh trò chơi"><i data-lucide="arrow-left"></i></a>
+  <span class="top-brand"><span class="brand-mark"><i data-lucide="flower-2"></i></span>Bầu cua tôm cá</span>
+  <div class="top-right">
+    <button class="icon-button" id="sound" aria-label="Âm thanh" aria-pressed="false"><i data-lucide="volume-x"></i><i data-lucide="volume-2"></i></button>
+    <button class="icon-button" id="help" aria-label="Cách chơi"><i data-lucide="circle-help"></i></button>
+  </div>
+</div></header>
+<main>
+  <div id="connection" role="status">Đang vào bàn…</div>
+  <div id="game" hidden>
+    <div class="tabs">
+      <button id="solo">Chơi một mình</button>
+      <button id="shared">Bàn chung <span id="online" hidden>Đang mở</span></button>
+    </div>
+    <section id="waiting" hidden>
+      <div class="festival-hero"><span class="eyebrow">Bầu cua tôm cá</span><h1>Bàn chung</h1>
+        <p id="welcome"></p><img src="/src/bau-cua/cua.svg" alt=""></div>
+      <button id="open" class="primary">Mở bàn chung</button>
+    </section>
+    <div id="room">
+      <section id="arena">
+        <div class="bar"><b id="round"></b><span class="bank"><i data-lucide="coins"></i><b id="points"></b> điểm</span></div>
+        <div class="tray" aria-hidden="true">
+          <div class="dice"></div>
+          <div class="bowl"><i>✿</i></div>
+        </div>
+        <div role="status" id="result"></div>
+      </section>
+      <section class="play">
+        <div id="tiles" aria-label="Sáu linh vật"></div>
+        <div id="tools">
+          <div class="bar"><b>Chọn mức điểm</b><span id="sum"></span></div>
+          <div class="chips" aria-label="Điểm mỗi lần chạm"></div>
+          <div class="edits">
+            <button id="undo"><i data-lucide="undo-2"></i>Hoàn tác</button>
+            <button id="clear"><i data-lucide="eraser"></i>Xóa hết</button>
+            <button id="repeat"><i data-lucide="repeat-2"></i>Lượt trước</button>
+          </div>
+        </div>
+        <div id="feedback" role="status"></div>
+        <div id="actions">
+          <button id="submit" class="primary"></button>
+          <button id="shake" class="primary"><i data-lucide="dices"></i>Xóc bát</button>
+          <button id="next" class="primary">Lượt tiếp theo<i data-lucide="arrow-right"></i></button>
+        </div>
+      </section>
+      <section class="stats">
+        <details id="ranking" open><summary>Bảng điểm <span id="ready"></span></summary><ol id="scores"></ol></details>
+        <details open><summary>Lịch sử gần đây</summary><div id="history"></div></details>
+        <button id="leave"></button>
+      </section>
+    </div>
+    <p class="footnote">Điểm vui, không quy đổi thành tiền.</p>
+  </div>
+</main>
+<dialog id="guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">Cách chơi</h2>
+  <p>Mỗi người bắt đầu với 100 điểm. Chọn mức điểm rồi chạm vào một hoặc nhiều linh vật. Mỗi lượt dùng tối đa 100 điểm.</p>
+  <p>Ở bàn chung, bấm <b>Chốt điểm</b> để gửi lựa chọn. Bạn có thể sửa rồi cập nhật trước khi quản trị viên xóc bát.</p>
+  <p>Mỗi lần linh vật xuất hiện trên ba xúc xắc, bạn được thêm đúng số điểm đã đặt vào ô đó. Ô không xuất hiện sẽ mất điểm đã đặt.</p>
+  <p>Ví dụ, đặt 5 điểm vào Cua, ra hai Cua thì bạn lãi 10 điểm. Nếu hết điểm, lượt sau bạn nhận 20 điểm để chơi tiếp.</p>
+  <p>Điểm chơi một mình và bàn chung tính riêng. Kết thúc bàn sẽ xóa bảng điểm và lịch sử của bàn.</p>
+  <form method="dialog"><button class="primary">Đã hiểu</button></form>
+</dialog>
+<dialog id="confirm" aria-labelledby="ask">
+  <h2 id="ask"></h2><p id="message"></p>
+  <form method="dialog" class="bar"><button value="no" autofocus>Quay lại</button><button class="primary" value="yes">Đồng ý</button></form>
+</dialog>
+<script type="module" src="/src/bau-cua/main.js"></script>
+</body></html>
