@@ -178,9 +178,11 @@ export async function protectRequest(request, env) {
       const permission = {
         '/dong-ho': 'can_clock', '/dem-nguoc-tet': 'can_tet', '/api/time': 'can_tet',
         '/tro-choi-tet': 'can_loto', '/quay-so': 'can_wheel', '/bau-cua': 'can_bau',
+        '/rut-tham': 'can_draw', '/tien-len': 'can_tien_len',
       }[route];
-      const denied = route === '/bau-cua' ? result.profile.can_bau !== true
-        : result.profile[permission] === false && !(route === '/tro-choi-tet' && result.profile.can_bau);
+      const otherGames = result.profile.can_bau || result.profile.can_draw || result.profile.can_tien_len;
+      const denied = ['/bau-cua','/rut-tham','/tien-len'].includes(route) ? result.profile[permission] !== true
+        : result.profile[permission] === false && !(route === '/tro-choi-tet' && otherGames);
       if (result.profile.role !== 'admin' && (route === '/tai-khoan' || denied)) {
         if (route === '/api/time') return { response: json(403, { error: 'forbidden' }, result.cookie) };
         return { response: new Response(null, { status: 303, headers: { ...headers, Location: '/' } }) };

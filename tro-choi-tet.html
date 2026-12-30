@@ -6,13 +6,10 @@
   <meta name="theme-color" content="#073f39">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="/app-icons/h9-180.png">
-  <title>Trò chơi Tết · Lô tô và vòng quay</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <title>Trò chơi Tết · Tiến lên, Lô tô, Bầu cua, Vòng quay và Rút thăm</title>
 </head>
 <body>
-  <div id="app"><main class="boot"><p role="status">Đang mở Trò chơi ngày Tết…</p></main></div>
+  <div id="app"><main class="boot"><p class="connecting" role="status">Đang mở Trò chơi ngày Tết…</p></main></div>
   <div id="draw-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
   <div id="live-effects" class="live-effects" aria-hidden="true" hidden></div>
   <div id="live-reactions" class="live-reactions" aria-hidden="true" hidden>
@@ -20,7 +17,7 @@
   </div>
   <div id="toasts" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
   <dialog id="dialog" class="dialog" aria-labelledby="dialog-title"></dialog>
-  <noscript>Cần bật JavaScript để đăng nhập và chơi Lô tô.</noscript>
+  <noscript>Cần bật JavaScript để đăng nhập và chơi.</noscript>
   <script type="module" src="/src/fullscreen/feature-entry.js"></script>
   <script type="module" src="/src/tet-games/main.js"></script>
 </body>

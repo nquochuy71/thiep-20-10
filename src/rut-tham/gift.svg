@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" fill="none">
+ <defs>
+  <linearGradient id="gold" x2=".45" y2=".9"><stop stop-color="#fff7af"/><stop offset=".5" stop-color="#ffce45"/><stop offset="1" stop-color="#f69a1b"/></linearGradient>
+  <linearGradient id="red" x2="1" y2="1"><stop stop-color="#ff7651"/><stop offset=".5" stop-color="#f23128"/><stop offset="1" stop-color="#ac0920"/></linearGradient>
+  <g id="coin">
+   <circle cy="4" r="29" fill="#d05d0e"/><circle r="29" fill="url(#gold)" stroke="#fff0a1" stroke-width="3"/>
+   <circle r="21" fill="#ffbd29" stroke="#db7711" stroke-width="3"/>
+   <rect x="-9" y="-9" width="18" height="18" rx="2" fill="#a74c0b" stroke="#ffe385" stroke-width="3"/>
+  </g>
+  <path id="spark" d="M0-12Q2-1 10 0Q1 2 0 12Q-2 2-10 0Q-1-1 0-12Z" fill="url(#gold)"/>
+ </defs>
+ <use href="#coin" transform="translate(104 44) rotate(20)"/>
+ <g transform="rotate(-14 69 86)">
+  <rect x="26" y="26" width="88" height="115" rx="10" fill="#a92018"/>
+  <rect x="26" y="21" width="88" height="115" rx="10" fill="url(#red)"/>
+  <path d="M32 53v68l9 8h58l9-8V53" stroke="#ffbb4b" stroke-width="2"/>
+  <path d="M26 42l38 29q6 6 12 0l38-29" fill="#ff492c" stroke="#ffcc54" stroke-width="3"/>
+  <path d="M70 74v22l-4 21h8l-4-21" stroke="#ffd85f" stroke-width="4"/>
+  <circle cx="70" cy="74" r="26" fill="url(#gold)"/>
+  <g transform="translate(70 74)" fill="#cc3020"><circle cx="-12" cy="-4" r="8"/><circle cx="12" cy="-4" r="8"/><circle cy="-12" r="8"/><circle cx="8" cy="9" r="8"/><circle cx="-8" cy="9" r="8"/><circle r="6" fill="#fff3a6"/></g>
+ </g>
+ <use href="#coin" transform="translate(116 111) rotate(15) scale(.97)"/>
+ <use href="#spark" x="16" y="27"/><use href="#spark" x="139" y="71"/>
+ <use href="#spark" x="24" y="116"/>
+</svg>

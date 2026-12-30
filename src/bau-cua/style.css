@@ -11,15 +11,18 @@ svg { width:20px; height:20px; flex:none }
 #sound[aria-pressed=false] .lucide-volume-2,#sound[aria-pressed=true] .lucide-volume-x { display:none }
 .tabs,.bar,.chips,.edits,summary,li { display:flex; align-items:center; justify-content:space-between; gap:6px }
 .tabs { padding:4px; background:#dceae3; border-radius:17px; margin-bottom:12px }
-.tabs button { flex:1; font-size:.88rem; flex-wrap:wrap; gap:4px }
+.tabs button { flex:1; font-size:.84rem; flex-wrap:wrap; gap:6px; padding:5px 3px }
+.tabs svg { width:17px; height:17px; color:var(--jade) }
+#game button[aria-busy=true]:after { content:""; border:2px solid currentColor; border-top-color:transparent; width:14px; height:14px; border-radius:50%; animation:festival-spin .7s linear infinite }
 .tabs [aria-pressed=true] { background:white; box-shadow:0 2px 6px #15493118; color:var(--jade) }
+#shared:has(#online:not([hidden])) svg { display:none }
 #online { font-size:.67rem; border-radius:14px; padding:3px 7px; background:var(--jade); color:white }
 #waiting p { margin:6px 0 }
 #waiting img { width:36%; right:3% }
 #connection { padding:18px; text-align:center }
 #room { display:grid; gap:12px }
 #arena {
-  background:var(--festive); color:#fffbe3; border-radius:24px; overflow:hidden;
+  background:url('../tet-games/clouds.svg') center 65% / 100% auto no-repeat,var(--festive); color:#fffbe3; border-radius:24px; overflow:hidden;
   position:relative; padding:12px 16px; isolation:isolate; text-align:center; box-shadow:var(--card-shadow)
 }
 #arena::before,#arena::after {
@@ -75,20 +78,28 @@ svg { width:20px; height:20px; flex:none }
 #tiles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px }
 #tiles button {
   display:flex; flex-direction:column; position:relative; gap:0; padding:3px 2px 7px;
-  font-size:.94rem; border:2px solid #ebdac0; border-radius:18px;
-  background:linear-gradient(150deg,#fffef8,#fff4d9); box-shadow:0 3px #dcc59f;
+  font-size:.94rem; border:2px solid var(--edge,#ebdac0); border-radius:18px;
+  background:linear-gradient(150deg,#fffefb,var(--tint,#fff4d9)); box-shadow:0 3px var(--edge,#dcc59f);
   user-select:none; -webkit-user-select:none
 }
+#tiles button:nth-child(1) { --tint:#eaf3cf; --edge:#d2dfae }
+#tiles button:nth-child(2) { --tint:#ffe4da; --edge:#f3c3af }
+#tiles button:nth-child(3) { --tint:#ffeacf; --edge:#f1cfa4 }
+#tiles button:nth-child(4) { --tint:#d8f1fb; --edge:#b6dae7 }
+#tiles button:nth-child(6) { --tint:#f8e3d2; --edge:#e8c8ae }
 #tiles button:active:enabled { transform:translateY(2px) }
-#tiles img { height:clamp(50px,9.4svh,87px); width:85%; filter:drop-shadow(0 3px 1px #6e360e19); pointer-events:none }
+#tiles img { height:clamp(48px,8.9svh,87px); width:85%; filter:drop-shadow(0 3px 1px #6e360e19); pointer-events:none }
 #tiles span:not(:empty) {
   position:absolute; top:3px; right:4px; color:white; background:var(--jade); padding:2px 7px;
   font-size:.8rem; border-radius:15px; border:1px solid white; font-variant-numeric:tabular-nums
 }
-#tiles .chosen { border-color:#128267; background:#e3f6e7; box-shadow:0 3px #0b664f }
+#tiles .chosen { border-color:#0b735c; background:#def6e7; box-shadow:0 3px #075645,inset 0 0 0 1px #138865 }
 #tiles .hit { border-color:#ec9e22; background:var(--gold-button); box-shadow:0 3px #c37c17 }
 #tiles .hit span { background:#ac3222 }
-.revealed + #result { font-size:.97rem }
+.revealed + #result { font-size:clamp(.8rem,3.6vw,.97rem); margin-top:10px }
+#result b { display:inline-block; background:var(--gold-button); color:#542904; padding:3px 10px; border-radius:15px; margin-left:8px }
+.rolling:after { content:''; position:absolute; bottom:-2px; width:80%; height:3px; background:var(--gold); border-radius:4px; transform-origin:left; animation:balance 4s var(--delay) linear both }
+@keyframes balance { from { transform:scaleX(1) } to { transform:scaleX(0) } }
 #arena:has(.revealed) + .play #tiles img { margin-top:13px }
 #tools { padding-top:16px; font-size:.87rem }
 #sum { color:var(--jade); font-weight:650 }
@@ -97,13 +108,17 @@ svg { width:20px; height:20px; flex:none }
   flex:1; font-size:1.04rem; background:white; border:1px solid #d3e0d9;
   box-shadow:0 2px #cedbd4; padding:6px 0
 }
-.chips button:before { content:''; width:17px; height:17px; border:3px dashed #c77818; background:#ffdc76; border-radius:50% }
+.chips button:before { content:''; box-sizing:border-box; width:22px; height:22px; border:3px dashed var(--coin,#bb771d); background:#ffdc76; box-shadow:inset 0 0 0 2px #ffefae,0 2px var(--coin,#af5a0a); border-radius:50% }
+.chips button:nth-child(2) { --coin:#218160 }
+.chips button:nth-child(3) { --coin:#c6412c }
+.chips button:nth-child(4) { --coin:#6844b6 }
 .chips button[aria-pressed=true] { background:var(--jade); color:white; border-color:var(--pine); box-shadow:0 2px var(--pine) }
 .edits { margin-top:4px; gap:0 }
 .edits button { font-size:.79rem; padding:4px; gap:4px }
 .edits svg { width:16px }
 .edits button:disabled { color:#697a74 }
 #actions { display:flex; gap:8px }
+#tools[hidden] ~ #actions { margin-top:16px }
 .primary { flex:1; min-height:52px; background:var(--gold-button); box-shadow:0 3px #bd731f,0 6px 12px #55320c1a; color:#512d05 }
 .primary:disabled { color:#52645c; background:#dae4df; box-shadow:0 2px #bbc8c2 }
 #submit:enabled { color:white; background:var(--jade); box-shadow:0 3px var(--pine) }
@@ -114,6 +129,8 @@ details,dialog { border-radius:18px; padding:4px 15px; background:white; border:
 summary { cursor:pointer; font-size:.97rem }
 summary:after { content:'+'; margin-left:auto }
 details[open] summary:after { content:'−' }
+summary svg { width:18px; color:var(--jade) }
+#scores .me { color:var(--jade); font-weight:700; background:var(--jade-soft); border-radius:10px; padding-inline:8px }
 #history,#scores { padding:0 0 10px; margin:0; color:var(--muted); font-size:.86rem }
 #history div { display:flex; align-items:center; gap:8px; border-top:1px solid var(--line); padding:5px 0 }
 #history img:first-child { margin-left:auto }
@@ -130,7 +147,7 @@ dialog::backdrop { background:#011d1acc }
 dialog button { flex:1 }
 .party { position:fixed; inset:0; pointer-events:none; overflow:hidden; z-index:4 }
 .party i { position:absolute; height:13px; width:7px; opacity:0 }
-.party i:nth-child(-n+90) { border-radius:50% }
+.party .spark { border-radius:50% }
 @media(min-width:820px), (min-width:640px) and (orientation:landscape) and (max-height:500px) {
   main { width:min(94%,960px); padding-top:20px }
   #room { grid-template-columns: minmax(0,1fr) minmax(0,1.2fr); grid-template-rows:auto 1fr; gap:18px }
@@ -141,17 +158,48 @@ dialog button { flex:1 }
   #tiles img { height:clamp(58px,14svh,126px) }
 }
 @media(max-width:365px) {
-  .edits button { font-size:.72rem }
+  .edits button { font-size:.76rem }
+  .tabs svg { display:none }
+  #tools { font-size:.8rem }
   .edits svg { display:none }
   #arena { padding:10px }
   .tabs button { font-size:.8rem }
   #tiles { gap:7px }
+}
+@media(max-height:780px) {
+  main { padding-top:8px }
+  .tabs { margin-bottom:8px }
+  #arena { padding-block:8px }
+  .tray { height:clamp(90px,14svh,110px) }
+  #tiles img { height:clamp(44px,8svh,60px) }
+  #tools { padding-top:11px }
 }
 @media(max-height:680px) {
   #arena { padding-block:8px }
   .tray { height:90px }
   #tiles img { height:48px }
   #room { gap:9px }
+}
+@media(orientation:landscape) and (min-width:640px) and (max-height:500px) {
+  #game:has(#room:not([hidden])) {
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);
+    gap:8px 14px; align-items:start;
+  }
+  #room,.play { display:contents }
+  #game .tabs { grid-area:1/1; margin:0; max-width:none }
+  #arena { grid-area:2/1 }
+  #tiles { grid-area:1/2/3; align-self:stretch; gap:7px }
+  #tiles button { flex-direction:row; padding:3px; gap:4px }
+  #tiles img { width:48%; height:clamp(44px,14svh,68px) }
+  #tools { grid-area:3/2/5; padding-top:2px }
+  #tools .bar { font-size:.8rem }
+  .chips { margin-top:4px }
+  .edits { margin:0 }
+  #game #actions { grid-area:3/1; margin-top:0 }
+  #feedback { grid-area:4/1 }
+  .stats { grid-area:5/1/6/3; grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .stats #leave { grid-column:1/-1 }
+  .footnote { grid-column:1/-1 }
 }
 @media(hover:hover) { #tiles button:enabled:hover,.chips button:hover { border-color:var(--jade) } }
 @media(prefers-reduced-motion:reduce) { *,*:before,*:after { animation:none!important } }

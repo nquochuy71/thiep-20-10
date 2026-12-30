@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 248" fill="none">
+  <defs>
+    <linearGradient id="paper" x2=".35" y2="1">
+      <stop stop-color="#fff"/><stop offset=".82" stop-color="#fff7e2"/><stop offset="1" stop-color="#ffdf9b"/>
+    </linearGradient>
+    <linearGradient id="ruby" x2=".3" y2="1">
+      <stop stop-color="#ff6151"/><stop offset=".55" stop-color="#e82636"/><stop offset="1" stop-color="#9c1325"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".5" y2="1">
+      <stop stop-color="#fff5ab"/><stop offset=".48" stop-color="#ffce57"/><stop offset="1" stop-color="#e78112"/>
+    </linearGradient>
+    <pattern id="tiles" width="14" height="18" patternUnits="userSpaceOnUse"><path d="M7 0 14 9 7 18 0 9Z" stroke="#ffc965" stroke-width="1.4"/></pattern>
+    <path id="spark" d="M0-13Q1-1 10 0 1 1 0 13-1 1-10 0-1-1 0-13" fill="url(#gold)"/>
+    <g id="card">
+      <rect x="-56" y="-76" width="112" height="164" rx="13" fill="#092738" opacity=".25"/>
+      <rect x="-56" y="-80" width="112" height="164" rx="13" fill="#ca8435"/>
+      <rect x="-56" y="-82" width="112" height="163" rx="13" fill="url(#paper)" stroke="#fff7d9" stroke-width="2"/>
+    </g>
+    <path id="heart" d="M0-18C-18-43-46-16-23 7L0 29 23 7C46-16 18-43 0-18" fill="url(#ruby)"/>
+    <path id="spade" d="M0-31C-7-19-30-8-30 5-30 22-10 25-3 14Q-3 24-13 29H13Q3 24 3 14C10 25 30 22 30 5 30-8 7-19 0-31" fill="#112f49"/>
+    <path id="a" d="M-7 9 0-9 7 9M-4 3H4" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/>
+    <g id="bloom" fill="url(#gold)">
+      <circle cy="-7" r="6"/><circle cx="7" cy="-2" r="6"/><circle cx="-7" cy="-2" r="6"/><circle cx="4" cy="6" r="6"/><circle cx="-4" cy="6" r="6"/>
+      <circle r="4" fill="#c45319"/><circle cy="-1" r="2" fill="#fff499"/>
+    </g>
+  </defs>
+  <ellipse cx="133" cy="222" rx="79" ry="8" fill="#092738" opacity=".13"/>
+  <g transform="translate(92 132) rotate(-27)">
+    <use href="#card"/><rect x="-50" y="-76" width="100" height="151" rx="10" fill="url(#ruby)"/>
+    <rect x="-45" y="-71" width="90" height="141" rx="7" fill="url(#tiles)" stroke="#ffe592" stroke-width="2"/>
+  </g>
+  <g transform="translate(126 115) rotate(-6)">
+    <use href="#card"/><use href="#a" x="-39" y="-61" stroke="#112f49"/>
+    <use href="#spade" transform="translate(-39 -40) scale(.27)"/><use href="#spade" transform="scale(1.12)"/>
+  </g>
+  <g transform="translate(169 126) rotate(17)">
+    <use href="#card"/><rect x="-49" y="-75" width="98" height="149" rx="8" stroke="#e6c17e"/>
+    <use href="#a" x="-37" y="-59" stroke="#d0222e"/><use href="#heart" transform="translate(-37 -39) scale(.27)"/>
+    <use href="#heart" transform="scale(1.1)"/><path d="M-27-9Q-26-19-15-21" stroke="#ffbca5" stroke-width="4" stroke-linecap="round"/>
+    <use href="#a" transform="translate(37 58) rotate(180)" stroke="#d0222e"/><use href="#heart" transform="translate(37 38) rotate(180) scale(.27)"/>
+  </g>
+  <use href="#spark" x="51" y="48"/><use href="#spark" x="218" y="33"/><use href="#spark" x="226" y="191"/>
+  <use href="#spark" x="32" y="192"/><use href="#bloom" transform="translate(69 201) rotate(-17) scale(1.5)"/>
+  <use href="#bloom" x="183" y="26"/><use href="#bloom" transform="translate(37 169) scale(.63)"/>
+</svg>

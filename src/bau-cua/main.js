@@ -1,4 +1,4 @@
-import { createIcons, ArrowLeft, ArrowRight, Flower2, Volume2, VolumeX, CircleHelp, Coins, Undo2, Eraser, Repeat2, Dices } from 'lucide';
+import { createIcons, ArrowLeft, ArrowRight, Flower2, Volume2, VolumeX, CircleHelp, Coins, Undo2, Eraser, Repeat2, Dices, UserRound, UsersRound, Trophy, History } from 'lucide';
 import { supabase } from '../../utils/supabase.ts';
 import { guardProtectedPage } from '../auth/client.js';
 import { celebrate } from '../wheel/art.js';
@@ -12,6 +12,7 @@ const controls = {solo:freshControls(),shared:freshControls()};
 let solo = practice();
 let shared, mode, pending, reading, queued, realtime, offset=0;
 let audio, timer, rollingId, feedbackTimer;
+let statsKey, lastSync = -Infinity;
 const current = () => mode==='solo' ? solo : shared;
 const input = () => controls[mode];
 const clock = () => performance.now()+(mode==='shared' ? offset : 0);
@@ -19,7 +20,7 @@ const changed = () => input().draft.some((n,i)=>n!==current().stake[i]);
 const dice = document.querySelector('.dice');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
-createIcons({icons:{ArrowLeft,ArrowRight,Flower2,Volume2,VolumeX,CircleHelp,Coins,Undo2,Eraser,Repeat2,Dices}});
+createIcons({icons:{ArrowLeft,ArrowRight,Flower2,Volume2,VolumeX,CircleHelp,Coins,Undo2,Eraser,Repeat2,Dices,UserRound,UsersRound,Trophy,History}});
 $('help').onclick = () => $('guide').showModal();
 $('sound').onclick = () => {
   if (!window.AudioContext) return tip('Thiết bị không hỗ trợ âm thanh.');
@@ -79,6 +80,10 @@ const tiles=names.map((name,i)=>{
     const {draft,chip}=input();
     if (sum(draft)+chip>Math.min(current().points,100)) return tip('Không đủ điểm hoặc vượt mức 100 điểm mỗi lượt.');
     change(draft.map((n,index)=>i===index?n+chip:n));
+    if (!reduced.matches) {
+      points.getAnimations().forEach(animation=>animation.cancel());
+      points.animate([{transform:'scale(.8)'},{transform:'scale(1.22)'},{transform:'scale(1)'}],{duration:200});
+    }
   };
   $('tiles').append(tile);
   return {tile,points};
@@ -103,10 +108,11 @@ $('undo').onclick=()=>change(input().undo.pop(),false);
 $('clear').onclick=()=>change(empty());
 $('repeat').onclick=()=>change(input().last);
 function choose(next) {
-  if (pending) return;
+  if (pending || next===mode) return;
   mode=next;
   tip('');
   render();
+  if (mode==='shared' && performance.now()-lastSync>1000) refresh();
 }
 $('solo').onclick=()=>choose('solo');
 $('shared').onclick=()=>choose('shared');
@@ -142,6 +148,9 @@ $('leave').onclick=async()=>{
 };
 
 function stats(table,show) {
+  const key=mode+'-'+(table.revision ?? table.round)+'-'+show;
+  if (statsKey===key) return;
+  statsKey=key;
   $('ranking').hidden=mode!=='shared';
   if (mode==='shared') {
     const players=table.leaders;
@@ -152,6 +161,7 @@ function stats(table,show) {
       const value=document.createElement('b');
       title.textContent=(i+1)+'. '+p.name+(p.me?' (Bạn)':'');
       value.textContent=p.points+' điểm'+(show?' ('+signed(p.net)+')':p.ready?' ✓':'');
+      li.classList.toggle('me',p.me);
       li.append(title,value);
       return li;
     }));
@@ -165,6 +175,19 @@ function stats(table,show) {
   if (!table.history.length) $('history').textContent='Kết quả sẽ hiện sau lượt đầu tiên.';
 }
 
+// Only advance the countdown during the shake. Repaint the board once at the deadline.
+function countdown(id) {
+  if (id!==rollingId) return;
+  const left=current().reveal-clock();
+  if (left<=0) return render();
+  const seconds=Math.ceil(left/1000);
+  const label=seconds>3?'Đã khóa điểm':'Đang xóc… '+seconds;
+  if ($('result').textContent!==label) $('result').textContent=label;
+  const sound=audio && $('sound').getAttribute('aria-pressed')==='true';
+  if (sound) click();
+  timer=setTimeout(()=>countdown(id),Math.min(sound?215:1000,left-(seconds-1)*1000+2));
+}
+
 function reveal(table,left) {
   const id=mode+'-'+table.reveal;
   const shake=left>0;
@@ -172,7 +195,7 @@ function reveal(table,left) {
   if (!table.faces) {
     rollingId=null;
     tray.className='tray';
-    dice.replaceChildren();
+    if (dice.childElementCount) dice.replaceChildren();
     return;
   }
   if (shake) {
@@ -181,11 +204,9 @@ function reveal(table,left) {
       tray.className='tray rolling';
       dice.replaceChildren();
       $('arena').scrollIntoView({block:'nearest',behavior:reduced.matches?'instant':'smooth'});
-      tray.style.setProperty('--delay',Math.min(0,left-3600)+'ms');
+      tray.style.setProperty('--delay',Math.min(0,left-4000)+'ms');
     }
-    $('result').textContent=left>3600?'Đã khóa điểm':'Đang xóc… '+Math.ceil(left/1000);
-    click();
-    timer=setTimeout(render,Math.min(215,left+4));
+    countdown(id);
     return;
   }
   if (tray.classList.contains('revealed') && rollingId===id) return;
@@ -217,6 +238,10 @@ function render() {
   $('room').hidden=!table.round;
   $('open').hidden=!host;
   $('open').disabled=!!pending;
+  $('solo').disabled=$('shared').disabled=!!pending;
+  for (const [op,id] of [['open','open'],['bet','submit'],['shake','shake'],['next','next'],['close','leave']]) {
+    $(id).setAttribute('aria-busy',String(pending===op));
+  }
   if (!table.round) {
     $('welcome').textContent=host?'Mở bàn để mọi người cùng chơi.':'Chờ quản trị viên mở bàn hoặc chơi một mình.';
     return;
@@ -235,8 +260,9 @@ function render() {
     tile.classList.toggle('chosen',amount[i]>0);
     tile.classList.toggle('hit',count>0);
     tile.disabled=!editable;
-    points.textContent=show ? (count?'×'+count+' ':'')+(amount[i]?signed(gain(amount[i],count)):'') :
+    const badge=show ? (count?'×'+count+' ':'')+(amount[i]?signed(gain(amount[i],count)):'') :
       amount[i] || '';
+    if (points.textContent!==String(badge)) points.textContent=badge;
     tile.setAttribute('aria-label',names[i]+', '+amount[i]+' điểm'+(show?', xuất hiện '+count+' lần':''));
   });
   chips.forEach(button=>{
@@ -264,7 +290,9 @@ function render() {
   if (rolling) return;
   if (show) {
     const net=sum(table.stake)?signed(table.net)+' điểm':'Bạn đang xem';
-    $('result').textContent=table.faces.map(f=>names[f-1]).join(' · ')+'  |  '+net;
+    const total=document.createElement('b');
+    total.textContent=' '+net;
+    $('result').replaceChildren(table.faces.map(f=>names[f-1]).join(' · '),total);
     $('feedback').textContent=table.points===0?'Lượt sau bạn nhận 20 điểm để chơi tiếp.':host?'':'Chờ chủ bàn mở lượt tiếp theo.';
     clearTimeout(feedbackTimer);
   } else {
@@ -288,7 +316,9 @@ function accept(data) {
     c.undo=[];
     if (mode==='shared') tip('');
   }
-  if (!before || mode==='shared') render();
+  if (!before || mode==='shared') {
+    if (!pending) render();
+  }
   else $('online').hidden=!data.round;
 }
 
@@ -307,6 +337,7 @@ async function request(op='read') {
     $('connection').hidden=true;
     if (shared && data.revision<shared.revision) return;
     const end=performance.now();
+    lastSync=end;
     if (!shared || end-start<650) offset=data.now-(start+end)/2;
     accept(data);
   } catch (e) {
@@ -330,13 +361,13 @@ async function boot() {
   if (!session) return;
   refresh();
   supabase.channel('bau-cua').on('postgres_changes',{event:'UPDATE',schema:'public',table:'bau_signal'},refresh)
-    .subscribe(status=>{realtime=status==='SUBSCRIBED';if(realtime) refresh();});
+    .subscribe(status=>{realtime=status==='SUBSCRIBED';if(realtime && !reading) refresh();});
   document.addEventListener('visibilitychange',refresh);
   window.addEventListener('online',refresh);
   setInterval(refreshIfNeeded,1500);
 }
-let polls=0;
 function refreshIfNeeded() {
-  if (!reading && (!realtime || ++polls%8===0)) refresh();
+  const interval=realtime ? 12000 : mode==='solo' ? 6000 : 1200;
+  if (!pending && !reading && performance.now()-lastSync>=interval) refresh();
 }
 boot().catch(()=>{ $('connection').textContent='Không vào được bàn. Vui lòng tải lại trang.'; });

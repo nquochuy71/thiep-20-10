@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#063f39">
+  <title>Tiến lên miền Nam · Trò chơi Tết</title>
+  <link rel="stylesheet" href="/src/tien-len/style.css">
+</head>
+<body>
+<header class="top-bar"><div class="top-bar-inner">
+  <a class="icon-button back-link" href="/tro-choi-tet" aria-label="Sảnh trò chơi"><i data-lucide="arrow-left"></i></a>
+  <span class="top-brand"><span class="brand-mark"><i data-lucide="spade"></i></span>Tiến lên miền Nam</span>
+  <div class="top-right"><button class="icon-button" id="help" aria-label="Cách chơi" aria-haspopup="dialog"><i data-lucide="circle-help"></i></button></div>
+</div></header>
+<main>
+  <div id="notice" role="status"><span class="connecting">Đang tìm bàn của bạn…</span></div>
+  <button id="retry" hidden><i data-lucide="refresh-cw"></i> Kết nối lại</button>
+  <section id="lobby" hidden>
+    <div class="festival-hero">
+      <span class="eyebrow" id="deckInfo">5 người · 65 lá bài</span>
+      <h1>Khai xuân<br>đánh bài</h1>
+      <p>13 lá mỗi người. Hết bài trước, về nhất!</p>
+      <img src="/src/tien-len/cards.svg" alt="">
+    </div>
+    <div class="panel">
+      <h2 id="modeTitle">Chọn bàn chơi</h2>
+      <div class="modes" role="group" aria-labelledby="modeTitle">
+        <button id="goatMode" aria-pressed="true"><img src="/src/tien-len/goat.svg" alt=""><span>5 người<small>GOAT · 65 lá</small></span></button>
+        <button id="classicMode" aria-pressed="false"><i data-lucide="spade"></i><span>4 người<small>Cổ điển · 52 lá</small></span></button>
+      </div>
+      <div id="suitOrder">
+        <span>Nhỏ đến lớn</span>
+        <b aria-label="Bích">♠</b> ‹ <b aria-label="Chuồn">♣</b> ‹ <b class="red" aria-label="Rô">♦</b> ‹ <b class="red" aria-label="Cơ">♥</b>
+        <span id="goatSuit">‹ <img src="/src/tien-len/goat.svg" alt=""> <strong>Dê</strong></span>
+      </div>
+      <button id="create" class="primary"><i data-lucide="users"></i> Tạo bàn cùng bạn bè</button>
+      <button id="practice"><i data-lucide="bot"></i> <span id="practiceTitle">Chơi ngay với 4 máy</span></button>
+    </div>
+    <form id="join" class="panel">
+      <h2><label for="code">Vào bàn của bạn bè</label></h2>
+      <div class="pair">
+        <input id="code" required maxlength="8" pattern="[a-fA-F0-9]{8}" title="Nhập đủ 8 ký tự trong mã bàn" placeholder="Mã bàn 8 ký tự" autocapitalize="characters" autocomplete="off" spellcheck="false">
+        <button class="primary">Vào bàn <i data-lucide="arrow-right"></i></button>
+      </div>
+    </form>
+  </section>
+  <div id="room" hidden>
+    <div class="bar">
+      <button id="copy" aria-label="Sao chép mã bàn">Bàn <b id="roomCode"></b><i data-lucide="copy"></i></button>
+      <button id="leave"><i data-lucide="log-out"></i> Rời bàn</button>
+    </div>
+    <section id="waiting" hidden class="panel">
+      <img src="/src/tien-len/cards.svg" width="124" height="118" alt="">
+      <h1 id="waitingTitle">Chờ vào bàn</h1>
+      <p>Chạm vào mã bàn phía trên để sao chép và gửi cho bạn bè.</p>
+      <ul id="seats" class="roster"></ul>
+      <button class="primary" id="start"></button>
+      <p id="waitMessage"></p>
+    </section>
+    <section id="table" hidden>
+      <div class="felt">
+        <div class="tableInfo">
+          <span id="round"></span>
+          <span id="goatBadge" hidden><img src="/src/tien-len/goat.svg" alt=""> GOAT</span>
+          <span id="timer"><i data-lucide="timer"></i> <b id="seconds"></b></span>
+        </div>
+        <div id="opponents"></div>
+        <div id="trick">
+          <div id="pile"></div>
+          <strong id="combo"></strong>
+        </div>
+        <div id="turn" role="status"></div>
+        <div class="clock"><div id="bar"></div></div>
+      </div>
+      <div class="tray">
+        <div class="tools">
+          <strong id="remaining"></strong>
+          <button id="sort" aria-label="Xếp theo chất" aria-pressed="false"><i data-lucide="arrow-down-up"></i> Xếp bài</button>
+          <button id="hint"><i data-lucide="lightbulb"></i> Gợi ý</button>
+        </div>
+        <div id="hand" role="group" aria-label="Bài trên tay"></div>
+        <div class="feedback"><span id="choice" role="status"></span><button id="clear">Bỏ chọn</button></div>
+        <div class="buttons">
+          <button id="pass">Bỏ lượt</button>
+          <button class="gold" id="play"><i data-lucide="spade"></i> Đánh bài</button>
+        </div>
+      </div>
+    </section>
+    <section id="results" hidden class="panel">
+      <i data-lucide="trophy" class="cup"></i>
+      <h1 id="outcome"></h1>
+      <p id="caption"></p>
+      <ol id="ranking" class="roster"></ol>
+      <button class="primary" id="again"><i data-lucide="refresh-cw"></i> Chia ván mới</button>
+      <button id="reopen">Mở lại bàn chờ</button>
+      <p id="waitHost">Đang chờ chủ bàn chia ván mới.</p>
+    </section>
+  </div>
+</main>
+<dialog id="guide" aria-labelledby="rules">
+  <form method="dialog"><h2 id="rules">Luật bàn này</h2><button aria-label="Đóng"><i data-lucide="x"></i></button></form>
+  <h3>Đi trước và chặn bài</h3>
+  <p id="deckRule"></p>
+  <p>Ván đầu phải đánh 3♠, riêng lẻ hoặc trong bộ. Những ván tiếp theo người về nhất mở bài.</p>
+  <p>Từ nhỏ đến lớn là 3, 4, …, 10, J, Q, K, A, 2 (heo). Khi cùng số, so chất từ thấp đến cao theo thứ tự ♠ Bích, ♣ Chuồn, ♦ Rô, ♥ Cơ<span data-goat-rule> và <img class="goatRule" src="/src/tien-len/goat.svg" alt=""> Dê. Ví dụ, 3 Dê thắng 3 Cơ nhưng thua 4 Bích. Lá lớn nhất là 2 Dê</span>.</p>
+  <p>Đánh lẻ, đôi, sám, tứ quý, sảnh từ 3 lá hoặc từ 3 đôi thông. Sảnh và đôi thông cần liên tiếp, không có 2. Chặn bằng bộ cùng loại, cùng số lá và có lá cao nhất lớn hơn.</p>
+  <h3>Chặt đúng lượt</h3>
+  <ul>
+    <li>Ba đôi thông chặt một heo.</li>
+    <li>Tứ quý chặt một heo, đôi heo hoặc ba đôi thông.</li>
+    <li>Từ bốn đôi thông chặt được các bộ trên và tứ quý.</li>
+    <li data-goat-rule>Ngũ quý gồm 5 lá cùng số, chặt được một heo, đôi heo, ba heo, tứ quý và mọi bộ đôi thông. Chỉ ngũ quý lớn hơn mới chặn được ngũ quý.</li>
+  </ul>
+  <h3>Bỏ lượt và về đích</h3>
+  <p>Bỏ lượt phải đợi vòng mới. Khi không ai chặn, người vừa đánh được mở vòng. Nếu họ đã hết bài thì người kế tiếp còn bài mở vòng.</p>
+  <p>Mỗi lượt có 40 giây. Hết giờ sẽ tự bỏ lượt, hoặc đánh lá thấp nhất nếu phải mở vòng. Rời bàn giữa ván sẽ có máy thay bạn. Đóng trang rồi mở lại để trở về ghế cũ.</p>
+  <p>Xếp hạng theo thứ tự hết bài. Được về bằng heo, không tính tới trắng hay phạt thối bài.</p>
+  <form method="dialog"><button class="primary">Đã hiểu</button></form>
+</dialog>
+<dialog id="confirm" aria-labelledby="question">
+  <h2 id="question">Rời bàn này?</h2><p id="leaveInfo"></p>
+  <form method="dialog" class="pair"><button>Ở lại</button><button id="exit">Rời bàn</button></form>
+</dialog>
+<script type="module" src="/src/tien-len/main.js"></script>
+</body>
+</html>

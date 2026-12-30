@@ -65,6 +65,18 @@ test('feature permissions apply to direct URLs and admin tools', async t => {
   assert.equal((await visit('/bau-cua.html',cookie)).response, undefined);
   user.can_bau = false;
   assert.equal((await visit('/bau-cua',cookie)).response.status, 303);
+  assert.equal((await visit('/rut-tham',cookie)).response.status, 303);
+  user.can_draw = true;
+  assert.equal((await visit('/tro-choi-tet',cookie)).response, undefined);
+  assert.equal((await visit('/rut-tham.html',cookie)).response, undefined);
+  user.can_draw = false;
+  assert.equal((await visit('/rut-tham',cookie)).response.status, 303);
+  assert.equal((await visit('/tien-len',cookie)).response.status, 303);
+  user.can_tien_len = true;
+  assert.equal((await visit('/tro-choi-tet',cookie)).response, undefined);
+  assert.equal((await visit('/tien-len.html',cookie)).response, undefined);
+  user.can_tien_len = false;
+  assert.equal((await visit('/tien-len',cookie)).response.status, 303);
   user.can_clock = true;
   assert.equal((await visit('/dong-ho',cookie)).response, undefined);
   user.role = 'admin';

@@ -10,12 +10,27 @@ export function randomColors(labels) {
   return colors;
 }
 
+function fitLabel(ctx, name, maxWidth) {
+  if (ctx.measureText(name).width <= maxWidth) return name;
+  const letters = Array.from(name);
+  let low = 0, high = letters.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (ctx.measureText(letters.slice(0,mid).join('') + '…').width <= maxWidth) low = mid;
+    else high = mid-1;
+  }
+  return letters.slice(0,low).join('')+'…';
+}
+
 export function draw(canvas, { labels, colors }) {
   const ctx = canvas.getContext('2d');
   const arc = 2 * Math.PI / labels.length;
   ctx.setTransform(1,0,0,1,600,600);
   ctx.clearRect(-600,-600,1200,1200);
   ctx.rotate(-Math.PI/2);
+  ctx.font = 'bold ' + Math.min(55, Math.floor(345 * arc)) + 'px system-ui';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
   labels.forEach((label, i) => {
     ctx.beginPath();
     ctx.moveTo(0,0);
@@ -30,13 +45,8 @@ export function draw(canvas, { labels, colors }) {
     ctx.strokeStyle = '#ffffffaa';
     ctx.stroke();
     ctx.fillStyle = 'white';
-    ctx.font = 'bold ' + Math.min(55, Math.floor(345 * arc)) + 'px system-ui';
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
     const name = labels.length > 32 ? String(i+1) : label;
-    let short = name;
-    while (ctx.measureText(short).width > 385) short = short.slice(0,-1);
-    ctx.fillText(short === name ? name : short + '…',515,0);
+    ctx.fillText(fitLabel(ctx,name,368),525,0);
     ctx.rotate(arc);
   });
 }
@@ -45,11 +55,13 @@ export function celebrate() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const layer = document.createElement('div');
   layer.className = 'party';
-  document.body.append(layer);
-  for (let i = 0; i < 160; i++) {
+  const compact = matchMedia('(max-width: 640px)').matches;
+  const sparks = compact ? 45 : 90;
+  for (let i = 0; i < (compact ? 80 : 140); i++) {
     const bit = document.createElement('i');
-    const fire = i < 90;
-    const angle = i * Math.PI / 15;
+    const fire = i < sparks;
+    if (fire) bit.className = 'spark';
+    const angle = i * Math.PI * 6 / sparks;
     const x = fire ? [18,82,50][i%3] : Math.random()*100;
     const y = fire ? [30,43,17][i%3] : -5;
     bit.style.cssText = 'left:'+x+'%;top:'+y+'%;background:'+['#ffd55e','#65eede','#ff789d','#efedff'][i%4];
@@ -61,5 +73,6 @@ export function celebrate() {
       {transform:'translate('+dx+'px,'+dy+'px) rotate(530deg)',opacity:0}
     ],{duration:fire?1050:2400,delay:fire?(i%3)*350:Math.random()*800});
   }
+  document.body.append(layer);
   setTimeout(()=>layer.remove(),3400);
 }

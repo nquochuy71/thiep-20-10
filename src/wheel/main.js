@@ -13,6 +13,9 @@ const canvas = document.querySelector('canvas');
 const buttons = [...document.querySelectorAll('#actions button')];
 let state, draft, frame, offset, loading, busy, live;
 let lastSync = 0;
+let queued = false;
+let templatesRequest = 0;
+let drawnWheel;
 let selected;
 let saving = false;
 let dirty = false;
@@ -68,14 +71,20 @@ backLink.onclick = async event => {
 const now = () => performance.now() + offset;
 
 function notice(message = '') {
+  $('notice').classList.remove('connecting');
   $('notice').textContent = message;
   $('notice').hidden = !message;
 }
 function actions(...ids) {
   for (const button of buttons) button.hidden = !ids.includes(button.id);
+  $('hub').hidden = !ids.includes('spin');
 }
 
+$('hub').onclick = () => $('spin').click();
+
 async function setup() {
+  notice('Đang mở thư viện…');
+  void listTemplates();
   const {data, error} = await supabase.from('profiles').select('id,display_name,username,can_wheel,can_spin')
     .eq('is_active',true).neq('id',session.userId).order('username');
   if (state?.room) return;
@@ -92,6 +101,7 @@ async function setup() {
     const name = person.display_name || person.username;
     const row = document.createElement('div');
     row.className = 'row';
+    row.dataset.search = normalize(name+' '+person.username);
     const check = document.createElement('input');
     check.type = 'checkbox';
     check.checked = true;
@@ -109,6 +119,7 @@ async function setup() {
     if (person.can_wheel === false) continue;
     const label = document.createElement('label');
     label.className = 'row';
+    label.dataset.search = row.dataset.search;
     const view = document.createElement('input');
     view.type = 'checkbox';
     view.value = person.id;
@@ -118,8 +129,8 @@ async function setup() {
     if (person.can_spin !== false) $('spinner').add(new Option(full,person.id));
   }
   $('search').hidden = viewers().length < 6;
+  notice();
   library();
-  await listTemplates();
 }
 
 const speedLabel = speed => speed.toLocaleString('vi-VN') + ' vòng/giây';
@@ -173,6 +184,7 @@ function resetForm(template) {
   }
   filterPeople();
   toggleMode();
+  filterNames();
   form.hidden = false;
   $('library').hidden = true;
   $('stage').hidden = true;
@@ -181,7 +193,9 @@ function resetForm(template) {
 }
 
 async function listTemplates() {
+  const request = ++templatesRequest;
   const {data,error} = await supabase.from('wheel_templates').select('*').order('updated_at',{ascending:false});
+  if (request !== templatesRequest) return;
   const list = $('templates');
   $('total').textContent = data?.length ?? '';
   $('find').hidden = !data || data.length < 4;
@@ -204,7 +218,7 @@ async function listTemplates() {
     pie.style.background = 'conic-gradient('+item.config.colors.map((c,i)=> c+' '+(100*i/n)+'% '+(100*(i+1)/n)+'%').join(',')+')';
     const copy = document.createElement('div');
     copy.textContent = item.config.title;
-    row.dataset.name = item.config.title;
+    row.dataset.name = normalize(item.config.title);
     const hint = document.createElement('span');
     const {duration} = motionSettings(item.config);
     hint.textContent = item.config.labels.length+' ô · '+duration+' giây · Chỉnh sửa';
@@ -239,7 +253,7 @@ async function listTemplates() {
     row.append(open,preview,remove);
     list.append(row);
   }
-  createIcons({icons});
+  createIcons({icons,root:list});
   filterTemplates();
 }
 $('fresh').onclick = () => { resetForm(); window.scrollTo(0,0); };
@@ -248,14 +262,39 @@ $('back').onclick = library;
 const normalize = value => value.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replaceAll('đ','d');
 function filterTemplates() {
   const term = normalize($('find').value);
-  for (const row of document.querySelectorAll('.saved')) row.hidden = !normalize(row.dataset.name).includes(term);
+  for (const row of document.querySelectorAll('.saved')) row.hidden = !row.dataset.name.includes(term);
   $('empty').hidden = !term || Boolean(document.querySelector('.saved:not([hidden])'));
 }
 $('find').oninput = filterTemplates;
 
+function visibleNames() {
+  return [...$('names').querySelectorAll('.row:not([hidden]) input[type=checkbox]')];
+}
+function filterNames() {
+  const term = normalize($('findName').value);
+  for (const row of $('names').children) row.hidden = !row.dataset.search.includes(term);
+  const shown = visibleNames();
+  $('toggleNames').setAttribute('aria-label',shown.every(box=>box.checked) ? 'Bỏ chọn những tên đang hiện' : 'Chọn tất cả tên đang hiện');
+  $('toggleNames').disabled = !shown.length;
+  $('toggleNames').textContent = !shown.length ? 'Không tìm thấy' :
+    shown.every(box=>box.checked) ? 'Bỏ chọn' : 'Chọn hết';
+}
+$('findName').oninput = filterNames;
+$('toggleNames').onclick = () => {
+  const shown = visibleNames();
+  const check = !shown.every(box=>box.checked);
+  for (const box of shown) {
+    box.checked = check;
+    box.onchange();
+  }
+  dirty = true;
+  filterNames();
+  updateCounts();
+};
+
 function filterPeople() {
   const term = normalize($('search').value);
-  for (const box of viewers()) box.parentElement.hidden = !normalize(box.parentElement.textContent).includes(term);
+  for (const box of viewers()) box.parentElement.hidden = !box.parentElement.dataset.search.includes(term);
   $('allLabel').textContent = term ? 'Chọn tất cả kết quả' : 'Chọn tất cả';
   updateCounts();
 }
@@ -271,6 +310,9 @@ function updateCounts() {
   $('count').textContent = count+' / '+people.length;
   $('jump').querySelector('span').textContent = count;
   $('jump').setAttribute('aria-label','Chọn người xem, đã chọn '+count+' người');
+  countSlots();
+}
+function countSlots() {
   $('slots').textContent = ($('accounts').checked ? $('names').querySelectorAll(':checked').length :
     $('lines').value.split('\n').filter(s=>s.trim()).length)+' ô';
 }
@@ -280,26 +322,32 @@ $('jump').onclick = () => {
   $('access').scrollIntoView({block:'start'});
 };
 form.onkeydown = event => {
-  if (event.target === $('search') && event.key === 'Enter') {
+  if (event.target.type === 'search' && event.key === 'Enter') {
     event.preventDefault();
     $('search').blur();
   }
 };
 form.oninput = event => {
-  if (event.target.id === 'search') return;
+  if (event.target.type === 'search') return;
   dirty = true;
   $('error').textContent = '';
   if (event.target.type === 'range') return showMotion();
-  if (event.target.id === 'all') return;
-  updateCounts();
+  if (event.target.id === 'lines') countSlots();
 };
 
 function toggleMode() {
+  $('nameTools').hidden = !$('accounts').checked || !$('names').children.length;
   $('names').hidden = !$('accounts').checked;
   $('lines').hidden = $('accounts').checked;
   updateCounts();
 }
-form.onchange = toggleMode;
+form.onchange = event => {
+  if (event.target.name === 'source') toggleMode();
+  else if (event.target.type === 'checkbox' || event.target.id === 'spinner') {
+    if ($('names').contains(event.target)) filterNames();
+    updateCounts();
+  }
+};
 const viewers = () => [...$('audience').querySelectorAll('input')];
 $('all').onchange = () => viewers().forEach(box => {
   if (!box.parentElement.hidden) box.checked = $('all').checked;
@@ -373,8 +421,16 @@ function stage(room, badge) {
   $('heading').focus({preventScroll:true});
   document.querySelector('details').open = false;
   canvas.style.transform = '';
-  draw(canvas,room);
+  const key = JSON.stringify([room.labels, room.colors]);
+  const redraw = drawnWheel !== key;
+  if (redraw) draw(canvas,room);
+  drawnWheel = key;
   const list = document.querySelector('ol');
+  list.querySelector('.winner')?.classList.remove('winner');
+  if (!redraw) {
+    window.scrollTo(0,0);
+    return;
+  }
   list.replaceChildren();
   document.querySelector('summary').textContent = 'Danh sách '+room.labels.length+' ô';
   room.labels.forEach((label,i) => {
@@ -388,6 +444,7 @@ function stage(room, badge) {
 
 function render() {
   cancelAnimationFrame(frame);
+  canvas.style.willChange = '';
   document.querySelector('.party')?.remove();
   const {room,admin} = state;
   draft = null;
@@ -410,11 +467,13 @@ function render() {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const {durationMs,stopDegrees} = spinMotion(room);
   status.textContent = 'Chuẩn bị quay…';
+  if (!reduced) canvas.style.willChange = 'transform';
   function tick() {
     const elapsed = now() - room.start;
     const t = Math.min(1, Math.max(0, elapsed/durationMs));
     if (!reduced || t === 1) canvas.style.transform = 'rotate('+stopDegrees*spinProgress(t)+'deg)';
     if (t === 1) {
+      canvas.style.willChange = '';
       status.textContent = 'Chúc mừng! · Ô '+(room.winner+1);
       const result = document.createElement('strong');
       result.textContent = room.labels[room.winner];
@@ -437,6 +496,8 @@ async function sync(op = 'read') {
   if (write && busy) return;
   if (write) {
     busy = true;
+    $(op).setAttribute('aria-busy','true');
+    $('hub').disabled = true;
     buttons.forEach(button => { button.disabled = true; });
   }
   const start = performance.now();
@@ -451,7 +512,7 @@ async function sync(op = 'read') {
     const sample = data.now - (start + lastSync)/2;
     if (offset == null || lastSync-start < 500) offset = sample;
     if (state && state.revision === data.revision && state.admin === data.admin &&
-        Boolean(data.room) === Boolean(state.room)) return;
+        Boolean(data.room) === Boolean(state.room) && state.room?.canSpin === data.room?.canSpin) return;
     state = data;
     render();
   } catch (error) {
@@ -461,14 +522,19 @@ async function sync(op = 'read') {
   } finally {
     if (write) {
       busy = false;
+      $(op).removeAttribute('aria-busy');
+      $('hub').disabled = false;
       buttons.forEach(button => { button.disabled = false; });
     }
   }
 }
 function refresh() {
   if (document.hidden) return;
-  if (loading) { loading.then(refresh); return; }
-  loading = sync().finally(() => { loading = null; });
+  if (loading) { queued = true; return; }
+  loading = sync().finally(() => {
+    loading = null;
+    if (queued) { queued = false; refresh(); }
+  });
 }
 for (const op of ['spin','publish','next','close']) {
   $(op).onclick = async () => {
@@ -488,13 +554,13 @@ async function boot() {
     .on('postgres_changes',{event:'UPDATE',schema:'public',table:'wheel_signal'},refresh)
     .subscribe(status => {
       live = status === 'SUBSCRIBED';
-      if (live) refresh();
+      if (live && !loading) refresh();
     });
   document.addEventListener('visibilitychange',refresh);
   window.addEventListener('online',refresh);
-  window.addEventListener('pageshow',refresh);
+  window.addEventListener('pageshow',event => { if (event.persisted) refresh(); });
   setInterval(() => {
-    if (!loading && performance.now()-lastSync > (live ? 8000 : 1200)) refresh();
+    if (!busy && !loading && performance.now()-lastSync > (live ? 10000 : 1200)) refresh();
   },700);
 }
 boot().catch(() => notice('Không kết nối được. Hãy tải lại trang.'));

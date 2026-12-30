@@ -7,6 +7,7 @@ export const reactions = [
 ];
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const compact = matchMedia('(max-width: 640px)');
 const palette = ['#ffd665', '#fa817a', '#fff2bc', '#60d9ac', '#a9dfff', '#f0add8'];
 const between = (min, max) => min + Math.random() * (max - min);
 
@@ -28,10 +29,11 @@ export function dropReaction(layer, index) {
   const lanes = layer.children;
   if (lanes.length !== 2) return;
   const still = reducedMotion.matches;
-  const count = still ? 1 : Math.floor(between(20, 31));
-  const visible = [...layer.querySelectorAll('.live-reaction')];
-  visible.slice(0, Math.max(0, visible.length + count - 90)).forEach((node) => node.remove());
+  const count = still ? 1 : Math.floor(compact.matches ? between(10, 16) : between(20, 31));
+  const limit = compact.matches ? 42 : 90;
   const drop = layer.clientHeight + 75;
+  const visible = [...layer.querySelectorAll('.live-reaction')];
+  visible.slice(0, Math.max(0, visible.length + count - limit)).forEach((node) => node.remove());
   for (let indexInBurst = 0; indexInBurst < count; indexInBurst += 1) {
     const node = floatingItem(lanes[indexInBurst % lanes.length], 'live-reaction', reactions[index][0]);
     node.style.left = `${between(0, 15)}%`;
@@ -71,13 +73,15 @@ function fireworks(layer) {
 }
 
 function confetti(layer) {
-  for (let i = 0; i < 38; i += 1) {
+  const height = layer.clientHeight;
+  const count = compact.matches ? 24 : 38;
+  for (let i = 0; i < count; i += 1) {
     const piece = floatingItem(layer, 'win-confetti');
     piece.style.left = `${between(0, 98)}%`;
     piece.style.background = palette[i % palette.length];
     animateItem(piece, [
       { transform: 'translate3d(0,-24px,0) rotate(0)', opacity: 1 },
-      { transform: `translate3d(${between(-68, 68)}px,${layer.clientHeight + 28}px,0) rotate(${between(-450, 450)}deg)`, opacity: .1 },
+      { transform: `translate3d(${between(-68, 68)}px,${height + 28}px,0) rotate(${between(-450, 450)}deg)`, opacity: .1 },
     ], { duration: between(1700, 2950), delay: between(0, 550), easing: 'linear', fill: 'backwards' });
   }
 }
@@ -105,6 +109,7 @@ export function celebrateRound(layer, won) {
   }
 
   const count = reducedMotion.matches ? 1 : 5;
+  const height = layer.clientHeight;
   for (let i = 0; i < count; i += 1) {
     const money = floatingItem(layer, 'winged-money', '💸');
     money.style.left = `${16 + i * 15}%`;
@@ -115,7 +120,7 @@ export function celebrateRound(layer, won) {
     animateItem(money, [
       { transform: 'translate3d(0,0,0) scale(.5)', opacity: 0 },
       { transform: 'translate3d(12px,-32px,0) scale(1.15)', opacity: 1, offset: .22 },
-      { transform: `translate3d(${between(-155, 155)}px,-${layer.clientHeight * .62}px,0) rotate(${between(-32, 32)}deg) scale(.5)`, opacity: 0 },
+      { transform: `translate3d(${between(-155, 155)}px,-${height * .62}px,0) rotate(${between(-32, 32)}deg) scale(.5)`, opacity: 0 },
     ], { duration: between(1250, 1850), delay: i * 115, easing: 'ease-out', fill: 'backwards' });
   }
 }

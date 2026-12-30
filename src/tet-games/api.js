@@ -20,7 +20,7 @@ async function rpc(name, args) {
   return value(await supabase.rpc(name, args));
 }
 
-export async function loadRound({ isAdmin, profileId, gameId, previousRound }) {
+export async function loadRound({ isAdmin, profileId, gameId, previousRound, previousTicket }) {
   const [roundsResult, permissionResult] = await Promise.all([
     supabase.from('loto_sessions')
       .select('id, session_code, title, status, created_at, started_at, finished_at, draw_interval_ms, auto_draw_enabled, allow_multiple_winners, total_drawn, drawn_numbers, last_drawn_number, winner_summary, background_music_enabled, background_music_volume')
@@ -39,6 +39,7 @@ export async function loadRound({ isAdmin, profileId, gameId, previousRound }) {
       ?? active ?? rounds.find((item) => item.status === 'waiting') ?? rounds[0];
 
   const empty = { round: null, permission, covers: [], board: [], unselectedCount: 0, waitingHints: [], ticket: null, roster: [], selectedCount: 0 };
+  if (permission?.can_access === false) return empty;
   if (!round) {
     if (isAdmin || permission?.can_access) {
       const presence = await rpc('loto_room_presence', { p_session_id: null });
@@ -52,14 +53,18 @@ export async function loadRound({ isAdmin, profileId, gameId, previousRound }) {
   const liveRequest = rpc('loto_live_status', args).then((live) => ({
     live, sampleMs: (requestedAt + performance.now()) / 2,
   }));
-  const [covers, participants, { live, sampleMs }, presence] = await Promise.all([
+  // Warm the known ticket alongside the catalog, but let the catalog decide ownership.
+  const known = previousRound === round.id ? previousTicket : null;
+  const detail = id => rpc('loto_ticket_detail', { ...args, p_ticket_id: id });
+  const [covers, participants, { live, sampleMs }, presence, cached] = await Promise.all([
     isAdmin ? [] : rpc('loto_ticket_catalog', args),
     isAdmin ? rpc('admin_loto_participants', args) : null,
     liveRequest,
     rpc('loto_room_presence', args),
+    known ? detail(known).catch(() => null) : null,
   ]);
   const mine = covers.find((cover) => cover.is_mine);
-  const ticket = mine ? await rpc('loto_ticket_detail', { ...args, p_ticket_id: mine.ticket_id }) : null;
+  const ticket = !mine ? null : cached && mine.ticket_id === known ? cached : await detail(mine.ticket_id);
   if (!live) return empty;
   const { waiting_hints: waitingHints, server_now: serverNow, ...progress } = live;
   if (progress.voice_call) progress.voice_call = { ...progress.voice_call, reveal_at: voiceRevealAt(progress.voice_call) };

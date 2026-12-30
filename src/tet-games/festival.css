@@ -1,15 +1,20 @@
+@import '@fontsource/be-vietnam-pro/400.css';
+@import '@fontsource/be-vietnam-pro/600.css';
+@import '@fontsource/be-vietnam-pro/700.css';
+@import '@fontsource/be-vietnam-pro/800.css';
+
 :root {
   --jade: #075649;
-  --pine: #073f39;
+  --pine: #063f39;
   --jade-soft: #e1f1e9;
   --ink: #163d35;
   --muted: #526a63;
   --paper: #fff;
-  --cream: #f9f8f1;
+  --cream: #faf8ef;
   --gold: #ffd583;
   --line: #dce6de;
   --rounded: 20px;
-  --card-shadow: 0 5px 18px #173e3210;
+  --card-shadow: 0 3px 0 #173e3208,0 8px 24px #173e320c;
   --festive: radial-gradient(ellipse at 100% 0%, #14786b, transparent 65%), linear-gradient(126deg,#063d37,#086151);
   --gold-button: linear-gradient(#ffe49d,#ffc257);
   font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
@@ -17,9 +22,10 @@
   background: var(--cream);
   -webkit-tap-highlight-color: transparent;
 }
-body { margin:0; min-height:100svh; background:linear-gradient(#eff5e9, transparent 390px) }
+body { margin:0; min-height:100svh; background:linear-gradient(#e6f2e9, transparent 360px) }
 .top-bar {
   background:var(--pine); color:#fff9e9;
+  box-shadow:inset 0 -1px #fff4ba38;
   padding:env(safe-area-inset-top) max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left));
 }
 .top-bar-inner {
@@ -44,10 +50,10 @@ body { margin:0; min-height:100svh; background:linear-gradient(#eff5e9, transpar
   position:relative; isolation:isolate; overflow:hidden; border-radius:24px;
   display:grid; align-content:center; min-height:clamp(185px,30vw,232px);
   padding:clamp(18px,4vw,34px) 40% clamp(18px,4vw,34px) clamp(18px,4vw,34px);
-  background:var(--festive); color:#fffaf0; box-shadow:0 8px 22px #06473820;
+  background:url('../tet-games/clouds.svg') center bottom / 100% auto no-repeat,var(--festive); color:#fffaf0; box-shadow:0 8px 22px #06473820;
 }
 .festival-hero::before {
-  content:""; position:absolute; inset:0; z-index:-2; opacity:.24;
+  content:""; position:absolute; inset:0; z-index:-2; opacity:.14;
   background:repeating-radial-gradient(circle at 5% 148%,transparent 0 13px,#ffedac55 14px,transparent 15px 20px);
   mask-image:linear-gradient(transparent 52%,black);
 }
@@ -57,7 +63,7 @@ body { margin:0; min-height:100svh; background:linear-gradient(#eff5e9, transpar
 }
 .festival-hero h1 {
   margin:10px 0 5px; font-size:clamp(1.55rem,5.7vw,2.55rem); line-height:1.2;
-  font-weight:800; letter-spacing:-.045em; overflow-wrap:anywhere; text-wrap:balance;
+  font-weight:800; letter-spacing:-.035em; overflow-wrap:anywhere; text-wrap:balance;
 }
 .festival-hero p { font-size:.89rem; color:#eff7df; text-wrap:balance }
 .festival-hero .eyebrow { color:var(--gold); font-size:.82rem; font-weight:700 }
@@ -75,5 +81,16 @@ button:enabled,a,summary { touch-action:manipulation }
   .festival-hero { padding-left:16px }
 }
 @media(prefers-reduced-motion:no-preference) {
-  button,a { transition:background-color .16s,box-shadow .16s,opacity .16s,border-color .16s }
+  :where(button,a) { transition:background-color .16s,box-shadow .16s,opacity .16s,border-color .16s,transform .14s }
+  :where(button:enabled,a):active { transform:scale(.98); transition-duration:60ms }
+  .connecting::before { animation:festival-spin .8s linear infinite }
+}
+.connecting { line-height:1.6; font-weight:600; font-size:.92rem }
+.connecting::before { content:''; display:inline-block; width:16px; height:16px; margin-right:10px; vertical-align:-3px; border:2px solid currentColor; border-top-color:transparent; border-radius:50% }
+@keyframes festival-spin { to { transform:rotate(360deg) } }
+@media (hover:none) { .top-bar .icon-button:enabled:hover:not(:active) { background:transparent } }
+@media (orientation:landscape) and (max-height:500px) {
+  .top-bar-inner { min-height:48px }
+  body { padding-inline:env(safe-area-inset-left) env(safe-area-inset-right) }
+  .top-bar { padding-inline:10px }
 }

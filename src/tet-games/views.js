@@ -1,3 +1,4 @@
+import { cellClass } from './marks.js';
 import { reactions } from './live-effects.js';
 import { canPlayRoundVoice } from './number-audio.js';
 import { voiceLines, voiceLineSettings } from './voice-script.js';
@@ -33,9 +34,11 @@ export function note(message, kind = '') {
 }
 
 const gameStyles = {
-  loto_60: { title: 'Lô tô 50 số', text: 'Chọn phiếu, nghe gọi số và dò cùng nhau.', art: new URL('../home/lottery.svg',import.meta.url).href, theme: 'loto' },
-  lucky_spin: { title: 'Quay số may mắn', text: 'Cùng chờ xem ai sẽ gặp may.', art: new URL('../wheel/prize.svg',import.meta.url).href, theme: 'spin' },
-  bau_cua: { title: 'Bầu cua tôm cá', text: 'Chọn linh vật, xóc bát và đua điểm.', art: new URL('../bau-cua/cua.svg',import.meta.url).href, theme: 'bau-cua' },
+  tien_len: { title:'Tiến lên miền Nam', text:'Bàn 4 người hoặc 5 người với chất Dê.', art:new URL('../tien-len/cards.svg',import.meta.url).href, theme:'tien-len', access:'tien_len', href:'/tien-len', action:'Chơi bài' },
+  loto_60: { title: 'Lô tô 50 số', text: 'Chọn phiếu, cùng dò số.', art: new URL('../home/lottery.svg',import.meta.url).href, theme: 'loto', access: 'loto', href:'#loto', action:'Vào phòng', admin:'Điều hành ván' },
+  lucky_spin: { title: 'Quay số may mắn', text: 'Quay vòng đón lộc đầu năm.', art: new URL('../wheel/prize.svg',import.meta.url).href, theme: 'spin', access:'wheelVisible', href:'/quay-so#from-games', action:'Xem vòng quay', admin:'Mở thư viện' },
+  bau_cua: { title: 'Bầu cua tôm cá', text: 'Xóc bát, đua điểm cùng bạn.', art: new URL('../bau-cua/cua.svg',import.meta.url).href, theme: 'bau-cua', access:'bau', href:'/bau-cua', action:'Vào bàn' },
+  rut_tham: { title:'Rút thăm may mắn', text:'Mở lì xì, nhận đến 50 xu.', art:new URL('../rut-tham/gift.svg',import.meta.url).href, theme:'rut-tham', access:'draw', href:'/rut-tham', action:'Rút thăm' },
 };
 
 export function lobbyView(state) {
@@ -46,23 +49,22 @@ export function lobbyView(state) {
       <section class="festival-hero">
         <div class="user-chip">${avatar(userName)} <span>${esc(label)}</span></div>
         <h1 title="${esc(userName)}">Chào ${esc(userName)}!</h1>
-        <p>Chúc bạn một năm đầy may mắn!</p>
+        <p>Chúc bạn năm mới đầy may mắn!</p>
         <img src="${new URL('./lanterns.svg', import.meta.url).href}" alt="" width="220" height="210">
       </section>
       <h2 class="section-title">Chọn trò chơi</h2>
-      ${state.loto === undefined ? '<p role="status">Đang tải danh sách trò chơi…</p>' : ''}
+      ${state.menuError ? `<div class="note problem" role="status">Chưa cập nhật được danh sách.
+        <button class="text-button" data-action="retry-menu">Thử lại</button></div>`
+        : state.loto === undefined ? '<p class="connecting" role="status">Đang tải trò chơi…</p>' : ''}
       <div class="game-list">${[...state.games].sort((a,b) => Number(a.status !== 'active') - Number(b.status !== 'active')).map((game) => {
         const design = gameStyles[game.code];
-        if (!design || game.status === 'disabled') return '';
-        const wheel = game.code === 'lucky_spin';
-        const bau = game.code === 'bau_cua';
-        if ((bau && !state.bau) || (game.code === 'loto_60' && !state.loto)) return '';
-        if (wheel && !state.wheelVisible) return '';
-        const enabled = wheel || (bau && game.status === 'active') || (game.code === 'loto_60' && (game.status === 'active' || state.profile.role === 'admin'));
+        if (!design || game.status === 'disabled' || !state[design.access]) return '';
+        const admin = state.profile.role === 'admin';
+        const enabled = game.status === 'active' || game.code === 'lucky_spin' || (game.code === 'loto_60' && admin);
+        const action = admin && design.admin ? design.admin : design.action;
         const body = `<span class="game-symbol">${design.art ? `<img src="${design.art}" alt="">` : icon(design.icon)}</span><span class="game-copy"><strong>${esc(game.name || design.title)}</strong><span>${esc(design.text)}</span></span>
-          ${enabled ? `<span class="game-arrow">${state.profile.role === 'admin' ? (wheel ? 'Mở thư viện' : 'Điều hành ván') : 'Vào phòng'} ${icon('arrow-right')}</span>` : `<span class="pill subtle">${game.status === 'maintenance' ? 'Bảo trì' : 'Sắp mở'}</span>`}`;
-        const href = wheel ? '/quay-so#from-games' : bau ? '/bau-cua' : '#loto';
-        return enabled ? `<a class="game-link ${design.theme}" href="${href}">${body}</a>` : `<div class="game-link ${design.theme} locked" aria-disabled="true">${body}</div>`;
+          ${enabled ? `<span class="game-arrow">${action} ${icon('arrow-right')}</span>` : `<span class="pill subtle">${game.status === 'maintenance' ? 'Bảo trì' : 'Sắp mở'}</span>`}`;
+        return enabled ? `<a class="game-link ${design.theme}" href="${design.href}">${body}</a>` : `<div class="game-link ${design.theme} locked" aria-disabled="true">${body}</div>`;
       }).join('')}</div>
     </main>`;
 }
@@ -89,7 +91,7 @@ function ticketCover(cover, busy) {
     data-action="${action}" data-ticket="${esc(twoDigits(cover.ticket_number))}" data-id="${esc(cover.ticket_id)}" data-focus="cover-${esc(cover.ticket_id)}"
     ${busy || (!cover.is_mine && !cover.can_select) ? 'disabled' : ''} aria-label="Phiếu ${twoDigits(cover.ticket_number)} · ${esc(cover.color_name)} · ${badge}">
     <span class="cover-top"><span>Phiếu ${twoDigits(cover.ticket_number)}</span>${icon(state === 'mine' ? 'circle-check' : state === 'available' ? 'arrow-up-right' : 'lock-keyhole')}</span>
-    <span class="cover-pattern" aria-hidden="true">${'<span></span>'.repeat(15)}</span>
+    <span class="cover-pattern" aria-hidden="true"></span>
     <span class="cover-foot"><span>${esc(cover.color_name || cover.name)}</span><small>${badge}</small></span>
   </button>`;
 }
@@ -112,7 +114,7 @@ export function playerView(state) {
     <main class="content catalog-page" id="view-heading" tabindex="-1">
       <header class="page-intro"><div><h1>Kho phiếu</h1><p>${round ? esc(round.title) : 'Chọn phiếu và dò số'}</p></div>${statusPill(round)}</header>
       ${state.gameError ? note(state.gameError, 'problem') : ''}
-      ${!state.gameReady ? '<p class="loading" role="status">Đang tải ván chơi…</p>' : permission?.can_access === false
+      ${!state.gameReady ? '<p class="loading connecting" role="status">Đang tải ván chơi…</p>' : permission?.can_access === false
         ? emptyState('Chưa có quyền vào Lô tô', 'Liên hệ quản trị viên để mở quyền tham gia.', 'lock-keyhole')
         : !round ? emptyState('Chưa có ván để chơi', 'Ván mới sẽ hiện ở đây khi quản trị viên mở.')
           : `<section aria-labelledby="ticket-list-heading">
@@ -182,9 +184,9 @@ export function audioOptions(state) {
     </div>`;
 }
 
-function roundDetails(round, playerCount) {
+function roundDetails(round, playerCount, room = false) {
   return `<dl class="round-details">
-    <div><dt>Ván</dt><dd>${esc(round.title)}</dd></div>
+    ${room ? '' : `<div><dt>Ván</dt><dd>${esc(round.title)}</dd></div>`}
     <div><dt>${!round.started_at && round.created_at ? 'Mở lúc' : 'Bắt đầu'}</dt><dd>${esc(timeLabel(round.started_at ?? round.created_at))}</dd></div>
     ${round.finished_at ? `<div><dt>Kết thúc</dt><dd>${esc(timeLabel(round.finished_at))}</dd></div>` : ''}
     <div><dt>Người chơi</dt><dd>${playerCount}</dd></div><div><dt>Số đã gọi</dt><dd>${round.total_drawn ?? round.draw_count ?? 0}${round.number_limit ? `/${round.number_limit}` : ""}</dd></div>
@@ -197,26 +199,30 @@ function waitingRoom(state) {
   const canSelect = round?.status === 'waiting';
   return `${topBar('#', 'Sảnh trò chơi', audioButton(state) + logoutButton())}
     <main class="content room-page" id="view-heading" tabindex="-1">
-      <header class="page-intro"><div><h1>Phòng chờ</h1><p>${esc(round?.title || 'Lô tô 50 số')}</p></div>${statusPill(round)}</header>
+      <header class="page-intro"><div><h1>${round?.status === 'playing' ? 'Phòng chơi' : 'Phòng chờ'}</h1></div>
+        <a class="room-link" href="#loto/lich-su">${icon('trophy')} Lịch sử ${icon('chevron-right')}</a></header>
       ${state.gameError ? note(state.gameError, 'problem') : ''}
-      ${!state.gameReady ? '<p class="loading" role="status">Đang tải phòng chờ…</p>' : permission?.can_access === false
+      ${!state.gameReady ? '<p class="loading connecting" role="status">Đang tải phòng chờ…</p>' : permission?.can_access === false
         ? emptyState('Chưa có quyền vào Lô tô', 'Liên hệ quản trị viên để mở quyền tham gia.', 'lock-keyhole')
         : `<section class="panel room-round">
-            <div class="section-line"><h2>${round ? 'Thông tin ván' : 'Chưa mở ván'}</h2><a class="room-link" href="#loto/lich-su">Lịch sử ${icon('chevron-right')}</a></div>
-            ${round ? roundDetails(round, selected) : '<p class="muted">Ván mới sẽ hiện khi quản trị viên mở.</p>'}
+            <div class="room-heading">${statusPill(round)}
+              <h2>${esc(round?.title || 'Chưa mở ván')}</h2>
+              <img src="${new URL('../home/lottery.svg',import.meta.url).href}" width="96" height="96" alt="">
+            </div>
+            ${round ? roundDetails(round, selected, true) : '<p class="muted">Ván mới sẽ hiện khi quản trị viên mở.</p>'}
             ${round ? winnerList(round) : ''}
             <div class="round-controls">
               ${canSelect ? `<a class="${ticket ? 'secondary-button' : 'primary-button'}" href="#loto/chon-phieu">${icon('ticket')} ${ticket ? 'Đổi phiếu' : 'Chọn phiếu'}</a>` : ''}
               ${ticket ? `<a href="#loto/phieu" class="primary-button">${icon('ticket-check')} Mở phiếu ${twoDigits(ticket.ticket_number)}</a>` : ''}
             </div>
-            ${canSelect && ticket ? '<p class="muted">Phiếu này sẽ được dùng nếu bạn giữ nguyên khi ván bắt đầu.</p>' : ''}
+            ${canSelect && ticket ? '<p class="muted">Khi ván bắt đầu, phiếu của bạn sẽ tự mở.</p>' : ''}
           </section>
           <section class="panel room-players" aria-labelledby="room-players-title">
             <div class="section-line"><h2 id="room-players-title">Trực tuyến (${roster.length})</h2><span class="pill subtle">${selected} đã chọn phiếu</span></div>
             ${roster.length ? `<ul>${roster.map((player) => `<li>${avatar(player.display_name)}<div class="room-player-info">
               <strong>${esc(player.display_name)}${player.is_me ? ' <small>(Bạn)</small>' : ''}</strong>
               <span>${player.wins} Kinh · ${player.games_played} ván · ${winRate.format(player.games_played ? player.wins / player.games_played : 0)} thắng</span></div>
-              <span class="pill ${player.ticket_number != null ? 'win' : 'subtle'}">${player.ticket_number != null ? `Phiếu ${twoDigits(player.ticket_number)}` : 'Chưa chọn'}</span></li>`).join('')}</ul>` : '<p class="muted">Hiện chưa có người chơi nào đang online.</p>'}
+              <span class="pill ${player.ticket_number != null ? 'win' : 'subtle'}">${player.ticket_number != null ? `Phiếu ${twoDigits(player.ticket_number)}` : 'Chưa chọn'}</span></li>`).join('')}</ul>` : '<p class="muted">Chưa có người chơi trực tuyến.</p>'}
           </section>`}
     </main>`;
 }
@@ -224,7 +230,7 @@ function waitingRoom(state) {
 function historyView(state) {
   const status = state.historyError
     ? `${note(state.historyError, 'problem')}<button type="button" class="secondary-button" data-action="retry-history">Thử lại</button>`
-    : !state.historyReady ? '<p class="loading" role="status">Đang tải lịch sử…</p>' : '';
+    : !state.historyReady ? '<p class="loading connecting" role="status">Đang tải lịch sử…</p>' : '';
   if (!state.roundHistory.length) return status || emptyState('Chưa có ván đã hoàn thành', 'Kết quả sẽ xuất hiện sau khi ván kết thúc.', 'trophy');
   return `${status}<div class="round-history">${state.roundHistory.map((round) => `<article class="panel">
     <div class="section-line"><h2>${esc(round.title)}</h2><span class="pill subtle">${esc(round.session_code)}</span></div>
@@ -240,6 +246,10 @@ function liveTicket(state) {
   const { round, ticket } = state;
   const selection = ticket.selection;
   const marks = new Set(selection.marked_numbers ?? []);
+  for (const [number, value] of state.markUpdates) {
+    if (value) marks.add(number);
+    else marks.delete(number);
+  }
   const drawn = new Set(round.drawn_numbers ?? []);
   const hinted = selection.mark_mode === 'manual';
   const blind = selection.mark_mode === 'blind';
@@ -255,14 +265,17 @@ function liveTicket(state) {
     const marked = marks.has(number);
     const called = drawn.has(number);
     const latest = number === round.last_drawn_number;
-    const showHint = !marked && (hinted && called || blind && latest);
-    const classes = `ticket-cell filled${marked ? ' marked' : ''}${showHint ? ' callable' : ''}${latest && (!blind || !marked) ? ' latest-cell' : ''}`;
+    const classes = cellClass(selection.mark_mode, marked, called, latest);
     const body = `<span>${twoDigits(number)}</span>${marked ? icon('check') : ''}`;
     return manual ? `<button type="button" class="${classes}" data-action="mark" data-number="${number}"
       data-focus="mark-${number}" aria-pressed="${marked}" aria-busy="${state.markUpdates.has(number)}" aria-label="Số ${number}${hinted && !called ? ', chưa gọi' : ''}"
       ${!canMark || (!called && !blind) ? 'disabled' : ''}>${body}</button>` : `<span class="${classes}" aria-label="Số ${number}${marked ? ', đã đánh dấu' : ''}">${body}</span>`;
   }).join('')}</div>`).join('');
   const winning = selection.is_kinh ? 'Bạn đã Kinh!' : selection.is_waiting ? 'Bạn đang Đợi!' : '';
+  const call = round.voice_call;
+  const serverNow = round.voiceClock?.serverMs + performance.now() - round.voiceClock?.sampleMs;
+  const numberPending = call?.reveal_at && Number.isFinite(serverNow) && serverNow < Date.parse(call.reveal_at);
+  const visibleNumbers = numberPending ? round.drawn_numbers?.slice(0, -1) : round.drawn_numbers;
   const remaining = reactionsRemaining(ticket);
   const canReact = state.permission?.can_send_reactions === true;
   return `<main class="live-page" id="view-heading" tabindex="-1" style="--ticket-accent:${ticketColor};--ticket-border:${border}">
@@ -278,10 +291,6 @@ function liveTicket(state) {
     <div class="live-recent" aria-label="Năm số vừa đọc xong">
       <span>Gần nhất</span>
       <div class="live-recent-balls">${Array.from({ length: 5 }, (_, index) => {
-        const call = round.voice_call;
-        const serverNow = round.voiceClock?.serverMs + performance.now() - round.voiceClock?.sampleMs;
-        const numberPending = call?.reveal_at && Number.isFinite(serverNow) && serverNow < Date.parse(call.reveal_at);
-        const visibleNumbers = numberPending ? round.drawn_numbers?.slice(0, -1) : round.drawn_numbers;
         const number = visibleNumbers?.at(-1 - index);
         return `<strong class="number-ball${index === 0 ? ' newest-ball' : ''}${number == null ? ' undrawn' : ''}">${twoDigits(number)}</strong>`;
       }).join('')}</div>
@@ -386,23 +395,23 @@ function adminRound(state) {
       ${drawnStrip(round)}
       ${waiting ? `<div class="round-readiness">
         <strong>${unselectedCount}/${board.length + unselectedCount} người chưa chọn phiếu</strong>
-        <p class="muted">Tổng gồm người đang online có quyền vào Lô tô và những người đang giữ phiếu.</p>
+        <p class="muted">Tính cả người đang giữ phiếu dù đã rời phòng.</p>
       </div>` : ''}
       <div class="round-controls">
         ${waiting ? `<button class="primary-button" data-action="round-action" data-round-action="start" type="button" ${state.busy || !board.length ? 'disabled' : ''}>${icon('play')} Bắt đầu ván</button>` : ''}
         ${playing ? `<button class="primary-button" data-action="round-action" data-round-action="pause" type="button" ${state.busy ? 'disabled' : ''}>${icon('pause')} Tạm dừng</button>` : ''}
         ${round.status === 'paused' ? `<button class="primary-button" data-action="round-action" data-round-action="resume" type="button" ${state.busy ? 'disabled' : ''}>${icon('play')} Tiếp tục</button>` : ''}
-        ${playing && !round.auto_draw_enabled ? `<button class="secondary-button" data-action="draw" type="button" ${state.busy ? 'disabled' : ''}>${icon('dices')} Quay số</button>` : ''}
-        <button class="secondary-button" data-action="round-action" data-round-action="${waiting ? 'cancel' : 'finish'}" type="button" ${state.busy ? 'disabled' : ''}>${waiting ? 'Hủy ván' : 'Kết thúc'}</button>
+        ${playing && !round.auto_draw_enabled ? `<button class="secondary-button draw-button" data-action="draw" type="button" ${state.busy ? 'disabled' : ''}>${icon('dices')} Quay số</button>` : ''}
+        <button class="secondary-button end-round" data-action="round-action" data-round-action="${waiting ? 'cancel' : 'finish'}" type="button" ${state.busy ? 'disabled' : ''}>${waiting ? 'Hủy ván' : 'Kết thúc'}</button>
       </div>
       ${waiting && !board.length ? '<p class="muted control-hint">Cần ít nhất một người chọn phiếu để bắt đầu.</p>' : ''}
       <div class="toggle-row"><span>Quay tự động</span><button class="switch" type="button" role="switch" aria-checked="${round.auto_draw_enabled}" aria-label="Quay tự động" data-action="round-action" data-round-action="${round.auto_draw_enabled ? 'auto_off' : 'auto_on'}" ${state.busy ? 'disabled' : ''}></button></div>
       ${waiting && roundNumberLimit(round) === 60 ? `<div class="toggle-row"><span>Cho phép đồng hạng</span><button class="switch" type="button" role="switch" aria-checked="${round.allow_multiple_winners !== false}" aria-label="Cho phép đồng hạng" data-action="round-action" data-round-action="${round.allow_multiple_winners !== false ? 'disallow_multiple_winners' : 'allow_multiple_winners'}" ${state.busy ? 'disabled' : ''}></button></div>` : ''}
       <div class="round-participants">
-        <div class="section-line"><h3>${waiting ? 'Đang giữ phiếu và sẽ tham gia' : 'Người tham gia'}</h3><span class="pill subtle">${board.length} người</span></div>
+        <div class="section-line"><h3>${waiting ? 'Đã chọn phiếu' : 'Người tham gia'}</h3><span class="pill subtle">${board.length} người</span></div>
         ${board.length ? `<ul class="board-list">${board.map((player) => `<li>${avatar(player.display_name)}<strong>${esc(player.display_name)}</strong>
           <span>Phiếu ${twoDigits(player.ticket_number)}</span>
-          ${waiting && !player.is_online ? '<span class="pill subtle">Offline</span>' : ''}
+          ${waiting && !player.is_online ? '<span class="pill subtle">Đã rời</span>' : ''}
           ${player.is_kinh ? '<span class="pill win">Kinh</span>' : player.is_waiting ? '<span class="pill wait">Đợi</span>' : ''}
           ${waiting && player.can_revoke ? `<button class="text-button danger revoke-ticket" type="button" data-action="revoke-ticket"
             data-id="${esc(player.selection_id)}" data-focus="revoke-${esc(player.selection_id)}"
@@ -459,11 +468,11 @@ export function adminView(state) {
   const tabs = [['round', 'layout-dashboard', 'Ván chơi'], ['messages', 'bell', 'Thông báo'], ['history', 'trophy', 'Lịch sử']];
   return `${topBar('#', 'Menu trò chơi', audioButton(state) + logoutButton())}
     <main class="content admin-page" id="view-heading" tabindex="-1"><header class="page-intro"><div>
-      <h1>Quản trị Lô tô</h1><p>Mở ván, gọi số và theo dõi người chơi</p></div></header>
+      <h1>Quản trị Lô tô</h1></div></header>
       <nav class="admin-nav" aria-label="Quản trị Lô tô">${tabs.map(([id, ico, label]) =>
         `<button type="button" data-action="admin-tab" data-tab="${id}" data-focus="tab-${id}" aria-current="${state.panel === id ? 'page' : 'false'}">${icon(ico)} ${label}</button>`).join('')}</nav>
       ${state.gameError ? note(state.gameError, 'problem') : ''}
       ${state.panel === 'history' ? historyView(state) : state.panel === 'messages' ? adminMessages(state)
-        : state.gameReady ? adminRound(state) : '<p class="loading" role="status">Đang tải ván chơi…</p>'}
+        : state.gameReady ? adminRound(state) : '<p class="loading connecting" role="status">Đang tải ván chơi…</p>'}
     </main>`;
 }

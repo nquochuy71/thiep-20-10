@@ -1,3 +1,4 @@
+import { applyMark, cellClass, matchesMarks } from './marks.js';
 import {
   createIcons, ArrowLeft, ArrowRight, ArrowUpRight, Bell, Check, ChevronRight, CircleAlert, CircleCheck,
   Dices, Flower2, Headphones, Info, LayoutDashboard, LockKeyhole, LogOut, Menu, Music2, Pause, Play, Plus, RotateCw,
@@ -38,7 +39,7 @@ const state = {
   roundHistory: [], historyReady: false, historyError: '',
   reactionSending: false, availableOnly: false, ticketQuery: '',
   numberAudio: false, backgroundMusic: false,
-  newRoundDraft: {}, timingDraft: {}, messageDraft: '', markUpdates: new Set(),
+  newRoundDraft: {}, timingDraft: {}, messageDraft: '', markUpdates: new Map(),
 };
 
 let previousMarkup = '';
@@ -49,6 +50,10 @@ let gameRevision = 0;
 let gameRequest = null;
 let refreshAgain = false;
 let refreshTimer;
+let markRevision = 0;
+let lastRoundSync = -Infinity;
+let subscribed = false;
+let refreshMenu;
 let historyRequest = null;
 import { watchWheelLink } from '../wheel/menu.js';
 let realtimeChannel = null;
@@ -249,6 +254,7 @@ function confirmAction(title, description, label, action, danger = false) {
 }
 
 function stopRealtime() {
+  subscribed = false;
   realtimeKey = '';
   if (realtimeChannel) void api.supabase.removeChannel(realtimeChannel);
   if (broadcastChannel) void api.supabase.removeChannel(broadcastChannel);
@@ -275,7 +281,7 @@ function watchRound() {
   stopRealtime();
   realtimeKey = key;
 
-  const refresh = () => queueRefresh();
+  const refresh = () => { if (realtimeKey === key) queueRefresh(); };
   // Include a unique topic because Supabase removes the previous channel asynchronously.
   let channel = api.supabase.channel(`tet-loto-ui-${++realtimeVersion}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'loto_sessions' }, refresh)
@@ -290,7 +296,9 @@ function watchRound() {
       if (event.event_type === 'ticket_selected' || event.event_type === 'ticket_released') refresh();
     });
     if (!isAdmin()) {
-      channel = channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'loto_session_tickets', filter }, refresh);
+      channel = channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'loto_session_tickets', filter }, ({new: row}) => {
+        if (!matchesMarks(state.ticket?.selection, state.markUpdates, row)) refresh();
+      });
     }
     const receive = (kind) => ({ payload }) => {
       if (inGame() && realtimeKey === key) receiveBroadcast(kind, payload);
@@ -304,14 +312,19 @@ function watchRound() {
     }).catch(() => { /* The game still follows its authoritative state. */ });
   }
   realtimeChannel = channel.subscribe((status) => {
-    if (status === 'SUBSCRIBED' && realtimeKey === key) refresh();
+    if (realtimeChannel !== channel || realtimeKey !== key) return;
+    subscribed = status === 'SUBSCRIBED';
+    if (subscribed && !gameRequest) refresh();
   });
 }
 
-function queueRefresh(delay = 110) {
-  if (!inGame()) return;
+function queueRefresh(delay = 80) {
+  if (!inGame() || document.hidden || (delay && refreshTimer)) return;
   clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(() => void refreshGame(), delay);
+  refreshTimer = setTimeout(() => {
+    refreshTimer = null;
+    if (!document.hidden) void refreshGame();
+  }, delay);
 }
 
 function reactToSnapshot(snapshot) {
@@ -353,12 +366,16 @@ function refreshGame() {
     refreshAgain = true;
     return gameRequest;
   }
+  clearTimeout(refreshTimer);
+  refreshTimer = null;
   const revision = gameRevision;
   gameRequest = (async () => {
     do {
       refreshAgain = false;
       try {
+        const marksAtStart = markRevision;
         const snapshot = await api.loadRound({
+          previousTicket: state.ticket?.ticket_id,
           isAdmin: isAdmin(), profileId: state.profile.id, gameId: lotoGame()?.id, previousRound: state.round?.id,
         });
         if (!inGame() || revision !== gameRevision) return;
@@ -372,7 +389,15 @@ function refreshGame() {
           seenBroadcasts.clear();
           clearRoundEffects();
         }
-        if (state.ticket?.selection?.id !== snapshot.ticket?.selection?.id) state.markUpdates = new Set();
+        lastRoundSync = performance.now();
+        if (changedRound || state.ticket?.selection?.id !== snapshot.ticket?.selection?.id
+            || state.ticket?.selection?.mark_mode !== snapshot.ticket?.selection?.mark_mode) {
+          state.markUpdates = new Map();
+        } else if (marksAtStart !== markRevision && snapshot.ticket) {
+          // A mark completed after this read began. Never revert it with an older snapshot.
+          snapshot.ticket.selection.marked_numbers = state.ticket.selection.marked_numbers;
+          refreshAgain = true;
+        }
         if (snapshot.permission?.can_send_reactions === false && dialog.querySelector('.reaction-picker')) hideDialog();
         reactToSnapshot(snapshot);
         Object.assign(state, snapshot, { gameReady: true, gameError: '' });
@@ -439,9 +464,10 @@ function routeChanged({ focus = false } = {}) {
   }
   if (inGame()) {
     watchRound();
-    void refreshGame();
+    if (!state.gameReady || state.gameError || performance.now() - lastRoundSync > 1800) void refreshGame();
     if (state.route === 'history') void refreshHistory();
   } else {
+    if (previous !== 'lobby') refreshMenu?.();
     stopNumberAudio();
     gameRevision += 1;
     clearTimeout(refreshTimer);
@@ -449,6 +475,9 @@ function routeChanged({ focus = false } = {}) {
     seenBroadcasts.clear();
     state.waitingHints = [];
     state.round = null;
+    state.ticket = null;
+    state.markUpdates = new Map();
+    refreshTimer = null;
     state.gameReady = false;
   }
   paint();
@@ -471,14 +500,21 @@ async function startGame() {
   try {
     const session = await guardProtectedPage({ needsAccess: true });
     if (!session) return;
-    const { profile, games } = await api.loadAccount(session.userId);
-    watchWheelLink(() => state.route === 'lobby', (visible, access) => {
-      if (visible === state.wheelVisible && state.bau === access.bau && state.loto === access.loto) return;
+    refreshMenu = watchWheelLink(() => state.ready ? state.route === 'lobby' : readRoute() === 'lobby', (visible, access) => {
+      if (!state.menuError && visible === state.wheelVisible && state.bau === access.bau
+          && state.draw === access.draw && state.tien_len === access.tien_len && state.loto === access.loto) return;
+      state.menuError = false;
       state.bau = access.bau;
+      state.draw = access.draw;
+      state.tien_len = access.tien_len;
       state.loto = access.loto;
       state.wheelVisible = visible;
       if (state.ready) paint();
+    }, () => {
+      state.menuError = true;
+      if (state.ready) paint();
     });
+    const { profile, games } = await api.loadAccount(session.userId);
     if (!profile?.is_active) {
       state.authError = 'Chưa xác nhận được quyền chơi của tài khoản.';
       state.ready = true;
@@ -531,30 +567,59 @@ function pickTicket(id) {
   else void change();
 }
 
+// Keep the same button (and focus) while a mark is being saved.
+function paintMark(number) {
+  if (state.route !== 'ticket' || !state.ticket) return;
+  const control = app.querySelector(`[data-focus="mark-${number}"]`);
+  if (!control) return;
+  const selection = state.ticket.selection;
+  const marked = state.markUpdates.get(number) ?? Boolean(selection.marked_numbers?.includes(number));
+  const latest = state.round.last_drawn_number === number;
+  control.className = cellClass(selection.mark_mode,marked,state.round.drawn_numbers.includes(number),latest);
+  control.setAttribute('aria-busy',String(state.markUpdates.has(number)));
+  control.setAttribute('aria-pressed',String(marked));
+  if (marked && !control.querySelector('svg')) {
+    control.insertAdjacentHTML('beforeend',icon('check'));
+    createIcons({icons:{Check},root:control});
+  } else if (!marked) control.querySelector('svg')?.remove();
+}
+
 async function toggleNumber(number, control) {
   const selection = state.ticket?.selection;
   const marked = selection?.marked_numbers?.includes(number);
   if (!['manual', 'blind'].includes(selection?.mark_mode) || state.markUpdates.has(number)) return;
   if (!state.round?.drawn_numbers.includes(number)) {
     if (selection.mark_mode === 'blind') {
+      drawAnnouncer.textContent = `Số ${number} chưa được gọi.`;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       const animation = control.animate([{ backgroundColor: '#ef7567' }, { backgroundColor: '#ffe2d9' }, {}], { duration: 450 });
       void animation.finished.catch(() => {});
-      drawAnnouncer.textContent = `Số ${number} chưa được gọi.`;
     }
     return;
   }
   const pending = state.markUpdates;
-  pending.add(number);
-  control.setAttribute('aria-busy', 'true');
+  pending.set(number,!marked);
+  paintMark(number);
   try {
-    await api.markCell(selection.id, number, !marked);
-    await refreshGame();
+    const result = await api.markCell(selection.id, number, !marked);
+    if (state.markUpdates !== pending) return;
+    const row = Array.isArray(result) ? result[0] : result;
+    if (row?.id !== selection.id || !Array.isArray(row.marked_numbers)) {
+      await refreshGame();
+      return;
+    }
+    markRevision++;
+    applyMark(state.ticket.selection, number, row.marked_numbers.includes(number));
   } catch (error) {
-    if (state.markUpdates === pending) toast(friendlyError(error, 'Chưa đánh dấu được số này.'), 'error');
+    if (state.markUpdates === pending) {
+      toast(friendlyError(error, 'Chưa đánh dấu được số này.'), 'error');
+      queueRefresh(0);
+    }
   } finally {
     pending.delete(number);
-    if (pending === state.markUpdates) {
-      app.querySelector(`[data-focus="mark-${number}"]`)?.setAttribute('aria-busy', 'false');
+    if (pending === state.markUpdates && state.route === 'ticket') {
+      paintMark(number);
+      previousMarkup = playerView(state);
     }
   }
 }
@@ -611,6 +676,11 @@ document.addEventListener('click', (event) => {
     case 'refresh':
       void refreshGame();
       break;
+    case 'retry-menu':
+      state.menuError = false;
+      paint();
+      refreshMenu();
+      break;
     case 'retry-history':
       state.historyError = '';
       state.historyReady = false;
@@ -634,7 +704,7 @@ document.addEventListener('click', (event) => {
       const holder = state.board.find((entry) => String(entry.selection_id) === id);
       if (!holder?.can_revoke) return;
       confirmAction(`Thu hồi phiếu ${twoDigits(holder.ticket_number)} của ${holder.display_name}?`,
-        'Người này sẽ rời danh sách tham gia ván và bị khóa quyền chọn phiếu đến khi quản trị viên mở lại trong mục Người chơi.',
+        'Người này sẽ rời ván và bị khóa quyền chọn phiếu. Bạn có thể cấp lại quyền trong Quản trị tài khoản.',
         'Thu hồi và khóa quyền', () => perform(() => api.revokeParticipantTicket(round.id, holder.selection_id), {
           success: 'Đã thu hồi phiếu và khóa quyền chọn.',
           fallback: 'Chưa thu hồi được phiếu. Hãy thử lại.',
@@ -833,14 +903,21 @@ dialog.addEventListener('click', (event) => {
   const bounds = dialog.getBoundingClientRect();
   if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) hideDialog();
 });
-window.addEventListener('hashchange', () => routeChanged({ focus: true }));
-window.addEventListener('popstate', () => routeChanged({ focus: true }));
+function onNavigation() {
+  if (state.route !== readRoute()) routeChanged({ focus: true });
+}
+window.addEventListener('hashchange', onNavigation);
+window.addEventListener('popstate', onNavigation);
 window.addEventListener('online', () => queueRefresh(0));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopNumberAudio();
   else queueRefresh(0);
 });
-setInterval(() => { if (!document.hidden && inGame()) queueRefresh(0); }, 4000);
+// Keep the short fallback when disconnected. Presence still needs periodic updates.
+setInterval(() => {
+  const interval = subscribed && !state.gameError ? 12000 : 4000;
+  if (!gameRequest && performance.now() - lastRoundSync >= interval) queueRefresh(0);
+}, 1000);
 
 window.addEventListener('thiep-session-expired', () => {
   identityRevision += 1;

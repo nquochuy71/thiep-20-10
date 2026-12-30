@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#063f39">
+  <title>Rút thăm may mắn · Trò chơi Tết</title>
+  <link rel="stylesheet" href="/src/rut-tham/style.css">
+</head>
+<body>
+<header class="top-bar"><div class="top-bar-inner">
+  <a class="icon-button back-link" href="/tro-choi-tet" aria-label="Sảnh trò chơi"><i data-lucide="arrow-left"></i></a>
+  <span class="top-brand"><span class="brand-mark"><i data-lucide="flower-2"></i></span>Rút thăm may mắn</span>
+  <div class="top-right"><button class="icon-button" id="help" aria-label="Cách chơi" aria-haspopup="dialog"><i data-lucide="circle-help"></i></button></div>
+</div></header>
+<main>
+  <div id="notice" role="status"><span class="connecting">Đang mở túi xu…</span></div>
+  <button id="retry" hidden><i data-lucide="refresh-cw"></i> Kiểm tra lại</button>
+  <div id="game" hidden>
+    <section class="board" aria-labelledby="title">
+      <div class="ledger">
+        <span><i data-lucide="coins"></i> <b id="balance"></b> xu</span>
+        <span>Đã rút <b id="draws"></b> lượt</span>
+      </div>
+      <div id="scene">
+        <h1 id="title">Chọn bao lì xì</h1>
+        <p id="hint">Ba bao có cơ hội trúng như nhau.</p>
+        <div id="packets" role="group" aria-label="Chọn một bao">
+          <button aria-pressed="false" aria-label="Bao Phúc"><img src="/src/rut-tham/packet.svg" alt="" draggable="false"><span>Phúc</span><i data-lucide="check"></i></button>
+          <button aria-pressed="true" aria-label="Bao Lộc"><img src="/src/rut-tham/packet.svg" alt="" draggable="false"><span>Lộc</span><i data-lucide="check"></i></button>
+          <button aria-pressed="false" aria-label="Bao Thọ"><img src="/src/rut-tham/packet.svg" alt="" draggable="false"><span>Thọ</span><i data-lucide="check"></i></button>
+        </div>
+        <div id="result" hidden>
+          <img src="/src/rut-tham/gift.svg" width="160" height="160" alt="">
+          <strong id="amount"></strong>
+          <p id="outcome"></p>
+        </div>
+      </div>
+      <div id="controls">
+        <button id="action" class="gold" disabled></button>
+        <p id="caption"></p>
+      </div>
+      <div id="announce" role="status" class="sr-only"></div>
+    </section>
+    <section class="info" aria-label="Thông tin rút thăm">
+      <div class="tabs">
+        <button id="prizeTab" aria-pressed="true" aria-controls="prizes"><i data-lucide="trophy"></i>Bảng thưởng</button>
+        <button id="logTab" aria-pressed="false" aria-controls="log"><i data-lucide="history"></i>Lịch sử</button>
+      </div>
+      <div id="prizes">
+        <div class="columns"><span>Nhận được</span><span>Xác suất</span><span>Sau phí</span></div>
+        <ul id="odds"></ul>
+      </div>
+      <div id="log" hidden><p>10 giao dịch gần nhất</p><ol id="history"></ol></div>
+    </section>
+  </div>
+  <p class="footnote">Xu chỉ dùng trong trò chơi này, không quy đổi thành tiền.</p>
+</main>
+<dialog id="guide" aria-labelledby="rules">
+  <h2 id="rules">Cách rút thăm</h2>
+  <p>Bạn bắt đầu với <b>50 xu</b>. Chạm vào Phúc, Lộc hoặc Thọ để chọn bao. Chỉ khi bấm nút mở bao, bạn mới trả <b>5 xu</b>.</p>
+  <p>Mỗi lượt nhận từ 1 đến 50 xu. Ví dụ, nếu nhận 2 xu thì số dư giảm 3 xu. Nếu nhận 10 xu thì số dư tăng 5 xu.</p>
+  <p>Cả ba bao đều dùng chung bảng xác suất. Mỗi lượt được rút ngẫu nhiên và độc lập trên máy chủ.</p>
+  <p>Khi còn dưới 5 xu, bạn có thể nhận thêm 15 xu một lần mỗi ngày. Lượt nhận mới tính từ 0 giờ Việt Nam.</p>
+  <form method="dialog"><button class="gold">Đã hiểu</button></form>
+</dialog>
+<script type="module" src="/src/rut-tham/main.js"></script>
+</body>
+</html>

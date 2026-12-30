@@ -5,9 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#073f39">
   <title>Bầu cua tôm cá · Trò chơi Tết</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/src/bau-cua/style.css">
 </head>
 <body>
@@ -20,11 +17,11 @@
   </div>
 </div></header>
 <main>
-  <div id="connection" role="status">Đang vào bàn…</div>
+  <div id="connection" class="connecting" role="status">Đang vào bàn…</div>
   <div id="game" hidden>
     <div class="tabs">
-      <button id="solo">Chơi một mình</button>
-      <button id="shared">Bàn chung <span id="online" hidden>Đang mở</span></button>
+      <button id="solo"><i data-lucide="user-round"></i>Chơi một mình</button>
+      <button id="shared"><i data-lucide="users-round"></i>Bàn chung <span id="online" hidden title="Đang mở">Đang mở</span></button>
     </div>
     <section id="waiting" hidden>
       <div class="festival-hero"><span class="eyebrow">Bầu cua tôm cá</span><h1>Bàn chung</h1>
@@ -43,7 +40,7 @@
       <section class="play">
         <div id="tiles" aria-label="Sáu linh vật"></div>
         <div id="tools">
-          <div class="bar"><b>Chọn mức điểm</b><span id="sum"></span></div>
+          <div class="bar"><b>Điểm mỗi lần chạm</b><span id="sum" role="status"></span></div>
           <div class="chips" aria-label="Điểm mỗi lần chạm"></div>
           <div class="edits">
             <button id="undo"><i data-lucide="undo-2"></i>Hoàn tác</button>
@@ -59,12 +56,12 @@
         </div>
       </section>
       <section class="stats">
-        <details id="ranking" open><summary>Bảng điểm <span id="ready"></span></summary><ol id="scores"></ol></details>
-        <details open><summary>Lịch sử gần đây</summary><div id="history"></div></details>
+        <details id="ranking" open><summary><i data-lucide="trophy"></i>Bảng điểm <span id="ready"></span></summary><ol id="scores"></ol></details>
+        <details open><summary><i data-lucide="history"></i>Lịch sử gần đây</summary><div id="history"></div></details>
         <button id="leave"></button>
       </section>
     </div>
-    <p class="footnote">Điểm vui, không quy đổi thành tiền.</p>
+    <p class="footnote">Điểm chỉ dùng để chơi, không quy đổi thành tiền.</p>
   </div>
 </main>
 <dialog id="guide" aria-labelledby="guide-title">
