@@ -15,18 +15,24 @@ export function canPlayRoundVoice(round) {
 }
 
 export function voiceRevealAt(call) {
-  if (!call?.starts_at || !Array.isArray(call.schedule) || !call.schedule.length) return null;
-  const catalog = (call.bank === 2 ? chantClips : legacyClips)[call.voice];
+  if (!call?.starts_at) return null;
+  if (call.bank !== 2) {
+    const length = call.repeats * call.duration_ms + (call.repeats - 1) * call.gap_ms;
+    const end = Date.parse(call.starts_at) + length;
+    return length > 0 && Number.isFinite(end) ? new Date(end).toISOString() : null;
+  }
+  if (!Array.isArray(call.schedule) || !call.schedule.length) return null;
+  const catalog = chantClips[call.voice];
   const [clipIndex, offset] = call.schedule.at(-1) ?? [];
   const clip = catalog?.[clipIndex];
   const timestamp = Date.parse(call.starts_at) + Number(offset) + Number(clip?.[1]);
   return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
 }
 
-function fetchBank(bank, voice) {
+function fetchBank(bank, voice, priority = 'auto') {
   const key = bank === 'rhyme-so' ? `rhyme-so/${voice}` : `v${bank}/${voice}`;
   if (!banks.has(key)) {
-    const loading = fetch(`/loto-voice/${key}.mp3`)
+    const loading = fetch(`/loto-voice/${key}.mp3`, { priority })
       .then((response) => {
         if (!response.ok) throw new Error('voice_asset_unavailable');
         return response.arrayBuffer();
@@ -59,7 +65,23 @@ export function stopNumberAudio() {
   scheduled.clear();
 }
 
+let preloadVersion = 0;
+
+// Keep the current call ahead of speculative downloads on mobile connections.
+async function preloadVoices(bank, version) {
+  if (navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType)) return;
+  const clips = bank === 2 ? chantClips : legacyClips;
+  for (const group of bank === 2 ? [bank, 'rhyme-so'] : [bank]) {
+    for (let voice = 0; voice < clips.length; voice++) {
+      if (version !== preloadVersion || !enabled || document.hidden) return;
+      try { await fetchBank(group, voice, 'low'); }
+      catch { return; }
+    }
+  }
+}
+
 export async function setNumberAudio(enabledNext, bank = 2) {
+  const version = ++preloadVersion;
   if (!enabledNext) {
     enabled = false;
     stopNumberAudio();
@@ -71,11 +93,7 @@ export async function setNumberAudio(enabledNext, bank = 2) {
   await context.resume();
   enabled = context.state === 'running';
   if (!enabled) throw new Error('voice_not_supported');
-  const clips = bank === 2 ? chantClips : legacyClips;
-  clips.forEach((_, voice) => {
-    void fetchBank(bank, voice).catch(() => {});
-    if (bank === 2) void fetchBank('rhyme-so', voice).catch(() => {});
-  });
+  setTimeout(() => { void preloadVoices(bank, version); }, 500);
   return true;
 }
 

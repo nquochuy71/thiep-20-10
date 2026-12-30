@@ -1,3 +1,4 @@
+import { bounded } from '../tet-games/network.js';
 import { supabase } from '../../utils/supabase.ts';
 import { guardProtectedPage } from '../auth/client.js';
 import { draw, randomColors, celebrate } from './art.js';
@@ -13,6 +14,8 @@ const canvas = document.querySelector('canvas');
 const buttons = [...document.querySelectorAll('#actions button')];
 let state, draft, frame, offset, loading, busy, live;
 let lastSync = 0;
+let tickTimer;
+let disconnected = false;
 let queued = false;
 let templatesRequest = 0;
 let drawnWheel;
@@ -85,8 +88,8 @@ $('hub').onclick = () => $('spin').click();
 async function setup() {
   notice('Đang mở thư viện…');
   void listTemplates();
-  const {data, error} = await supabase.from('profiles').select('id,display_name,username,can_wheel,can_spin')
-    .eq('is_active',true).neq('id',session.userId).order('username');
+  const {data, error} = await bounded(supabase.from('profiles').select('id,display_name,username,can_wheel,can_spin')
+    .eq('is_active',true).neq('id',session.userId).order('username'));
   if (state?.room) return;
   if (error) {
     state = null;
@@ -160,6 +163,7 @@ function resetForm(template) {
   $('error').textContent = '';
   selected = template;
   form.reset();
+  for (const box of viewers()) box.disabled = false;
   form.querySelector('h1').textContent = template ? 'Sửa vòng quay' : 'Tạo vòng quay';
   const config = template?.config;
   const {duration,speed} = motionSettings(config);
@@ -194,7 +198,7 @@ function resetForm(template) {
 
 async function listTemplates() {
   const request = ++templatesRequest;
-  const {data,error} = await supabase.from('wheel_templates').select('*').order('updated_at',{ascending:false});
+  const {data,error} = await bounded(supabase.from('wheel_templates').select('*').order('updated_at',{ascending:false}));
   if (request !== templatesRequest) return;
   const list = $('templates');
   $('total').textContent = data?.length ?? '';
@@ -244,8 +248,8 @@ async function listTemplates() {
     remove.onclick = async () => {
       if (saving || !await confirmAction('Xóa vòng quay?', '“'+item.config.title+'” sẽ bị xóa khỏi thư viện.', 'Xóa')) return;
       remove.disabled = true;
-      const result = await supabase.from('wheel_templates').delete().eq('id',item.id)
-        .eq('updated_at',item.updated_at).select('id').single();
+      const result = await bounded(supabase.from('wheel_templates').delete().eq('id',item.id)
+        .eq('updated_at',item.updated_at).select('id').single());
       $('libraryFeedback').textContent = result.error ? 'Không xóa được. Vui lòng kiểm tra lại danh sách.' : 'Đã xóa “'+item.config.title+'”.';
 
       await listTemplates();
@@ -300,8 +304,17 @@ function filterPeople() {
 }
 function updateCounts() {
   const people = viewers();
-  const shown = people.filter(box=>!box.parentElement.hidden);
-  $('noMatches').hidden = !people.length || shown.length > 0;
+  for (const box of people) {
+    const forced = box.value === $('spinner').value;
+    if (forced && !box.disabled) {
+      box.dataset.manual = String(box.checked);
+      box.checked = true;
+    } else if (!forced && box.disabled) box.checked = box.dataset.manual === 'true';
+    box.disabled = forced;
+  }
+  const visible = people.filter(box=>!box.parentElement.hidden);
+  $('noMatches').hidden = !people.length || visible.length > 0;
+  const shown = visible.filter(box=>!box.disabled);
   const checked = shown.filter(box=>box.checked).length;
   $('all').disabled = !shown.length;
   $('all').checked = checked > 0 && checked === shown.length;
@@ -324,7 +337,7 @@ $('jump').onclick = () => {
 form.onkeydown = event => {
   if (event.target.type === 'search' && event.key === 'Enter') {
     event.preventDefault();
-    $('search').blur();
+    event.target.blur();
   }
 };
 form.oninput = event => {
@@ -350,7 +363,7 @@ form.onchange = event => {
 };
 const viewers = () => [...$('audience').querySelectorAll('input')];
 $('all').onchange = () => viewers().forEach(box => {
-  if (!box.parentElement.hidden) box.checked = $('all').checked;
+  if (!box.disabled && !box.parentElement.hidden) box.checked = $('all').checked;
 });
 form.onsubmit = async event => {
   event.preventDefault();
@@ -378,7 +391,7 @@ form.onsubmit = async event => {
   const table = supabase.from('wheel_templates');
   const query = selected ? table.update({config}).eq('id',selected.id).eq('updated_at',selected.updated_at)
     : table.insert({config});
-  const {data,error} = await query.select('*').single();
+  const {data,error} = await bounded(query.select('*').single()).catch(error=>({error}));
   saving = $('save').disabled = false;
   $('save').removeAttribute('aria-busy');
   form.inert = false;
@@ -387,7 +400,7 @@ form.onsubmit = async event => {
     void listTemplates();
     return;
   }
-  if (state.room) return;
+  if (!state || state.room) return;
   selected = data;
   void listTemplates();
   dirty = false;
@@ -410,6 +423,8 @@ $('edit').onclick = () => {
 };
 
 function stage(room, badge) {
+  const entering = $('stage').hidden;
+  $('spinProgress').hidden = true;
   $('library').hidden = true;
   form.hidden = true;
   $('stage').hidden = false;
@@ -418,8 +433,11 @@ function stage(room, badge) {
   const {duration,speed} = motionSettings(room);
   $('timing').hidden = Boolean(room.start);
   $('timing').textContent = duration+' giây · '+speedLabel(speed);
-  $('heading').focus({preventScroll:true});
-  document.querySelector('details').open = false;
+  if (entering) {
+    $('heading').focus({preventScroll:true});
+    document.querySelector('details').open = false;
+    window.scrollTo(0,0);
+  }
   canvas.style.transform = '';
   const key = JSON.stringify([room.labels, room.colors]);
   const redraw = drawnWheel !== key;
@@ -427,10 +445,7 @@ function stage(room, badge) {
   drawnWheel = key;
   const list = document.querySelector('ol');
   list.querySelector('.winner')?.classList.remove('winner');
-  if (!redraw) {
-    window.scrollTo(0,0);
-    return;
-  }
+  if (!redraw) return;
   list.replaceChildren();
   document.querySelector('summary').textContent = 'Danh sách '+room.labels.length+' ô';
   room.labels.forEach((label,i) => {
@@ -439,11 +454,11 @@ function stage(room, badge) {
     li.style.setProperty('--color',room.colors[i]);
     list.append(li);
   });
-  window.scrollTo(0,0);
 }
 
 function render() {
   cancelAnimationFrame(frame);
+  clearTimeout(tickTimer);
   canvas.style.willChange = '';
   document.querySelector('.party')?.remove();
   const {room,admin} = state;
@@ -468,11 +483,17 @@ function render() {
   const {durationMs,stopDegrees} = spinMotion(room);
   status.textContent = 'Chuẩn bị quay…';
   if (!reduced) canvas.style.willChange = 'transform';
+  const progress = $('spinProgress');
+  const bar = progress.querySelector('i');
+  const label = progress.querySelector('span');
+  let lastSecond;
+  let elapsed = -Infinity;
   function tick() {
-    const elapsed = now() - room.start;
+    elapsed = Math.max(elapsed, now() - room.start);
     const t = Math.min(1, Math.max(0, elapsed/durationMs));
     if (!reduced || t === 1) canvas.style.transform = 'rotate('+stopDegrees*spinProgress(t)+'deg)';
     if (t === 1) {
+      progress.hidden = true;
       canvas.style.willChange = '';
       status.textContent = 'Chúc mừng! · Ô '+(room.winner+1);
       const result = document.createElement('strong');
@@ -483,7 +504,15 @@ function render() {
       if (elapsed < durationMs + 2000) celebrate();
     } else {
       if (t && status.textContent !== 'Đang quay…') status.textContent = 'Đang quay…';
-      frame = requestAnimationFrame(tick);
+      const remaining = Math.ceil((durationMs-Math.max(0,elapsed))/1000);
+      if (lastSecond !== remaining) {
+        lastSecond = remaining;
+        progress.hidden = false;
+        label.textContent = remaining+'s';
+      }
+      bar.style.transform = 'scaleX('+t+')';
+      if (reduced || elapsed < -40) tickTimer = setTimeout(tick, elapsed < 0 ? -elapsed : Math.min(250,durationMs-elapsed));
+      else frame = requestAnimationFrame(tick);
     }
   }
   tick();
@@ -502,21 +531,24 @@ async function sync(op = 'read') {
   }
   const start = performance.now();
   try {
-    const {data,error} = await supabase.rpc('lucky_wheel',{
+    const {data,error} = await bounded(supabase.rpc('lucky_wheel',{
       op,expected:state?.revision ?? null,config:op === 'publish' ? draft : null
-    });
+    }));
     if (error) throw error;
     if (state && data.revision < state.revision) return;
     lastSync = performance.now();
-    notice();
+    if (disconnected || !state || write) notice();
+    disconnected = false;
     const sample = data.now - (start + lastSync)/2;
     if (offset == null || lastSync-start < 500) offset = sample;
     if (state && state.revision === data.revision && state.admin === data.admin &&
         Boolean(data.room) === Boolean(state.room) && state.room?.canSpin === data.room?.canSpin) return;
+    const editing = state?.admin && data.admin && !data.room && !state.room && (draft || !form.hidden);
     state = data;
-    render();
+    if (!editing) render();
   } catch (error) {
     if (error.message === 'inactive') return location.replace('/');
+    disconnected = true;
     notice(write ? 'Chưa thực hiện được. Hãy kiểm tra lại trạng thái vòng quay.' : 'Mất kết nối. Đang đồng bộ lại…');
     if (write) setTimeout(refresh,2000);
   } finally {
@@ -525,12 +557,13 @@ async function sync(op = 'read') {
       $(op).removeAttribute('aria-busy');
       $('hub').disabled = false;
       buttons.forEach(button => { button.disabled = false; });
+      if (queued && !loading) { queued = false; refresh(); }
     }
   }
 }
 function refresh() {
   if (document.hidden) return;
-  if (loading) { queued = true; return; }
+  if (loading || busy) { queued = true; return; }
   loading = sync().finally(() => {
     loading = null;
     if (queued) { queued = false; refresh(); }
@@ -560,7 +593,7 @@ async function boot() {
   window.addEventListener('online',refresh);
   window.addEventListener('pageshow',event => { if (event.persisted) refresh(); });
   setInterval(() => {
-    if (!busy && !loading && performance.now()-lastSync > (live ? 10000 : 1200)) refresh();
+    if (!busy && !loading && performance.now()-lastSync > (disconnected ? 4000 : live ? 10000 : 1200)) refresh();
   },700);
 }
 boot().catch(() => notice('Không kết nối được. Hãy tải lại trang.'));

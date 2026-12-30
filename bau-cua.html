@@ -21,14 +21,14 @@
   <div id="game" hidden>
     <div class="tabs">
       <button id="solo"><i data-lucide="user-round"></i>Chơi một mình</button>
-      <button id="shared"><i data-lucide="users-round"></i>Bàn chung <span id="online" hidden title="Đang mở">Đang mở</span></button>
+      <button id="shared" disabled><i data-lucide="users-round"></i>Bàn chung <span id="online" hidden title="Đang mở">Đang mở</span></button>
     </div>
     <section id="waiting" hidden>
       <div class="festival-hero"><span class="eyebrow">Bầu cua tôm cá</span><h1>Bàn chung</h1>
         <p id="welcome"></p><img src="/src/bau-cua/cua.svg" alt=""></div>
       <button id="open" class="primary">Mở bàn chung</button>
     </section>
-    <div id="room">
+    <div id="room" hidden>
       <section id="arena">
         <div class="bar"><b id="round"></b><span class="bank"><i data-lucide="coins"></i><b id="points"></b> điểm</span></div>
         <div class="tray" aria-hidden="true">
@@ -40,7 +40,10 @@
       <section class="play">
         <div id="tiles" aria-label="Sáu linh vật"></div>
         <div id="tools">
-          <div class="bar"><b>Điểm mỗi lần chạm</b><span id="sum" role="status"></span></div>
+          <div class="bar"><div class="adjust" role="group" aria-label="Thao tác khi chạm linh vật">
+            <button id="plus" aria-pressed="true">+ Thêm</button>
+            <button id="minus" aria-pressed="false">− Bớt</button>
+          </div><span id="sum" role="status"></span></div>
           <div class="chips" aria-label="Điểm mỗi lần chạm"></div>
           <div class="edits">
             <button id="undo"><i data-lucide="undo-2"></i>Hoàn tác</button>

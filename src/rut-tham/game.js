@@ -20,3 +20,14 @@ export function prizeTitle({reward, fee}) {
   if (reward === fee) return 'Vừa đủ hoàn phí';
   return 'Lộc nhỏ đầu năm';
 }
+
+export function bonusTime(ms) {
+  const minutes = Math.ceil(Math.max(0, ms) / 60000);
+  const hours = Math.floor(minutes / 60);
+  if (!minutes) return 'Đang kiểm tra quà…';
+  return 'Quà tiếp sức sau ' + (hours ? hours+' giờ' : '') + (minutes % 60 ? (hours ? ' ' : '') + minutes % 60+' phút' : '');
+}
+
+export function receiptBalance({ balance, reward, fee }) {
+  return 'Số dư lượt này · ' + (balance - reward + fee) + ' → ' + balance + ' xu';
+}

@@ -1,3 +1,4 @@
+import { bounded } from './network.js';
 import { supabase } from '../../utils/supabase.ts';
 import { voiceRevealAt } from './number-audio.js';
 
@@ -10,66 +11,29 @@ function value(result) {
 
 export async function loadAccount(userId) {
   const [profile, games] = await Promise.all([
-    supabase.from('profiles').select('id, username, display_name, role, is_active').eq('id', userId).maybeSingle(),
-    supabase.from('games').select('id, code, name, status').order('sort_order'),
+    bounded(supabase.from('profiles').select('id, username, display_name, role, is_active').eq('id', userId).maybeSingle()),
+    bounded(supabase.from('games').select('id, code, name, status').order('sort_order')),
   ]);
   return { profile: value(profile), games: value(games) };
 }
 
 async function rpc(name, args) {
-  return value(await supabase.rpc(name, args));
+  return value(await bounded(supabase.rpc(name, args)));
 }
 
-export async function loadRound({ isAdmin, profileId, gameId, previousRound, previousTicket }) {
-  const [roundsResult, permissionResult] = await Promise.all([
-    supabase.from('loto_sessions')
-      .select('id, session_code, title, status, created_at, started_at, finished_at, draw_interval_ms, auto_draw_enabled, allow_multiple_winners, total_drawn, drawn_numbers, last_drawn_number, winner_summary, background_music_enabled, background_music_volume')
-      .order('id', { ascending: false }).limit(24),
-    isAdmin || gameId == null ? null : supabase.from('user_game_permissions')
-      .select('can_access, can_pick_ticket, can_send_reactions, can_change_mark_mode')
-      .eq('user_id', profileId).eq('game_id', gameId).maybeSingle(),
-  ]);
-  const rounds = value(roundsResult);
-  const permission = isAdmin ? null : (permissionResult && value(permissionResult))
-    ?? { can_access: false, can_pick_ticket: false, can_send_reactions: false, can_change_mark_mode: false };
-  const active = rounds.find((round) => round.status === 'playing' || round.status === 'paused');
-  const round = isAdmin
-    ? active ?? rounds.find((item) => item.status === 'waiting') ?? rounds[0]
-    : rounds.find((item) => item.id === previousRound && ['playing', 'paused', 'waiting'].includes(item.status))
-      ?? active ?? rounds.find((item) => item.status === 'waiting') ?? rounds[0];
-
-  const empty = { round: null, permission, covers: [], board: [], unselectedCount: 0, waitingHints: [], ticket: null, roster: [], selectedCount: 0 };
-  if (permission?.can_access === false) return empty;
-  if (!round) {
-    if (isAdmin || permission?.can_access) {
-      const presence = await rpc('loto_room_presence', { p_session_id: null });
-      empty.roster = presence?.players ?? [];
-    }
-    return empty;
-  }
-
-  const args = { p_session_id: round.id };
+export async function loadRound({ catalog }) {
   const requestedAt = performance.now();
-  const liveRequest = rpc('loto_live_status', args).then((live) => ({
-    live, sampleMs: (requestedAt + performance.now()) / 2,
-  }));
-  // Warm the known ticket alongside the catalog, but let the catalog decide ownership.
-  const known = previousRound === round.id ? previousTicket : null;
-  const detail = id => rpc('loto_ticket_detail', { ...args, p_ticket_id: id });
-  const [covers, participants, { live, sampleMs }, presence, cached] = await Promise.all([
-    isAdmin ? [] : rpc('loto_ticket_catalog', args),
-    isAdmin ? rpc('admin_loto_participants', args) : null,
-    liveRequest,
-    rpc('loto_room_presence', args),
-    known ? detail(known).catch(() => null) : null,
-  ]);
-  const mine = covers.find((cover) => cover.is_mine);
-  const ticket = !mine ? null : cached && mine.ticket_id === known ? cached : await detail(mine.ticket_id);
-  if (!live) return empty;
+  const { round, permission, live, ticket, covers, participants, presence } =
+    await rpc('tet_loto_snapshot', { p_catalog: catalog });
+  const sampleMs = (requestedAt + performance.now()) / 2;
+  if (!round || !live) return {
+    round: null, permission, covers: [], board: [], unselectedCount: 0,
+    waitingHints: [], ticket: null, roster: presence?.players ?? [], selectedCount: 0,
+  };
   const { waiting_hints: waitingHints, server_now: serverNow, ...progress } = live;
   if (progress.voice_call) progress.voice_call = { ...progress.voice_call, reveal_at: voiceRevealAt(progress.voice_call) };
   const voiceClock = serverNow ? { serverMs: Date.parse(serverNow), sampleMs } : null;
-  return { round: { ...round, ...progress, voiceClock }, permission, covers, waitingHints: waitingHints ?? [], ticket,
+  return { round: { ...round, ...progress, voiceClock }, permission, covers: covers ?? [], waitingHints: waitingHints ?? [], ticket,
     board: participants?.holders ?? [], unselectedCount: participants?.unselected_count ?? 0,
     roster: presence?.players ?? [], selectedCount: presence?.selected_count ?? 0 };
 }

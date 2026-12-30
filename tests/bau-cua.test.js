@@ -1,3 +1,4 @@
+import { adjustStake } from '../src/bau-cua/game.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { empty, practice, shakeSolo, nextSolo, roll, score } from '../src/bau-cua/game.js';
@@ -36,4 +37,13 @@ test('solo rounds keep the last eight outcomes and replenish only an empty balan
     assert.equal(state.faces,null);
   }
   assert.equal(nextSolo({...state,points:0}).points,20);
+});
+
+test('adjust one animal without changing other stakes or undo history', () => {
+  const draft = [5,10,0,0,0,0];
+  assert.deepEqual(adjustStake(draft,0,-20,15),[0,10,0,0,0,0]);
+  assert.deepEqual(adjustStake(draft,1,-1,15),[5,9,0,0,0,0]);
+  assert.equal(adjustStake(draft,2,1,15),null);
+  assert.equal(adjustStake([95,0,0,0,0,0],0,10,200),null);
+  assert.deepEqual(draft,[5,10,0,0,0,0]);
 });

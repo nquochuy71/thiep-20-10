@@ -1,3 +1,4 @@
+import { receiptBalance, bonusTime } from '../src/rut-tham/game.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { netLabel, nextAction, prizeTitle } from '../src/rut-tham/game.js';
@@ -18,4 +19,11 @@ test('show the actual net change for every tier and for free top-ups', () => {
   for (const [reward,label] of values) assert.equal(netLabel({reward,fee:5}),label);
   assert.equal(netLabel({fee:0,reward:15}),'+15 xu');
   assert.equal(prizeTitle({fee:0,reward:15}),'Quà tiếp sức');
+});
+
+test('receipt shows the change for this operation even if another tab has since played', () => {
+  assert.equal(receiptBalance({balance:55,reward:10,fee:5}), 'Số dư lượt này · 50 → 55 xu');
+  assert.equal(receiptBalance({balance:15,reward:15,fee:0}), 'Số dư lượt này · 0 → 15 xu');
+  assert.equal(bonusTime(3600001), 'Quà tiếp sức sau 1 giờ 1 phút');
+  assert.equal(bonusTime(1), 'Quà tiếp sức sau 1 phút');
 });

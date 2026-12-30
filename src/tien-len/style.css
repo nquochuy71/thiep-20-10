@@ -33,11 +33,41 @@ main { width:min(100%,960px); margin:auto; padding:0 max(12px,env(safe-area-inse
   min-width:0; border-radius:22px; padding:clamp(16px,4.2vw,24px); box-shadow:var(--card-shadow)
 }
 .pair { display:flex; gap:8px }
-.pair input {
-  flex:1; border:1px solid #acbfb6; font-size:1rem; font-weight:700;
-  text-transform:uppercase; letter-spacing:.08em; background:#f6f9f7; padding:8px 12px
+#lobby:has(#setup:not([hidden])) .festival-hero { display:none }
+#setup { font-size:.91rem; gap:11px }
+.line { display:flex; align-items:center; justify-content:space-between; gap:10px }
+#backMode { min-height:44px; font-size:.8rem; padding-inline:11px }
+#total,.ok { color:var(--jade); font-weight:700 }
+#search,#secondsInput { background:#f6faf7; border:1px solid #acc6bc; font-size:16px; padding:9px 12px }
+#secondsInput { width:80px; text-align:center; font-weight:700 }
+#people { max-height:clamp(144px,26svh,270px); overflow:auto; border:1px solid var(--line); border-radius:14px }
+#people label,.option { display:flex; align-items:center; gap:12px; min-height:47px; cursor:pointer; overflow-wrap:anywhere }
+#people label { padding:8px 13px }
+#people label+label { border-top:1px solid var(--line) }
+#people label:has(:checked) { background:#e4f6ed; font-weight:700 }
+#people label:has(:disabled) { opacity:.62; cursor:default }
+#setup input[type=checkbox] { flex:none; margin:0; width:21px; height:21px; min-height:0; accent-color:var(--jade) }
+.option { padding-top:9px; border-top:1px solid var(--line); font-weight:700 }
+.option small { display:block; color:var(--muted); font-weight:400; margin-top:3px; font-size:.78rem }
+#summary { font-weight:600; font-size:.82rem; color:var(--jade) }
+#waiting img { width:86px; height:82px }
+#roomLabel { font-size:.82rem }
+#taunt {
+  position:fixed; z-index:6; top:max(8px,env(safe-area-inset-top)); inset-inline:0; margin:auto;
+  width:min(92vw,390px); display:flex; align-items:center; gap:12px; padding:10px 17px;
+  border-radius:18px; color:#792332; background:linear-gradient(110deg,#fff1c7,#ffdfec);
+  box-shadow:0 6px 22px #20143340; border:2px solid #fff; pointer-events:none
 }
-.pair input::placeholder { font-weight:400; letter-spacing:0; text-transform:none; color:#526a63 }
+#pig { font-size:2.25rem; line-height:1 }
+#taunt div { min-width:0 }
+#taunt small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#taunt[data-kind=cut] { background:linear-gradient(120deg,#fff3d1,#ffca67) }
+@media(prefers-reduced-motion:no-preference) {
+  #taunt { animation:popIn .28s ease-out }
+  #pig { animation:wobble .42s ease-in-out 5 alternate }
+  @keyframes popIn { from { opacity:0; transform:translateY(-30px) scale(.83) } }
+  @keyframes wobble { from { transform:rotate(-18deg) } to { transform:rotate(18deg) scale(1.15) } }
+}
 .modes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
 .modes button {
   color:#526a63; gap:10px; border:1px solid #cddbd4; text-align:left;
@@ -61,7 +91,6 @@ main { width:min(100%,960px); margin:auto; padding:0 max(12px,env(safe-area-inse
 .bar { min-height:54px }
 .bar button,.tools button,.feedback button { font-size:.83rem; min-height:44px; padding:6px 8px; background:transparent }
 .bar svg,.tools svg,#timer svg { width:17px; height:17px }
-#copy b { font-size:.97rem; letter-spacing:.055em; user-select:all }
 #leave,#exit { color:#9e3025 }
 #waiting,#results { text-align:center; gap:10px }
 #waiting img,.cup { justify-self:center }
@@ -108,17 +137,14 @@ main { width:min(100%,960px); margin:auto; padding:0 max(12px,env(safe-area-inse
 #timer { display:flex; align-items:center; gap:4px }
 #timer.urgent { color:white; background:#a22b22; border-radius:20px; padding:3px 8px }
 #opponents {
-  display:grid; width:min(100%,790px); grid-template-columns:repeat(3,minmax(0,1fr));
-  align-items:start; justify-items:center; gap:6px; padding-bottom:31px;
+  display:grid; width:min(100%,790px); grid-template-columns:repeat(var(--opponents),minmax(0,1fr));
+  align-items:start; justify-items:center; gap:6px; padding-top:32px;
 }
 .opponent {
   width:100%; max-width:144px; font-size:.8rem; min-width:0; display:grid; justify-items:center;
   padding:6px; gap:2px; border-radius:18px; border:1px solid #ffffff29;
   background:#053c36cc; box-shadow:0 3px 7px #00221f38;
 }
-.opponent:not(.pos2) { transform:translateY(31px) }
-#opponents.five { grid-template-columns:repeat(4,minmax(0,1fr)); padding:32px 0 0 }
-#opponents.five .opponent { transform:none }
 .opponent.active {
   border-color:#ffd97e; background:#06342e; box-shadow:0 0 0 2px #ffd88766,0 3px 18px #ffda643a
 }
@@ -226,8 +252,6 @@ dialog ul { padding-left:20px }
   .opponent { display:grid; grid-template-columns:44px minmax(0,1fr); gap:0 8px; max-width:186px; padding:10px 12px; justify-items:start }
   .opponent .avatar { grid-row:1/3; width:44px }
   .opponent strong { font-size:.88rem }
-  #opponents { padding-bottom:41px }
-  .opponent:not(.pos2) { transform:translateY(41px) }
   #table { max-width:900px; margin:auto }
   .bar { max-width:900px; margin:auto }
   #hand .card+.card { margin-left:min(4px,(100% - 1px - 13 * var(--w))/12) }
@@ -241,11 +265,10 @@ dialog ul { padding-left:20px }
   .modes svg { width:22px; height:22px }
   #suitOrder,#goatSuit { gap:5px; font-size:.74rem }
   #goatSuit strong { margin-left:-3px }
-  #opponents.five { gap:4px }
-  #opponents.five .opponent { padding-inline:2px; font-size:.7rem }
+  #opponents { gap:4px }
+  #opponents .opponent { padding-inline:2px; font-size:.7rem }
   .bar button,.tools button,.feedback button { padding-inline:5px; gap:4px }
   .pair button { padding-inline:11px }
-  .pair input { font-size:16px; padding-inline:9px }
   .festival-hero { padding-left:16px }
   .opponent { padding-inline:4px }
   .feedback { font-size:.76rem }
@@ -259,8 +282,8 @@ dialog ul { padding-left:20px }
     min-height:48px; color:#fff;
   }
   body:has(#table:not([hidden])) #leave { color:#ffdcb2 }
+  body:has(#table:not([hidden])) #roomLabel { font-size:.68rem }
   body:has(#table:not([hidden])) .bar button { padding-inline:3px; gap:4px; font-size:.74rem }
-  body:has(#table:not([hidden])) #copy b { font-size:.78rem }
   body:has(#table:not([hidden])) main { padding-block:5px max(6px,env(safe-area-inset-bottom)) }
   .felt { min-height:250px }
   #hand { --w:50px; max-width:352px }
@@ -269,14 +292,12 @@ dialog ul { padding-left:20px }
   .tray { padding-block:1px 10px }
 }
 @media (orientation:landscape) and (max-height:520px) {
-  #table { display:grid; grid-template-columns:46% 54%; align-items:center }
+  #table:not(.watching) { display:grid; grid-template-columns:46% 54%; align-items:center }
   .tray { width:100%; padding:4px 9px 9px }
   .felt { min-height:290px; align-self:stretch; gap:5px; padding-inline:12px }
-  #opponents { padding-bottom:30px }
   .opponent { display:grid; grid-template-columns:minmax(0,1fr); justify-items:center; padding:4px }
   .opponent strong { font-size:.72rem }
   .opponent .avatar { width:26px; grid-row:auto; font-size:.7rem }
-  .opponent:not(.pos2) { transform:translateY(30px) }
   .tableInfo { font-size:.72rem }
   #hand { --w:48px; max-width:340px }
   .card { font-size:16px }
@@ -293,7 +314,6 @@ dialog ul { padding-left:20px }
   body:has(#table:not([hidden])) main { padding-bottom:max(5px,env(safe-area-inset-bottom)) }
 }
 @media (prefers-reduced-motion:no-preference) {
-  #bar { transition:transform .25s linear }
   #pile .card { animation:deal .22s ease-out }
   #hand .card { transition:transform .13s ease-out,box-shadow .13s }
   @keyframes deal { from { opacity:.4; transform:translateY(-10px) scale(.9) } }
@@ -303,4 +323,23 @@ dialog ul { padding-left:20px }
   #hand .card:hover { border-color:#ffc756 }
   .bar button:hover { background:#103c300d }
   .tools button:enabled:hover { background:#ffffff13 }
+}
+
+#editWaiting { min-height:46px; color:var(--jade); background:#e0f3ea }
+#seconds { font-variant-numeric:tabular-nums; min-width:3ch }
+#tray #hand .card[aria-disabled=true] { cursor:progress }
+#playLabel,#sortLabel { white-space:nowrap }
+@media(max-width:560px) {
+  .watching #opponents:has(> :nth-child(5)) { display:flex; flex-wrap:wrap; justify-content:center }
+  .watching #opponents:has(> :nth-child(5)) .opponent { flex:0 0 30% }
+}
+
+@media (orientation:portrait) and (max-height:620px) {
+  .felt { min-height:206px; padding-block:10px 13px; gap:3px }
+  .opponent .avatar { display:none }
+  #pile { --w:42px }
+  #trick { gap:3px }
+  #turn { padding:3px 14px }
+  #hand { --w:47px; max-width:331px }
+  .tools { margin-bottom:5px }
 }

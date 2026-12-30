@@ -52,12 +52,13 @@ export function draw(canvas, { labels, colors }) {
 }
 
 export function celebrate() {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  document.querySelector('.party')?.remove();
   const layer = document.createElement('div');
   layer.className = 'party';
   const compact = matchMedia('(max-width: 640px)').matches;
-  const sparks = compact ? 45 : 90;
-  for (let i = 0; i < (compact ? 80 : 140); i++) {
+  const sparks = compact ? 36 : 72;
+  for (let i = 0; i < (compact ? 60 : 116); i++) {
     const bit = document.createElement('i');
     const fire = i < sparks;
     if (fire) bit.className = 'spark';
@@ -68,6 +69,7 @@ export function celebrate() {
     layer.append(bit);
     const dx = fire ? Math.cos(angle)*145 : Math.random()*160-80;
     const dy = fire ? Math.sin(angle)*145 : innerHeight+80;
+    bit.style.opacity='0';
     bit.animate([
       {transform:'scale(.5)',opacity:1},
       {transform:'translate('+dx+'px,'+dy+'px) rotate(530deg)',opacity:0}

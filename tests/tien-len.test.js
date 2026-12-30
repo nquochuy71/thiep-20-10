@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { beats, bySuit, cardName, combination, selection } from '../src/tien-len/game.js';
+import { beats, bySuit, cardName, combination, selection, turnDeadline } from '../src/tien-len/game.js';
 
 const canBeat = (a,b)=>beats(combination(a),combination(b));
 
@@ -90,4 +90,14 @@ test('opening, preselection and passing are reflected in action availability', (
   state.turn = 1;
   state.passed = [0];
   assert.match(selection([],state).message,/bỏ lượt/);
+});
+
+test('time left accounts for transit, repeated snapshots and a new turn', () => {
+  const room = { id:1, phase:'playing', revision:2, ms:60000 };
+  const end = turnDeadline(room,null,0,0,200);
+  assert.equal(end,60100);
+  assert.equal(turnDeadline({...room,ms:59000},room,end,1000,1400), end);
+  assert.equal(turnDeadline({...room,revision:3},room,end,2000,2200),62100);
+  assert.equal(turnDeadline({...room,ms:5},room,end,59900,60000),60000);
+  assert.equal(turnDeadline(null,room,end,59900,60000),0);
 });

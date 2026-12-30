@@ -36,7 +36,7 @@ export function note(message, kind = '') {
 const gameStyles = {
   tien_len: { title:'Tiến lên miền Nam', text:'Bàn 4 người hoặc 5 người với chất Dê.', art:new URL('../tien-len/cards.svg',import.meta.url).href, theme:'tien-len', access:'tien_len', href:'/tien-len', action:'Chơi bài' },
   loto_60: { title: 'Lô tô 50 số', text: 'Chọn phiếu, cùng dò số.', art: new URL('../home/lottery.svg',import.meta.url).href, theme: 'loto', access: 'loto', href:'#loto', action:'Vào phòng', admin:'Điều hành ván' },
-  lucky_spin: { title: 'Quay số may mắn', text: 'Quay vòng đón lộc đầu năm.', art: new URL('../wheel/prize.svg',import.meta.url).href, theme: 'spin', access:'wheelVisible', href:'/quay-so#from-games', action:'Xem vòng quay', admin:'Mở thư viện' },
+  lucky_spin: { title: 'Quay số may mắn', text: 'Quay vòng đón lộc đầu năm.', art: new URL('../wheel/prize.svg',import.meta.url).href, theme: 'spin', access:'wheelVisible', href:'/quay-so#from-games', action:'Vào xem', admin:'Mở thư viện' },
   bau_cua: { title: 'Bầu cua tôm cá', text: 'Xóc bát, đua điểm cùng bạn.', art: new URL('../bau-cua/cua.svg',import.meta.url).href, theme: 'bau-cua', access:'bau', href:'/bau-cua', action:'Vào bàn' },
   rut_tham: { title:'Rút thăm may mắn', text:'Mở lì xì, nhận đến 50 xu.', art:new URL('../rut-tham/gift.svg',import.meta.url).href, theme:'rut-tham', access:'draw', href:'/rut-tham', action:'Rút thăm' },
 };
@@ -44,6 +44,8 @@ const gameStyles = {
 export function lobbyView(state) {
   const label = state.profile.role === 'admin' ? 'Quản trị viên' : 'Người chơi';
   const userName = state.profile.display_name || state.profile.username;
+  const games = state.games.filter(game => game.status !== 'disabled' && state[gameStyles[game.code]?.access]);
+  const invited = state.hasTable && games.some(game => game.code === 'tien_len' && game.status === 'active');
   return `${topBar('/', 'Trang chủ', logoutButton())}
     <main class="content lobby-page" id="view-heading" tabindex="-1">
       <section class="festival-hero">
@@ -52,19 +54,22 @@ export function lobbyView(state) {
         <p>Chúc bạn năm mới đầy may mắn!</p>
         <img src="${new URL('./lanterns.svg', import.meta.url).href}" alt="" width="220" height="210">
       </section>
-      <h2 class="section-title">Chọn trò chơi</h2>
+      <div class="game-heading"><h2 class="section-title">Chọn trò chơi</h2>
+        ${invited ? '<a data-focus="invite" class="table-invite" href="/tien-len">Vào bàn Tiến lên ' + icon('arrow-right') + '</a>' : ''}
+      </div>
       ${state.menuError ? `<div class="note problem" role="status">Chưa cập nhật được danh sách.
         <button class="text-button" data-action="retry-menu">Thử lại</button></div>`
-        : state.loto === undefined ? '<p class="connecting" role="status">Đang tải trò chơi…</p>' : ''}
-      <div class="game-list">${[...state.games].sort((a,b) => Number(a.status !== 'active') - Number(b.status !== 'active')).map((game) => {
+        : state.loto === undefined ? '<p class="connecting" role="status">Đang tải trò chơi…</p>' :
+          !games.length ? emptyState('Chưa có trò chơi', 'Hãy nhờ quản trị viên cấp quyền chơi cho tài khoản của bạn.') : ''}
+      <div class="game-list">${games.sort((a,b) => Number(a.status !== 'active') - Number(b.status !== 'active')).map((game) => {
         const design = gameStyles[game.code];
-        if (!design || game.status === 'disabled' || !state[design.access]) return '';
         const admin = state.profile.role === 'admin';
         const enabled = game.status === 'active' || game.code === 'lucky_spin' || (game.code === 'loto_60' && admin);
-        const action = admin && design.admin ? design.admin : design.action;
+        const action = game.code==='tien_len' && state.hasTable ? 'Vào bàn'
+          : admin && design.admin ? design.admin : design.action;
         const body = `<span class="game-symbol">${design.art ? `<img src="${design.art}" alt="">` : icon(design.icon)}</span><span class="game-copy"><strong>${esc(game.name || design.title)}</strong><span>${esc(design.text)}</span></span>
           ${enabled ? `<span class="game-arrow">${action} ${icon('arrow-right')}</span>` : `<span class="pill subtle">${game.status === 'maintenance' ? 'Bảo trì' : 'Sắp mở'}</span>`}`;
-        return enabled ? `<a class="game-link ${design.theme}" href="${design.href}">${body}</a>` : `<div class="game-link ${design.theme} locked" aria-disabled="true">${body}</div>`;
+        return enabled ? `<a data-focus="game-${design.theme}" class="game-link ${design.theme}" href="${design.href}">${body}</a>` : `<div class="game-link ${design.theme} locked" aria-disabled="true">${body}</div>`;
       }).join('')}</div>
     </main>`;
 }
@@ -242,6 +247,10 @@ function historyView(state) {
   </article>`).join('')}</div>`;
 }
 
+export function markSummary(mode, missing) {
+  return mode === 'manual' && missing ? 'Còn ' + missing + ' số chưa dò' : modeLabels[mode] ?? 'Tự động';
+}
+
 function liveTicket(state) {
   const { round, ticket } = state;
   const selection = ticket.selection;
@@ -272,24 +281,22 @@ function liveTicket(state) {
       ${!canMark || (!called && !blind) ? 'disabled' : ''}>${body}</button>` : `<span class="${classes}" aria-label="Số ${number}${marked ? ', đã đánh dấu' : ''}">${body}</span>`;
   }).join('')}</div>`).join('');
   const winning = selection.is_kinh ? 'Bạn đã Kinh!' : selection.is_waiting ? 'Bạn đang Đợi!' : '';
-  const call = round.voice_call;
-  const serverNow = round.voiceClock?.serverMs + performance.now() - round.voiceClock?.sampleMs;
-  const numberPending = call?.reveal_at && Number.isFinite(serverNow) && serverNow < Date.parse(call.reveal_at);
-  const visibleNumbers = numberPending ? round.drawn_numbers?.slice(0, -1) : round.drawn_numbers;
+  const visibleNumbers = round.drawn_numbers;
+  const missing = hinted ? grid.flat().filter(n => drawn.has(n) && !marks.has(n)).length : 0;
   const remaining = reactionsRemaining(ticket);
   const canReact = state.permission?.can_send_reactions === true;
   return `<main class="live-page" id="view-heading" tabindex="-1" style="--ticket-accent:${ticketColor};--ticket-border:${border}">
     <header class="live-toolbar">
-      <a href="#loto" class="icon-button" aria-label="Về phòng chờ">${icon('arrow-left')}</a>
+      <a href="#loto" class="icon-button" data-focus="room" aria-label="Về phòng chờ">${icon('arrow-left')}</a>
       <div class="live-title"><strong>Phiếu ${twoDigits(ticket.ticket_number)}</strong><span>${esc(winning || roundStatus(round))}</span></div>
       ${audioButton(state)}
       <button type="button" class="icon-button live-react-button" data-action="open-reactions" data-focus="reactions" aria-haspopup="dialog"
         aria-label="${canReact ? `Thả cảm xúc, còn ${remaining} lượt` : 'Thả cảm xúc đang bị khóa'}" ${!canReact || round.status !== 'playing' || state.reactionSending ? 'disabled' : ''}>
         ${icon('smile-plus')}<span aria-hidden="true">${remaining}</span></button>
-      <button type="button" class="icon-button options-button" data-action="ticket-options" aria-haspopup="dialog" aria-label="Tùy chọn phiếu">${icon('menu')}</button>
+      <button type="button" class="icon-button options-button" data-focus="options" data-action="ticket-options" aria-haspopup="dialog" aria-label="Tùy chọn phiếu">${icon('menu')}</button>
     </header>
     <div class="live-recent" aria-label="Năm số vừa đọc xong">
-      <span>Gần nhất</span>
+      <span>${round.calling ? 'Đang gọi…' : 'Gần nhất'}</span>
       <div class="live-recent-balls">${Array.from({ length: 5 }, (_, index) => {
         const number = visibleNumbers?.at(-1 - index);
         return `<strong class="number-ball${index === 0 ? ' newest-ball' : ''}${number == null ? ' undrawn' : ''}">${twoDigits(number)}</strong>`;
@@ -299,7 +306,7 @@ function liveTicket(state) {
     <section class="ticket-paper" aria-label="Phiếu Lô tô ${twoDigits(ticket.ticket_number)}">
       <div class="ticket-grid${grid.length === 10 && grid[0].length === 5 ? ' fifty' : ''}" style="--ticket-rows:${grid.length};--ticket-cols:${grid[0].length}">${rows}</div>
     </section>
-    <footer class="live-footer"><span>${modeLabels[selection.mark_mode] ?? 'Tự động'}</span><span>${round.total_drawn || 0}/${roundNumberLimit(round)} số đã gọi</span></footer>
+    <footer class="live-footer"><span data-mark-summary>${markSummary(selection.mark_mode, missing)}</span><span>${round.total_drawn || 0}/${roundNumberLimit(round)} số đã gọi</span></footer>
   </main>`;
 }
 
@@ -391,7 +398,7 @@ function adminRound(state) {
   const draft = state.timingDraft;
   return `<div class="admin-round-grid">
     <section class="panel round-panel"><div class="section-line"><div><h2>${esc(round.title)}</h2><p class="muted">${esc(round.session_code)}</p></div>${statusPill(round)}</div>
-      <div class="admin-ball-line"><div><span>Số vừa gọi</span><strong class="number-ball ${round.last_drawn_number == null ? 'undrawn' : ''}">${twoDigits(round.last_drawn_number)}</strong></div><div><strong>${round.total_drawn || 0}<small> / ${roundNumberLimit(round)}</small></strong><span>Số đã gọi</span></div></div>
+      <div class="admin-ball-line"><div><span>${round.calling ? 'Đang gọi…' : 'Số vừa gọi'}</span><strong class="number-ball ${round.last_drawn_number == null ? 'undrawn' : ''}">${twoDigits(round.last_drawn_number)}</strong></div><div><strong>${round.total_drawn || 0}<small> / ${roundNumberLimit(round)}</small></strong><span>Số đã gọi</span></div></div>
       ${drawnStrip(round)}
       ${waiting ? `<div class="round-readiness">
         <strong>${unselectedCount}/${board.length + unselectedCount} người chưa chọn phiếu</strong>

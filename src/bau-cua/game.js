@@ -29,3 +29,9 @@ export function shakeSolo(table,stake,now) {
 export function nextSolo(table) {
   return {...practice(),round:table.round+1,points:table.points || 20,history:table.history};
 }
+
+export function adjustStake(draft, index, delta, points) {
+  const value = Math.max(0, draft[index] + delta);
+  if (sum(draft) - draft[index] + value > Math.min(points, 100)) return null;
+  return draft.map((n, i) => i === index ? value : n);
+}

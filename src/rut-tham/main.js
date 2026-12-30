@@ -1,8 +1,9 @@
+import { bounded } from '../tet-games/network.js';
 import { ArrowLeft, Check, CircleHelp, Coins, Flower2, History, RefreshCw, Trophy, createIcons } from 'lucide';
 import { supabase } from '../../utils/supabase.ts';
 import { guardProtectedPage } from '../auth/client.js';
 import { celebrate } from '../wheel/art.js';
-import { nextAction, netLabel, packetNames, prizeTitle } from './game.js';
+import { bonusTime, receiptBalance, nextAction, netLabel, packetNames, prizeTitle } from './game.js';
 
 const $ = id => document.getElementById(id);
 const packets = [...$('packets').children];
@@ -13,6 +14,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const action = $('action');
 let wallet, receipt, storageKey, channel, resetTimer;
 let choice = 1;
+let resetAt, captionTimer;
 let busy = false;
 let refreshQueued = false;
 let pendingId = null;
@@ -61,6 +63,14 @@ function details() {
   if (!wallet.history.length) $('history').append(item('li','Bạn chưa mở bao nào.','empty'));
 }
 
+function countdown() {
+  clearTimeout(captionTimer);
+  if (document.hidden || !wallet || nextAction(wallet,receipt)!=='wait') return;
+  const remaining = resetAt - performance.now();
+  $('caption').textContent = bonusTime(remaining);
+  if (remaining > 0) captionTimer = setTimeout(countdown, remaining % 60000 + 100);
+}
+
 function paint() {
   if (!wallet) return;
   $('game').hidden = false;
@@ -80,16 +90,17 @@ function paint() {
     $('amount').textContent = receipt.reward+' xu';
     $('outcome').textContent = receipt.fee ? 'Phí '+receipt.fee+' xu  ·  '+netLabel(receipt) : 'Không mất phí';
   }
-  action.disabled = busy || Boolean(pendingId) || mode==='wait' || !$('retry').hidden;
+  action.disabled = busy || (drawing && choice===null) || Boolean(pendingId) || mode==='wait' || !$('retry').hidden;
   action.textContent = {
-    draw:'Mở bao '+packetNames[choice]+' · '+wallet.fee+' xu',
+    draw:choice===null ? 'Chạm vào một bao để chọn' : 'Mở bao '+packetNames[choice]+' · '+wallet.fee+' xu',
     again:low ? 'Xem lượt tiếp theo' : 'Chọn bao mới',
     bonus:'Nhận thêm '+wallet.bonus+' xu miễn phí',
     wait:'Đã nhận quà hôm nay',
   }[mode];
-  $('caption').textContent = receipt ? 'Số dư hiện tại · '+wallet.balance+' xu'
+  $('caption').textContent = receipt ? receiptBalance(receipt)
     : low ? mode==='bonus' ? 'Quà tiếp sức dành cho bạn, mỗi ngày một lần.' : 'Quay lại sau 0 giờ Việt Nam để nhận thêm xu.'
     : 'Bạn có đủ xu cho '+Math.floor(wallet.balance/wallet.fee)+' lượt';
+  countdown();
 }
 
 packets.forEach((button,i) => {
@@ -104,10 +115,12 @@ action.onclick = () => {
   const mode = nextAction(wallet,receipt);
   if (mode==='again') {
     receipt = null;
+    choice = null;
     paint();
+    if (!packets[0].disabled) packets[0].focus({preventScroll:true});
     return;
   }
-  if (mode!=='wait') void sync(mode);
+  if (mode==='bonus' || (mode==='draw' && choice!==null)) void sync(mode);
 };
 
 function remember(id) {
@@ -132,6 +145,12 @@ async function sync(op='read') {
   const restoreFocus = write && document.activeElement===action;
   $('retry').hidden = true;
   $('notice').hidden = Boolean(wallet);
+  if (!write && wallet) {
+    action.disabled = true;
+    action.setAttribute('aria-busy','true');
+    action.textContent = pendingId ? 'Đang kiểm tra lượt vừa gửi…' : 'Đang cập nhật túi xu…';
+    packets.forEach(button => button.disabled = true);
+  }
   try {
     if (write) {
       // getRandomValues also works when testing via the LAN without HTTPS.
@@ -147,9 +166,7 @@ async function sync(op='read') {
     const params = {op,request_id:pendingId};
     if (write) params.expected = wallet.revision;
     if (op==='draw') params.packet = choice+1;
-    const call = supabase.rpc('lixi_play',params);
-    if (AbortSignal.timeout) call.abortSignal(AbortSignal.timeout(12000));
-    const {data,error} = await call;
+    const {data,error} = await bounded(supabase.rpc('lixi_play',params),12000);
     if (error) throw error;
     if (op==='draw' && !reduced.matches) {
       await new Promise(resolve=>setTimeout(resolve,Math.max(0,650-(performance.now()-start))));
@@ -158,9 +175,14 @@ async function sync(op='read') {
     const recovered = pendingId && data.receipt;
     if (recovered) {
       receipt = data.receipt;
+      choice = null;
       $('announce').textContent = prizeTitle(receipt)+' Nhận '+receipt.reward+' xu. Số dư '+data.balance+' xu.';
-    } else if (changed) receipt = null;
+    } else if (changed) {
+      if (wallet) choice = null;
+      receipt = null;
+    }
     if (pendingId && !recovered) {
+      choice = null;
       $('notice').textContent = 'Đã kiểm tra lại túi xu. Chưa ghi nhận lượt vừa gửi.';
       $('notice').hidden = false;
     } else $('notice').hidden = true;
@@ -169,8 +191,9 @@ async function sync(op='read') {
     if (changed) details();
     if (recovered) {
       channel?.postMessage(data.revision);
-      if (receipt.reward>receipt.fee && receipt.fee && receipt.revision===data.revision) celebrate();
+      if (!document.hidden && !reduced.matches && receipt.reward>receipt.fee && receipt.fee && receipt.revision===data.revision) celebrate();
     }
+    resetAt = performance.now() + wallet.reset_ms;
     clearTimeout(resetTimer);
     if (!wallet.can_bonus && wallet.balance<wallet.fee)
       resetTimer = setTimeout(reconnect,Math.max(1000,wallet.reset_ms+250));

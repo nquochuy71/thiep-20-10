@@ -1,16 +1,22 @@
-import { ArrowDownUp, ArrowLeft, ArrowRight, Bot, CircleHelp, Copy, Lightbulb, LogOut,
+import { bounded } from '../tet-games/network.js';
+import { ArrowDownUp, ArrowLeft, ArrowRight, CircleHelp, Lightbulb, LogOut,
   RefreshCw, Spade, Timer, Trophy, Users, X, createIcons } from 'lucide';
+import { setupTable } from './setup.js';
 import { guardProtectedPage } from '../auth/client.js';
 import { supabase } from '../../utils/supabase.ts';
 import { celebrate } from '../wheel/art.js';
-import { byRank, bySuit, cardName, combination, ranks, selection, suits } from './game.js';
+import { byRank, bySuit, cardName, combination, ranks, selection, suits, turnDeadline } from './game.js';
 
-createIcons({icons:{ArrowDownUp,ArrowLeft,ArrowRight,Bot,CircleHelp,Copy,Lightbulb,
+createIcons({icons:{ArrowDownUp,ArrowLeft,ArrowRight,CircleHelp,Lightbulb,
   LogOut,RefreshCw,Spade,Timer,Trophy,Users,X}});
 const $ = id => document.getElementById(id);
 const selected = new Set();
-let room, channel, poll, deadline, messageTimer;
+let room, channel, poll, deadline, messageTimer, clockTimer, progress;
+const locked = () => writing || !!queuedAction;
+const expired = () => performance.now() >= deadline;
 let preferredSize = 5;
+let admin = false, userId, reconfigure = false;
+const configure = setupTable(supabase,act,message);
 let sortSuit = false;
 let live = false;
 let ready = false;
@@ -41,7 +47,6 @@ function chooseSize(size) {
   $('goatMode').setAttribute('aria-pressed',String(size===5));
   $('classicMode').setAttribute('aria-pressed',String(size===4));
   $('deckInfo').textContent = size+' người · '+size*13+' lá bài';
-  $('practiceTitle').textContent = 'Chơi ngay với '+(size-1)+' máy';
   $('goatSuit').hidden = size!==5;
 }
 
@@ -57,7 +62,7 @@ function face(id, interactive=false) {
   if (interactive) {
     card.dataset.card = id;
     card.onclick = () => {
-      if (writing) return;
+      if (locked()) return;
       if (selected.has(id)) selected.delete(id);
       else selected.add(id);
       controls();
@@ -72,19 +77,29 @@ function drawHand() {
   $('remaining').textContent = 'Bạn · '+hand.length+' lá';
   $('sort').setAttribute('aria-pressed',String(sortSuit));
   $('sort').setAttribute('aria-label',sortSuit?'Xếp theo số':'Xếp theo chất');
+  $('sortLabel').textContent = sortSuit ? 'Xếp số' : 'Xếp chất';
   $('sort').disabled = hand.length<2;
 }
 
 function controls() {
   if (room?.phase!=='playing') return;
   const {message:description,valid} = selection([...selected],room);
-  $('choice').textContent = description;
+  const late = expired();
+  const blocked = locked() || late;
+  const mine = room.me === room.turn;
+  $('choice').textContent = late ? 'Hết giờ · Đang cập nhật lượt…' :
+    locked() ? 'Đang gửi…' : description;
+  $('playLabel').textContent = selected.size ? 'Đánh '+selected.size+' lá' : 'Đánh bài';
   $('clear').hidden = !selected.size;
-  $('hint').disabled = writing || !room.hint;
-  $('pass').disabled = writing || room.turn!==room.me || !room.pile.length;
-  $('play').disabled = writing || !valid;
-  for (const card of $('hand').children)
-    card.setAttribute('aria-pressed',String(selected.has(Number(card.dataset.card))));
+  $('clear').disabled = locked();
+  $('hint').disabled = blocked || !mine || !room.hint?.length;
+  $('pass').disabled = blocked || !mine || !room.pile.length;
+  $('play').disabled = blocked || !valid;
+  for (const card of $('hand').children) {
+    const pressed = String(selected.has(Number(card.dataset.card)));
+    if (card.getAttribute('aria-pressed')!==pressed) card.setAttribute('aria-pressed',pressed);
+    if (card.getAttribute('aria-disabled')!==String(locked())) card.setAttribute('aria-disabled',String(locked()));
+  }
 }
 
 function avatar(p) {
@@ -102,17 +117,19 @@ function roster(p, place) {
   if (place) row.append(node('b','#'+place));
   if (p.seat===room.me) row.className = 'self';
   row.append(avatar(p),node('strong',p.name+(p.seat===room.me?' (bạn)':'')));
-  if (place) row.append(node('span',p.count ? 'Còn '+p.count+' lá' : 'Hết bài'));
-  else if (p.seat===room.host) row.append(node('span','Chủ bàn'));
+  if (place) {
+    const score = room.places.length-place-p.penalty;
+    row.append(node('span',room.penalize ? score+' đ'+(p.penalty?' (−'+p.penalty+' 🐷)':'')
+      : p.count ? 'Còn '+p.count+' lá' : 'Hết bài'));
+  } else row.append(node('span',p.ready?'Sẵn sàng':'Đang chờ',p.ready?'ok':''));
   return row;
 }
 
-function opponent(offset) {
-  const seat = (room.me+offset)%room.capacity;
-  const p = player(seat);
+function opponent(p) {
+  const seat = p.seat;
   const place = room.places.indexOf(seat);
   const passed = room.passed.includes(seat);
-  const slot = node('div','','opponent pos'+offset+(room.turn===seat?' active':'')+(passed?' skipped':''));
+  const slot = node('div','','opponent'+(room.turn===seat?' active':'')+(passed?' skipped':''));
   const status = place>=0 ? 'Hạng '+(place+1) : passed ? 'Đã bỏ' : p.count+' lá';
   const label = node('strong',p.name);
   label.title = p.name;
@@ -121,11 +138,27 @@ function opponent(offset) {
 }
 
 function updateClock() {
-  if (room?.phase!=='playing') return;
-  const ms = Math.max(0,deadline-performance.now());
-  $('seconds').textContent = Math.ceil(ms/1000)+'s';
-  $('timer').classList.toggle('urgent',ms<10000 && !player(room.turn).bot);
-  $('bar').style.transform = 'scaleX('+Math.min(1,ms/(player(room.turn).bot?1400:40000))+')';
+  clearTimeout(clockTimer);
+  progress?.cancel();
+  if (document.hidden || room?.phase!=='playing') return;
+  const bot = player(room.turn).bot;
+  const duration = bot ? 1400 : room.seconds*1000;
+  const remaining = Math.max(0, deadline-performance.now());
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const scale = ms => 'scaleX('+Math.min(1,ms/duration)+')';
+  if (!reduced) progress = $('bar').animate(
+    [{transform:scale(remaining)}, {transform:scale(0)}], {duration:remaining,fill:'forwards'}
+  );
+  function tick() {
+    const ms = Math.max(0, deadline-performance.now());
+    const seconds = Math.ceil(ms/1000)+'s';
+    if ($('seconds').textContent!==seconds) $('seconds').textContent=seconds;
+    $('timer').classList.toggle('urgent',ms<=10000 && !bot);
+    if (reduced) $('bar').style.transform = scale(ms);
+    if (ms>0) clockTimer = setTimeout(tick, (ms%1000 || 1000)+2);
+    else controls();
+  }
+  tick();
 }
 
 function playBoard(previous) {
@@ -134,48 +167,91 @@ function playBoard(previous) {
   $('turn').textContent = mine ? 'Đến lượt bạn' : 'Lượt '+nameOf(room.turn);
   $('turn').classList.toggle('mine',mine);
   $('goatBadge').hidden = room.capacity!==5;
-  $('opponents').classList.toggle('five',room.capacity===5);
-  $('opponents').replaceChildren(...Array.from({length:room.capacity-1},(_,i)=>opponent(room.capacity-1-i)));
-  if (previous?.phase!=='playing' || String(previous.pile)!==String(room.pile)) {
+  const others = room.players.filter(p=>p.seat!==room.me);
+  const offset = p=>(p.seat-(room.me??0)+room.capacity)%room.capacity;
+  others.sort((a,b)=>offset(b)-offset(a));
+  $('opponents').style.setProperty('--opponents',others.length);
+  $('opponents').replaceChildren(...others.map(opponent));
+  $('tray').hidden = room.me==null;
+  $('table').classList.toggle('watching',room.me==null);
+  const newDeal = previous?.phase!=='playing' || previous.id!==room.id || previous.round!==room.round;
+  if (newDeal || String(previous.pile)!==String(room.pile)) {
     $('pile').replaceChildren(...room.pile.map(id=>face(id)));
     $('pile').classList.toggle('long',room.pile.length>8);
     $('combo').textContent = room.pile.length ? nameOf(room.leader)+' · '+combination(room.pile,room.capacity).label
       : room.opening ? 'Mở ván bằng 3♠' : 'Vòng mới';
   }
-  if (previous?.phase!=='playing' || String(previous.hand)!==String(room.hand)) {
+  if (newDeal || String(previous.hand)!==String(room.hand)) {
     selected.clear();
     drawHand();
   }
   if (room.passed.includes(room.me)) selected.clear();
-  controls();
-  updateClock();
+}
+
+let tauntTimer;
+function taunts(previous) {
+  clearTimeout(tauntTimer);
+  $('taunt').hidden = true;
+  if (!room?.tease || previous?.id!==room.id || previous.round!==room.round) return;
+  const queue = room.events.slice(previous.events.length);
+  function next() {
+    const event = queue.shift();
+    if (!event) { $('taunt').hidden = true; return; }
+    const {kind,seat,n} = event;
+    $('quip').textContent = {cut:'Heo vừa ra đã lên thớt!',last:'Về đích bằng heo à?',stuck:'Heo để dành ăn Tết hả?'}[kind];
+    $('victim').textContent = kind==='cut'
+      ? nameOf(event.by)+' chặt '+n+' heo của '+(seat===room.me?'bạn':nameOf(seat))
+      : nameOf(seat)+(kind==='last'?' về bằng ':' úng ')+n+' heo · −'+n+' điểm';
+    $('pig').textContent = kind==='cut'?'🐷':'🐽';
+    $('taunt').dataset.kind = kind;
+    $('taunt').hidden = false;
+    tauntTimer = setTimeout(next,2500);
+  }
+  next();
 }
 
 function render(previous) {
   $('lobby').hidden = Boolean(room);
   $('room').hidden = !room;
   if (!room) {
-    $('code').value = '';
     $('confirm').close();
+    $('invitation').hidden = admin;
+    $('modesPanel').hidden = !admin || !$('setup').hidden;
+    $('deckInfo').textContent = admin ? preferredSize+' người · '+preferredSize*13+' lá bài' : 'Cổ điển · GOAT';
+    if (!admin) $('setup').hidden = true;
     return;
   }
-  const host = room.host===room.me;
-  $('roomCode').textContent = room.code;
+  $('setup').hidden = true;
+  const host = room.manage;
+  const close = host && room.managed;
+  const label = room.capacity===5?'GOAT':'Cổ điển';
+  $('roomLabel').textContent = label+' · '+room.seconds+'s'+(room.penalize?' · Phạt heo':'');
+  $('leaveLabel').textContent = close?'Đóng bàn':'Rời bàn';
   $('waiting').hidden = room.phase!=='waiting';
   $('table').hidden = room.phase!=='playing';
   $('results').hidden = room.phase!=='finished';
   if (room.phase==='waiting') {
-    const free = room.capacity-room.players.length;
-    $('waitingTitle').textContent = (room.capacity===5?'Bàn GOAT':'Bàn cổ điển')+' · '+room.players.length+'/'+room.capacity;
-    $('seats').replaceChildren(...Array.from({length:room.capacity},(_,i)=>roster(player(i))));
+    const bots = room.fill_bots ? room.capacity-room.players.length : 0;
+    const missing = room.managed ? room.players.filter(p=>!p.ready).length : 0;
+    $('waitingTitle').textContent = 'Bàn '+label+' · '+room.players.length+' người'+(bots?' + '+bots+' máy':'');
+    $('waitingRules').textContent = room.seconds+' giây/lượt · '+(room.penalize?'Phạt heo':'Không phạt heo')+
+      (room.tease?' · Chọc quê':'');
+    $('seats').replaceChildren(...room.players.map(p=>roster(p)));
+    $('ready').hidden = !room.managed || room.me==null || player(room.me).ready;
     $('start').hidden = !host;
-    $('start').textContent = free ? 'Thêm '+free+' máy và bắt đầu' : 'Chia bài';
-    $('waitMessage').textContent = !host ? 'Chờ chủ bàn chia bài.' : free ? 'Hoặc đợi thêm '+free+' người vào bàn.' : 'Đã đủ '+room.capacity+' người chơi.';
+    $('editWaiting').hidden = !close;
+    const tooFew = room.players.length+bots<2;
+    $('start').disabled = missing>0 || tooFew;
+    $('waitMessage').textContent = tooFew?'Cần thêm người. Hãy đóng bàn và chọn lại.':missing?'Chờ '+missing+' người sẵn sàng.'
+      : host?'Mọi người đã sẵn sàng.':'Chờ quản trị viên chia bài.';
   } else if (room.phase==='finished') {
-    $('outcome').textContent = 'Bạn về hạng '+(room.places.indexOf(room.me)+1);
-    $('caption').textContent = 'Ván '+room.round+' · '+nameOf(room.places[0])+' mở bài ván tiếp theo';
+    $('outcome').textContent = room.me==null?'Kết quả ván '+room.round:'Bạn về hạng '+(room.places.indexOf(room.me)+1);
+    $('caption').textContent = nameOf(room.places[0])+' về nhất';
     $('ranking').replaceChildren(...room.places.map((s,i)=>roster(player(s),i+1)));
-    $('again').hidden = $('reopen').hidden = !host;
+    $('points').hidden = !room.penalize;
+    $('points').textContent = 'Mỗi người xếp sau bạn được tính 1 điểm. Mỗi heo bị phạt trừ 1 điểm.';
+    $('again').hidden = !host;
+    $('reopen').hidden = !close;
     $('waitHost').hidden = host;
     if (previous?.phase==='playing') celebrate();
   } else playBoard(previous);
@@ -184,11 +260,23 @@ function render(previous) {
 function subscribe() {
   if (channel) void supabase.removeChannel(channel);
   live = false;
-  if (!room) { channel = null; return; }
+  if (!room) {
+    channel = supabase.channel('tl-invitations')
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'tl_signal'},refresh)
+      .subscribe(status=>{
+        if (room) return;
+        live = status==='SUBSCRIBED';
+        if (live) refresh();
+      });
+    return;
+  }
   const id = room.id;
   channel = supabase.channel('tl-'+id)
     .on('postgres_changes',{event:'UPDATE',schema:'public',table:'tl_signal',filter:'id=eq.'+id},({new:signal})=>{
       if (room?.id===id && signal.revision>room.revision) refresh();
+    })
+    .on('postgres_changes',{event:'DELETE',schema:'public',table:'tl_signal'},({old})=>{
+      if (room?.id===id && old.id===id) refresh();
     })
     .subscribe(status=>{
       if (room?.id!==id) return;
@@ -199,10 +287,10 @@ function subscribe() {
 
 function schedule() {
   clearTimeout(poll);
-  if (document.hidden || (!room && $('retry').hidden)) return;
-  let delay = live ? 12000 : 2100;
+  if (document.hidden) return;
+  let delay = live ? 10000 : !room ? 4000 : 2100;
   if (!$('retry').hidden) delay = 4000;
-  else if (room.phase==='playing') delay = Math.min(delay, Math.max(150,deadline-performance.now()+80));
+  else if (room?.phase==='playing') delay = Math.min(delay, Math.max(150,deadline-performance.now()+80));
   poll = setTimeout(refresh,delay);
 }
 
@@ -213,16 +301,17 @@ function refresh() {
 }
 
 const messages = {
-  full:'Bàn đã đủ người chơi.',
-  unavailable:'Không tìm thấy bàn chờ. Kiểm tra lại mã hoặc hỏi chủ bàn.',
+  admin_only:'Chỉ quản trị viên được cấu hình bàn.',
+  roster_changed:'Danh sách vừa thay đổi. Vui lòng chọn lại người chơi.',
+  not_ready:'Còn người chưa sẵn sàng.',
+  bad_settings:'Kiểm tra số người và thời gian lượt từ 10 đến 300 giây.',
+  need_players:'Chưa đủ người chơi.',
   stale:'Bàn vừa thay đổi. Hãy kiểm tra lượt mới.',
   already_seated:'Bạn đang ở một bàn khác.',
   invalid_cards:'Bộ bài này không hợp lệ.',
   cannot_pass:'Bạn cần mở vòng bằng một lá hoặc một bộ.',
   wrong_turn:'Chưa đến lượt bạn.',
   host_only:'Chỉ chủ bàn được chia bài.',
-  need_four:'Chưa đủ 4 người chơi.',
-  need_five:'Chưa đủ 5 người chơi.',
 };
 
 // A tap during a background refresh is sent with the original version, never
@@ -230,7 +319,11 @@ const messages = {
 async function request(args={op:'sync'}) {
   const write = args.op!=='sync';
   if (busy) {
-    if (write && !writing && !queuedAction) queuedAction = args;
+    if (write && !locked()) {
+      queuedAction = args;
+      document.body.classList.add('busy');
+      controls();
+    }
     return;
   }
   clearTimeout(poll);
@@ -241,34 +334,59 @@ async function request(args={op:'sync'}) {
     document.body.classList.add('busy');
     controls();
   }
+  const sent = performance.now();
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(()=>controller.abort(),10000);
-    let response;
-    try { response = await supabase.rpc('tl_play',args).abortSignal(controller.signal); }
-    finally { clearTimeout(timeout); }
+    const response = await bounded(supabase.rpc('tl_table',args));
     if (response.error) throw response.error;
     if (!$('retry').hidden || !ready || $('notice').querySelector('.connecting')) message('');
     const previous = room;
-    room = response.data;
-    if (room) room.capacity ??= 4;
-    deadline = performance.now()+Math.max(0,room?.ms || 0);
-    if (previous?.id!==room?.id) subscribe();
-    if (previous===undefined || previous?.id!==room?.id || previous?.revision!==room?.revision)
+    const wasExpired = previous?.phase==='playing' && expired();
+    const wasAdmin = admin;
+    admin = response.data?.admin===true;
+    room = response.data?.id ? response.data : null;
+    deadline = turnDeadline(room,previous,deadline,sent,performance.now());
+    if (!channel || previous?.id!==room?.id) subscribe();
+    const changed = previous===undefined || wasAdmin!==admin || previous?.id!==room?.id || previous?.revision!==room?.revision;
+    if (changed) {
+      if (!room || previous?.id!==room.id || previous?.round!==room.round) {
+        clearTimeout(tauntTimer);
+        $('taunt').hidden = true;
+        $('confirm').close();
+        window.scrollTo(0,0);
+      }
       render(previous);
+      if (room && room.events.length>(previous?.events.length??0)) taunts(previous);
+      if (!room && admin && reconfigure) {
+        reconfigure = false;
+        void configure(preferredSize,userId);
+      }
+    }
+    updateClock();
+    if ((changed || wasExpired) && !write) controls();
   } catch (error) {
     if (error.message==='forbidden') return location.replace('/tro-choi-tet');
+    if (error.message==='roster_changed') void configure(preferredSize,userId);
+    if (error.message==='stale') reconfigure = false;
     if (messages[error.message]) message(messages[error.message]);
     else message('Chưa nhận được phản hồi từ bàn. Đang kết nối lại…',true);
     if (write) pendingRead = true;
   } finally {
     busy = writing = false;
     document.body.classList.remove('busy');
-    controls();
+    if (write) controls();
     if (queuedAction) {
       const next = queuedAction;
       queuedAction = null;
-      void request(next);
+      if (next.table_id===room?.id && next.expected===room?.revision &&
+          (!['play','pass'].includes(next.op) || !expired())) {
+        void request(next);
+      } else {
+        reconfigure = false;
+        message(messages.stale);
+        controls();
+        pendingRead = false;
+        refresh();
+      }
     } else if (pendingRead) {
       pendingRead = false;
       refresh();
@@ -277,40 +395,45 @@ async function request(args={op:'sync'}) {
 }
 
 function act(op,params={}) {
-  void request({op,room_code:room?.code,expected:room?.revision,...params});
+  if (['play','pass'].includes(op) && expired()) return refresh();
+  void request({op,table_id:room?.id,expected:room?.revision,...params});
 }
 
 $('help').onclick = ()=>{
   const size = room?.capacity ?? preferredSize;
-  $('deckRule').textContent = (size===5?'Bàn GOAT':'Bàn cổ điển')+' chia '+size*13+' lá cho '+size+' người, mỗi người 13 lá.';
+  $('deckRule').textContent = (size===5?'Bàn GOAT · 65 lá':'Bàn cổ điển · 52 lá')+'. Mỗi người nhận 13 lá. Bài dư được để riêng.';
+  $('limit').textContent = room?.seconds ?? $('secondsInput').value;
   for (const el of document.querySelectorAll('[data-goat-rule]')) el.hidden = size!==5;
   $('guide').showModal();
 };
 $('retry').onclick = ()=>ready ? refresh() : location.reload();
 $('goatMode').onclick = ()=>chooseSize(5);
 $('classicMode').onclick = ()=>chooseSize(4);
-$('create').onclick = ()=>act(preferredSize===5?'create_goat':'create');
-$('practice').onclick = ()=>act(preferredSize===5?'practice_goat':'practice');
-$('join').onsubmit = event=>{
-  event.preventDefault();
-  act('join',{room_code:$('code').value.trim().toUpperCase()});
-};
-$('start').onclick = ()=>act(room.players.length===room.capacity?'start':'bots');
-$('again').onclick = ()=>act(room.players.some(p=>p.bot)?'bots':'start');
-$('reopen').onclick = ()=>act('wait');
-$('copy').onclick = async ()=>{
-  const code = room.code;
-  try {
-    await navigator.clipboard.writeText(code);
-    message('Đã sao chép mã bàn '+code);
-  } catch { message('Mã bàn để gửi cho bạn bè là '+code); }
-};
-$('leave').onclick = ()=>{
-  $('leaveInfo').textContent = room.players.filter(p=>!p.bot).length===1 ? 'Bàn sẽ đóng khi bạn rời đi.'
+$('configure').onclick = ()=>configure(preferredSize,userId);
+$('check').onclick = async ()=>{ await request(); if (!room && $('retry').hidden) message('Chưa có lời mời mới.'); };
+$('ready').onclick = ()=>act('ready');
+$('start').onclick = $('again').onclick = ()=>act('start');
+function confirmExit(edit) {
+  const close = room.manage && room.managed;
+  $('question').textContent = close?'Đóng bàn cho tất cả?':'Rời bàn này?';
+  $('exit').textContent = close?'Đóng bàn':'Rời bàn';
+  $('leaveInfo').textContent = close?'Tất cả người chơi sẽ trở về sảnh Tiến lên.'
     : room.phase==='playing' ? 'Máy sẽ chơi thay bạn đến hết ván.' : 'Bạn sẽ rời khỏi bàn hiện tại.';
   $('confirm').showModal();
-};
-$('exit').onclick = ()=>act('leave');
+  $('exit').onclick = ()=>{
+    reconfigure = edit;
+    if (edit) {
+      chooseSize(room.capacity);
+      $('secondsInput').value = room.seconds;
+      $('bots').checked = room.fill_bots;
+      $('tease').checked = room.tease;
+      $('penalize').checked = room.penalize;
+    }
+    act('leave');
+  };
+}
+$('editWaiting').onclick = $('reopen').onclick = ()=>confirmExit(true);
+$('leave').onclick = ()=>confirmExit(false);
 $('sort').onclick = ()=>{ sortSuit = !sortSuit; drawHand(); controls(); };
 $('hint').onclick = ()=>{
   selected.clear();
@@ -323,12 +446,16 @@ $('pass').onclick = ()=>act('pass');
 
 async function boot() {
   try {
-    if (!await guardProtectedPage({needsAccess:true})) return;
+    const session = await guardProtectedPage({needsAccess:true});
+    if (!session) return;
+    userId = session.userId;
     ready = true;
-    setInterval(updateClock,250);
     window.addEventListener('online',refresh);
     window.addEventListener('pageshow',event=>{ if (event.persisted) refresh(); });
-    document.addEventListener('visibilitychange',refresh);
+    document.addEventListener('visibilitychange',()=>{
+      updateClock();
+      refresh();
+    });
     refresh();
   } catch { message('Chưa vào được trò chơi.',true); }
 }

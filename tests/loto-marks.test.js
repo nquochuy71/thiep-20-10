@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyMark, cellClass, matchesMarks } from '../src/tet-games/marks.js';
+import { applyMark, beforeReveal, revealDelay, cellClass, matchesMarks } from '../src/tet-games/marks.js';
 
 test('independent marks can complete in either order without losing a number', () => {
   for (const order of [[8,41],[41,8]]) {
@@ -30,4 +30,23 @@ test('Realtime skips local echoes and refreshes on other players, devices or rou
     assert.ok(!matchesMarks(ticket,pending,{...ticket,...change}));
   }
   assert.ok(!matchesMarks(null,pending,ticket));
+});
+
+test('the spoken draw uses the server clock and conceals marks, winners and the latest number together', () => {
+  const round = { id: 7, total_drawn: 2, drawn_numbers: [1, 3], last_drawn_number: 3,
+    voice_call: { reveal_at: new Date(2400).toISOString() }, voiceClock: { serverMs: 2000, sampleMs: 80 },
+    winner_summary: [{ ticket_id: 1 }] };
+  const ticket = { selection: { id: 1, marked_numbers: [1,3], is_kinh: true, kinh_rows: [{}] } };
+  assert.equal(revealDelay(round, 180), 300);
+  assert.equal(revealDelay(round, 480), 0);
+  assert.equal(revealDelay({ ...round, voiceClock: null }), 0);
+  const view = beforeReveal({ round, ticket });
+  assert.deepEqual(view.round.drawn_numbers, [1]);
+  assert.equal(view.round.total_drawn, 1);
+  assert.equal(view.round.last_drawn_number, 1);
+  assert.deepEqual(view.round.winner_summary, []);
+  assert.deepEqual(view.ticket.selection.kinh_rows, []);
+  assert.deepEqual(view.ticket.selection.marked_numbers, [1]);
+  assert.deepEqual(ticket.selection.marked_numbers, [1,3]);
+  assert.equal(beforeReveal({ round, ticket }, { round: {id: 6}, ticket }).ticket.selection.is_kinh, false);
 });

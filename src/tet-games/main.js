@@ -1,4 +1,4 @@
-import { applyMark, cellClass, matchesMarks } from './marks.js';
+import { applyMark, beforeReveal, cellClass, matchesMarks, revealDelay } from './marks.js';
 import {
   createIcons, ArrowLeft, ArrowRight, ArrowUpRight, Bell, Check, ChevronRight, CircleAlert, CircleCheck,
   Dices, Flower2, Headphones, Info, LayoutDashboard, LockKeyhole, LogOut, Menu, Music2, Pause, Play, Plus, RotateCw,
@@ -7,7 +7,7 @@ import {
 import * as api from './api.js';
 import {
   adminView, audioOptions, canPlayRoundMusic, esc, icon, lobbyView, playerView, reactionPicker,
-  reactionLimit, reactionsRemaining, ticketOptions, twoDigits,
+  markSummary, reactionLimit, reactionsRemaining, ticketOptions, twoDigits,
 } from './views.js';
 import { celebrateRound, dropReaction } from './live-effects.js';
 import { canPlayRoundVoice, setNumberAudio, stopNumberAudio, syncNumberAudio } from './number-audio.js';
@@ -64,7 +64,6 @@ const seenBroadcasts = new Set();
 let confirmation = null;
 
 const isAdmin = () => state.profile?.role === 'admin';
-const lotoGame = () => state.games.find((game) => game.code === 'loto_60');
 const inGame = () => state.profile && state.route !== 'lobby';
 
 function filterCatalog() {
@@ -83,9 +82,10 @@ function paint() {
   if (!state.ready) return;
   syncBackgroundMusic();
   refreshAudioOptions();
+  const view = updateReveal();
   const markup = !state.profile ? `<main class="boot"><div><p role="alert">${esc(state.authError)}</p>
     <a href="/tro-choi-tet">Thử lại</a> · <a href="/">Về trang chủ</a></div></main>` : state.route === 'lobby' ? lobbyView(state)
-    : isAdmin() ? adminView(state) : playerView(state);
+    : isAdmin() ? adminView(view) : playerView(view);
   if (markup === previousMarkup) return;
 
   const active = document.activeElement;
@@ -100,7 +100,6 @@ function paint() {
     const details = app.querySelector(`details[data-voice-details="${CSS.escape(openVoiceDetails)}"]`);
     if (details) details.open = true;
   }
-  scheduleRevealPaint();
   const live = Boolean(app.querySelector('.live-page'));
   document.body.classList.toggle('live-view', live);
   liveEffects.hidden = !live;
@@ -116,13 +115,28 @@ function paint() {
   }
 }
 
-function scheduleRevealPaint() {
+let revealed;
+function currentView() {
+  return revealTimer && state.round ? beforeReveal(state, revealed) : state;
+}
+
+function updateReveal() {
   clearTimeout(revealTimer);
-  const revealAt = Date.parse(state.round?.voice_call?.reveal_at ?? '');
-  if (!Number.isFinite(revealAt) || !state.round?.voiceClock) return;
-  const now = state.round.voiceClock.serverMs + performance.now() - state.round.voiceClock.sampleMs;
-  const delay = revealAt - now;
-  if (delay > 0 && delay < 120_000) revealTimer = setTimeout(() => { previousMarkup = ''; paint(); }, delay + 25);
+  revealTimer = null;
+  if (!inGame() || !state.round) {
+    revealed = null;
+    return state;
+  }
+  const delay = revealDelay(state.round);
+  if (delay && !(revealed?.round.id === state.round.id && revealed.round.total_drawn >= state.round.total_drawn)) {
+    revealTimer = setTimeout(paint, delay + 15);
+    return beforeReveal(state, revealed);
+  }
+  if (revealed?.round !== state.round) {
+    if (revealed) reactToSnapshot(state, revealed);
+    revealed = { round: state.round, ticket: state.ticket, waitingHints: state.waitingHints };
+  }
+  return state;
 }
 
 function syncBackgroundMusic() {
@@ -327,9 +341,9 @@ function queueRefresh(delay = 80) {
   }, delay);
 }
 
-function reactToSnapshot(snapshot) {
+function reactToSnapshot(snapshot, prior) {
   const { round, waitingHints } = snapshot;
-  const previous = state.round;
+  const previous = prior.round;
   if (!round || previous?.id !== round.id || !state.gameReady) return;
   if (previous.total_drawn < round.total_drawn && round.last_drawn_number != null) {
     drawAnnouncer.textContent = `Số vừa gọi: ${round.last_drawn_number}`;
@@ -345,7 +359,7 @@ function reactToSnapshot(snapshot) {
     return;
   }
 
-  const previousHints = new Map(state.waitingHints.map((hint) => [hint.ticket_id, hint.groups.join(', ')]));
+  const previousHints = new Map(prior.waitingHints.map((hint) => [hint.ticket_id, hint.groups.join(', ')]));
   const fresh = (waitingHints ?? []).map((hint) => ({ ...hint,
     masked: hint.groups.filter((group) => /^[0-6]x$/.test(group)).join(', '),
   })).filter((hint) => hint.masked && previousHints.get(hint.ticket_id) !== hint.masked);
@@ -374,11 +388,10 @@ function refreshGame() {
       refreshAgain = false;
       try {
         const marksAtStart = markRevision;
-        const snapshot = await api.loadRound({
-          previousTicket: state.ticket?.ticket_id,
-          isAdmin: isAdmin(), profileId: state.profile.id, gameId: lotoGame()?.id, previousRound: state.round?.id,
-        });
+        const catalog = state.route !== 'ticket';
+        const snapshot = await api.loadRound({ catalog });
         if (!inGame() || revision !== gameRevision) return;
+        if (!catalog && state.route === 'catalog') refreshAgain = true;
         const previous = state.round;
         const changedRound = previous?.id !== snapshot.round?.id;
         if (changedRound) {
@@ -399,7 +412,6 @@ function refreshGame() {
           refreshAgain = true;
         }
         if (snapshot.permission?.can_send_reactions === false && dialog.querySelector('.reaction-picker')) hideDialog();
-        reactToSnapshot(snapshot);
         Object.assign(state, snapshot, { gameReady: true, gameError: '' });
         syncRoundAudio();
         if (state.route === 'ticket' && (!state.ticket || (previous && changedRound && state.round?.status === 'waiting'))) {
@@ -464,7 +476,7 @@ function routeChanged({ focus = false } = {}) {
   }
   if (inGame()) {
     watchRound();
-    if (!state.gameReady || state.gameError || performance.now() - lastRoundSync > 1800) void refreshGame();
+    if (!state.gameReady || state.gameError || (state.route === 'catalog' && !state.covers.length) || performance.now() - lastRoundSync > 1800) void refreshGame();
     if (state.route === 'history') void refreshHistory();
   } else {
     if (previous !== 'lobby') refreshMenu?.();
@@ -502,11 +514,13 @@ async function startGame() {
     if (!session) return;
     refreshMenu = watchWheelLink(() => state.ready ? state.route === 'lobby' : readRoute() === 'lobby', (visible, access) => {
       if (!state.menuError && visible === state.wheelVisible && state.bau === access.bau
-          && state.draw === access.draw && state.tien_len === access.tien_len && state.loto === access.loto) return;
+          && state.draw === access.draw && state.tien_len === access.tien_len
+          && state.hasTable === access.has_table && state.loto === access.loto) return;
       state.menuError = false;
       state.bau = access.bau;
       state.draw = access.draw;
       state.tien_len = access.tien_len;
+      state.hasTable = access.has_table;
       state.loto = access.loto;
       state.wheelVisible = visible;
       if (state.ready) paint();
@@ -574,8 +588,13 @@ function paintMark(number) {
   if (!control) return;
   const selection = state.ticket.selection;
   const marked = state.markUpdates.get(number) ?? Boolean(selection.marked_numbers?.includes(number));
-  const latest = state.round.last_drawn_number === number;
-  control.className = cellClass(selection.mark_mode,marked,state.round.drawn_numbers.includes(number),latest);
+  const round = currentView().round;
+  const latest = round.last_drawn_number === number;
+  control.className = cellClass(selection.mark_mode,marked,round.drawn_numbers.includes(number),latest);
+  if (selection.mark_mode === 'manual') {
+    const missing = app.querySelectorAll('.ticket-cell.callable').length;
+    app.querySelector('[data-mark-summary]').textContent = markSummary(selection.mark_mode, missing);
+  }
   control.setAttribute('aria-busy',String(state.markUpdates.has(number)));
   control.setAttribute('aria-pressed',String(marked));
   if (marked && !control.querySelector('svg')) {
@@ -588,7 +607,7 @@ async function toggleNumber(number, control) {
   const selection = state.ticket?.selection;
   const marked = selection?.marked_numbers?.includes(number);
   if (!['manual', 'blind'].includes(selection?.mark_mode) || state.markUpdates.has(number)) return;
-  if (!state.round?.drawn_numbers.includes(number)) {
+  if (!currentView().round?.drawn_numbers.includes(number)) {
     if (selection.mark_mode === 'blind') {
       drawAnnouncer.textContent = `Số ${number} chưa được gọi.`;
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -619,7 +638,7 @@ async function toggleNumber(number, control) {
     pending.delete(number);
     if (pending === state.markUpdates && state.route === 'ticket') {
       paintMark(number);
-      previousMarkup = playerView(state);
+      previousMarkup = '';
     }
   }
 }
@@ -712,7 +731,7 @@ document.addEventListener('click', (event) => {
       break;
     }
     case 'ticket-options':
-      if (state.ticket) openDialog(ticketOptions(state));
+      if (state.ticket) openDialog(ticketOptions(currentView()));
       break;
     case 'open-audio':
       previousAudioMarkup = audioOptions(state);
@@ -909,6 +928,7 @@ function onNavigation() {
 window.addEventListener('hashchange', onNavigation);
 window.addEventListener('popstate', onNavigation);
 window.addEventListener('online', () => queueRefresh(0));
+window.addEventListener('pageshow', event => { if (event.persisted) queueRefresh(0); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopNumberAudio();
   else queueRefresh(0);

@@ -213,3 +213,20 @@ li { padding:5px 10px; border-left:7px solid var(--color); margin-bottom:5px }
   #save[aria-busy]::after,#actions [aria-busy]::after { animation:none }
   button:active { transform:none }
 }
+
+#audience label:has(input:disabled)::after {
+  content:"Người quay"; margin-left:auto; flex-shrink:0; font-size:.72rem;
+  font-weight:750; color:white; padding:5px 8px; background:var(--jade); border-radius:14px
+}
+#spinProgress { position:relative; display:flex; align-items:center; max-width:260px; height:30px; margin:6px auto 0; color:#ffe9ae }
+#spinProgress::before,#spinProgress i { content:""; position:absolute; left:0; right:42px; background:#fff3; height:6px; border-radius:8px }
+#spinProgress i { background:var(--gold); transform-origin:left }
+#spinProgress span { font-size:.9rem; font-weight:700; font-variant-numeric:tabular-nums; margin-left:auto }
+@media(prefers-reduced-motion:reduce) { #spinProgress i,#spinProgress::before { display:none } #spinProgress span { margin:auto } }
+
+@media (orientation:portrait) and (max-height:620px) {
+  #stage #heading { font-size:1.33rem; margin:5px 0 }
+  #stage #badge { font-size:.76rem; padding:3px 9px }
+  #stage .wheel { width:min(82vw,43svh); margin:19px auto 12px }
+  #stage #actions { margin:10px auto }
+}

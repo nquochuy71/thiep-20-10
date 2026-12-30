@@ -1,13 +1,14 @@
+import { bounded } from '../tet-games/network.js';
 import { createIcons, ArrowLeft, ArrowRight, Flower2, Volume2, VolumeX, CircleHelp, Coins, Undo2, Eraser, Repeat2, Dices, UserRound, UsersRound, Trophy, History } from 'lucide';
 import { supabase } from '../../utils/supabase.ts';
 import { guardProtectedPage } from '../auth/client.js';
 import { celebrate } from '../wheel/art.js';
-import { names, empty, sum, hits, gain, practice, shakeSolo, nextSolo } from './game.js';
+import { adjustStake, names, empty, sum, hits, gain, practice, shakeSolo, nextSolo } from './game.js';
 
 const $ = id => document.getElementById(id);
 const art = ['bau','cua','tom','ca','ga','nai'].map(key=>new URL(`./${key}.svg`,import.meta.url).href);
 const signed = n => (n>0 ? '+' : '')+n;
-const freshControls = () => ({draft:empty(),undo:[],last:empty(),chip:5});
+const freshControls = () => ({draft:empty(),undo:[],last:empty(),chip:5,subtract:false});
 const controls = {solo:freshControls(),shared:freshControls()};
 let solo = practice();
 let shared, mode, pending, reading, queued, realtime, offset=0;
@@ -77,9 +78,11 @@ const tiles=names.map((name,i)=>{
   img.alt='';
   tile.append(img,title,points);
   tile.onclick=()=>{
-    const {draft,chip}=input();
-    if (sum(draft)+chip>Math.min(current().points,100)) return tip('Không đủ điểm hoặc vượt mức 100 điểm mỗi lượt.');
-    change(draft.map((n,index)=>i===index?n+chip:n));
+    const {draft,chip,subtract}=input();
+    if (subtract && !draft[i]) return tip(sum(draft)?'Hãy chọn linh vật đã có điểm để bớt.':'Bấm + Thêm để chọn điểm mới.');
+    const next=adjustStake(draft,i,subtract?-chip:chip,current().points);
+    if (!next) return tip('Không đủ điểm hoặc vượt mức 100 điểm mỗi lượt.');
+    change(next);
     if (!reduced.matches) {
       points.getAnimations().forEach(animation=>animation.cancel());
       points.animate([{transform:'scale(.8)'},{transform:'scale(1.22)'},{transform:'scale(1)'}],{duration:200});
@@ -96,6 +99,13 @@ const chips=[1,5,10,20].map(n=>{
   document.querySelector('.chips').append(button);
   return button;
 });
+for (const id of ['plus','minus']) {
+  $(id).onclick=()=>{
+    input().subtract=id==='minus';
+    tip('');
+    render();
+  };
+}
 function change(values,remember=true) {
   if (pending || current().faces) return;
   if (remember) input().undo.push(input().draft);
@@ -108,8 +118,9 @@ $('undo').onclick=()=>change(input().undo.pop(),false);
 $('clear').onclick=()=>change(empty());
 $('repeat').onclick=()=>change(input().last);
 function choose(next) {
-  if (pending || next===mode) return;
+  if (pending || next===mode || (next==='shared' && !shared)) return;
   mode=next;
+  if (mode==='solo' && !shared) $('connection').hidden=true;
   tip('');
   render();
   if (mode==='shared' && performance.now()-lastSync>1000) refresh();
@@ -136,6 +147,7 @@ $('next').onclick=()=>{
   input().last=solo.stake;
   solo=nextSolo(solo);
   input().draft=empty();
+  input().subtract=false;
   input().undo=[];
   render();
 };
@@ -143,7 +155,7 @@ $('leave').onclick=async()=>{
   const local=mode==='solo';
   const token=shared?.token;
   if (!await ask(local?'Chơi lại từ đầu?':'Đóng bàn cho tất cả?', 'Điểm và lịch sử của bàn này sẽ được xóa.')) return;
-  if (local) { tip(''); solo=practice(); controls.solo=freshControls(); render(); }
+  if (local) { tip(''); solo=practice(); statsKey=null; controls.solo=freshControls(); render(); }
   else if (token===shared.token) request('close');
 };
 
@@ -177,7 +189,7 @@ function stats(table,show) {
 
 // Only advance the countdown during the shake. Repaint the board once at the deadline.
 function countdown(id) {
-  if (id!==rollingId) return;
+  if (id!==rollingId || document.hidden) return;
   const left=current().reveal-clock();
   if (left<=0) return render();
   const seconds=Math.ceil(left/1000);
@@ -218,7 +230,8 @@ function reveal(table,left) {
     cube.append(picture(face),picture(face%6+1),picture((face+1)%6+1));
     return cube;
   }));
-  if (left>-1200) {
+  if (left>-1200 && !document.hidden && input().celebrated!==id) {
+    input().celebrated=id;
     click();
     if (table.net>0 && !reduced.matches) celebrate();
   }
@@ -238,7 +251,8 @@ function render() {
   $('room').hidden=!table.round;
   $('open').hidden=!host;
   $('open').disabled=!!pending;
-  $('solo').disabled=$('shared').disabled=!!pending;
+  $('solo').disabled=!!pending;
+  $('shared').disabled=!!pending || !shared;
   for (const [op,id] of [['open','open'],['bet','submit'],['shake','shake'],['next','next'],['close','leave']]) {
     $(id).setAttribute('aria-busy',String(pending===op));
   }
@@ -246,7 +260,7 @@ function render() {
     $('welcome').textContent=host?'Mở bàn để mọi người cùng chơi.':'Chờ quản trị viên mở bàn hoặc chơi một mình.';
     return;
   }
-  const {chip,draft,last,undo}=input();
+  const {chip,draft,last,undo,subtract}=input();
   const left=table.reveal-clock();
   const rolling=left>0;
   const show=!!table.faces && !rolling;
@@ -255,6 +269,11 @@ function render() {
   $('round').textContent='Lượt '+table.round;
   $('points').textContent=table.points-(rolling?table.net:0)-(show?0:sum(amount));
   $('sum').textContent='Đã chọn '+sum(amount);
+  $('plus').setAttribute('aria-pressed',String(!subtract));
+  $('minus').setAttribute('aria-pressed',String(subtract));
+  $('minus').disabled=!editable || (!subtract && !sum(amount));
+  $('plus').disabled=!editable;
+  $('room').classList.toggle('subtract',subtract && editable);
   tiles.forEach(({tile,points},i)=>{
     const count=show?hits(i,table.faces):0;
     tile.classList.toggle('chosen',amount[i]>0);
@@ -293,10 +312,10 @@ function render() {
     const total=document.createElement('b');
     total.textContent=' '+net;
     $('result').replaceChildren(table.faces.map(f=>names[f-1]).join(' · '),total);
-    $('feedback').textContent=table.points===0?'Lượt sau bạn nhận 20 điểm để chơi tiếp.':host?'':'Chờ chủ bàn mở lượt tiếp theo.';
+    $('feedback').textContent=input().missed?'Bàn đã khóa trước khi bạn chốt thay đổi. Chỉ điểm đã gửi được tính.':table.points===0?'Lượt sau bạn nhận 20 điểm để chơi tiếp.':host?'':'Chờ chủ bàn mở lượt tiếp theo.';
     clearTimeout(feedbackTimer);
   } else {
-    $('result').textContent=local ? (sum(draft)?'Sẵn sàng xóc bát!':'Chọn điểm rồi chạm vào linh vật') :
+    $('result').textContent=subtract ? (sum(draft) ? 'Chạm linh vật để bớt '+chip+' điểm' : 'Bấm + Thêm để chọn điểm mới') : local ? (sum(draft)?'Sẵn sàng xóc bát!':'Chọn điểm rồi chạm vào linh vật') :
       changed()?'Chưa gửi thay đổi':sum(draft)?'Đã chốt điểm · Có thể sửa trước khi xóc':'Chọn linh vật rồi bấm Chốt điểm';
   }
   stats(table,show);
@@ -305,6 +324,8 @@ function render() {
 function accept(data) {
   if (shared && data.revision<shared.revision) return;
   const before=shared;
+  const missed=before && !before.faces && data.faces && data.round===before.round &&
+    controls.shared.draft.some((n,i)=>n!==data.stake[i]);
   shared=data;
   if (!mode) mode=data.round?'shared':'solo';
   if (before && before.revision===data.revision && before.host===data.host) return;
@@ -312,6 +333,8 @@ function accept(data) {
   const c=controls.shared;
   if (!before || before.token!==data.token || before.edit!==data.edit) {
     if (before?.faces && data.round===before.round+1) c.last=before.stake;
+    c.missed=missed;
+    c.subtract=false;
     c.draft=data.stake;
     c.undo=[];
     if (mode==='shared') tip('');
@@ -325,14 +348,14 @@ function accept(data) {
 async function request(op='read') {
   const write=op!=='read';
   if (write && pending) return;
-  if (!write && reading) { queued=true; return; }
+  if (!write && (reading || pending)) { queued=true; return; }
   const params={op,expected:shared?.token ?? null};
   if (op==='bet') Object.assign(params,{bets:[...controls.shared.draft],edit_no:shared.edit});
   if (write) { pending=op; render(); }
   else reading=true;
   const start=performance.now();
   try {
-    const {data,error}=await supabase.rpc('bau_play',params);
+    const {data,error}=await bounded(supabase.rpc('bau_play',params));
     if (error) throw error;
     $('connection').hidden=true;
     if (shared && data.revision<shared.revision) return;
@@ -352,22 +375,30 @@ async function request(op='read') {
   } finally {
     if (write) { pending=null; render(); }
     else reading=false;
-    if (queued && !reading) { queued=false; refresh(); }
+    if (queued && !reading && !pending) { queued=false; refresh(); }
   }
 }
 function refresh() { if (!document.hidden) void request(); }
 async function boot() {
   const session=await guardProtectedPage({needsAccess:true});
   if (!session) return;
+  $('game').hidden=false;
   refresh();
   supabase.channel('bau-cua').on('postgres_changes',{event:'UPDATE',schema:'public',table:'bau_signal'},refresh)
     .subscribe(status=>{realtime=status==='SUBSCRIBED';if(realtime && !reading) refresh();});
-  document.addEventListener('visibilitychange',refresh);
+  document.addEventListener('visibilitychange',()=>{
+    if (document.hidden) clearTimeout(timer);
+    else {
+      if (current()?.faces) render();
+      refresh();
+    }
+  });
   window.addEventListener('online',refresh);
+  window.addEventListener('pageshow', event=>{if(event.persisted) refresh();});
   setInterval(refreshIfNeeded,1500);
 }
 function refreshIfNeeded() {
-  const interval=realtime ? 12000 : mode==='solo' ? 6000 : 1200;
+  const interval=!$('connection').hidden ? 4000 : realtime ? 12000 : mode==='solo' ? 6000 : 1200;
   if (!pending && !reading && performance.now()-lastSync>=interval) refresh();
 }
 boot().catch(()=>{ $('connection').textContent='Không vào được bàn. Vui lòng tải lại trang.'; });

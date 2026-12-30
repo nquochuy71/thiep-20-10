@@ -61,3 +61,13 @@ export function selection(cards, room) {
   if (mine && !beats(move,pile)) return {message:'Chưa chặn được bộ trên bàn',valid:false};
   return {message:move.label+(mine?'':' · Chờ lượt'),valid:mine};
 }
+
+// ms is sampled on the server. Estimate the trip back and avoid a backwards
+// jump when the same turn is delivered twice with different network latency.
+export function turnDeadline(room, previous, deadline, sent, received) {
+  if (room?.phase !== 'playing') return 0;
+  const remaining = Math.max(0, room.ms);
+  const estimate = received + remaining - Math.min(remaining, (received - sent) / 2, 500);
+  return previous?.id === room.id && previous.revision === room.revision && deadline > received
+    ? Math.min(deadline, estimate) : estimate;
+}

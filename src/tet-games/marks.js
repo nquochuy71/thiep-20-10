@@ -27,3 +27,29 @@ export function matchesMarks(selection, pending, row) {
   }
   return local.size === remote.size && [...local].every(n => remote.has(n));
 }
+
+// The server records the draw before the last voice clip has finished.
+export function revealDelay(round, sample = performance.now()) {
+  const clock = round?.voiceClock;
+  if (!clock || !round.drawn_numbers?.length) return 0;
+  const delay = Date.parse(round.voice_call?.reveal_at) - clock.serverMs - (sample - clock.sampleMs);
+  return delay > 0 && delay < 120000 ? delay : 0;
+}
+
+export function beforeReveal(state, previous) {
+  const { round, ticket } = state;
+  const drawn = round.drawn_numbers.slice(0, -1);
+  const prior = previous?.round?.id === round.id && previous.round.total_drawn === drawn.length ? previous : null;
+  const selection = ticket?.selection;
+  const old = prior?.ticket?.selection;
+  const same = !!old && old.id === selection?.id;
+  return {
+    ...state,
+    round: { ...round, calling: true, drawn_numbers: drawn, last_drawn_number: drawn.at(-1) ?? null,
+      total_drawn: drawn.length, winner_summary: prior?.round.winner_summary ?? [] },
+    ticket: selection ? { ...ticket, selection: { ...selection,
+      marked_numbers: (selection.marked_numbers ?? []).filter(n => n !== round.last_drawn_number),
+      is_kinh: same && old.is_kinh, kinh_rows: same ? old.kinh_rows : [], is_waiting: same && old.is_waiting,
+    } } : ticket,
+  };
+}

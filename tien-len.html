@@ -23,8 +23,13 @@
       <p>13 lá mỗi người. Hết bài trước, về nhất!</p>
       <img src="/src/tien-len/cards.svg" alt="">
     </div>
-    <div class="panel">
-      <h2 id="modeTitle">Chọn bàn chơi</h2>
+    <div class="panel" id="invitation" hidden>
+      <h2>Chờ quản trị viên mời bạn</h2>
+      <p>Bàn chơi sẽ tự hiện ở đây khi bạn được chọn. Bạn có thể quay về sảnh và vào lại sau.</p>
+      <button id="check">Kiểm tra lời mời</button>
+    </div>
+    <div class="panel" id="modesPanel" hidden>
+      <h2 id="modeTitle">1 · Chọn loại bàn</h2>
       <div class="modes" role="group" aria-labelledby="modeTitle">
         <button id="goatMode" aria-pressed="true"><img src="/src/tien-len/goat.svg" alt=""><span>5 người<small>GOAT · 65 lá</small></span></button>
         <button id="classicMode" aria-pressed="false"><i data-lucide="spade"></i><span>4 người<small>Cổ điển · 52 lá</small></span></button>
@@ -34,29 +39,35 @@
         <b aria-label="Bích">♠</b> ‹ <b aria-label="Chuồn">♣</b> ‹ <b class="red" aria-label="Rô">♦</b> ‹ <b class="red" aria-label="Cơ">♥</b>
         <span id="goatSuit">‹ <img src="/src/tien-len/goat.svg" alt=""> <strong>Dê</strong></span>
       </div>
-      <button id="create" class="primary"><i data-lucide="users"></i> Tạo bàn cùng bạn bè</button>
-      <button id="practice"><i data-lucide="bot"></i> <span id="practiceTitle">Chơi ngay với 4 máy</span></button>
+      <button id="configure" class="primary">Tiếp tục <i data-lucide="arrow-right"></i></button>
     </div>
-    <form id="join" class="panel">
-      <h2><label for="code">Vào bàn của bạn bè</label></h2>
-      <div class="pair">
-        <input id="code" required maxlength="8" pattern="[a-fA-F0-9]{8}" title="Nhập đủ 8 ký tự trong mã bàn" placeholder="Mã bàn 8 ký tự" autocapitalize="characters" autocomplete="off" spellcheck="false">
-        <button class="primary">Vào bàn <i data-lucide="arrow-right"></i></button>
-      </div>
+    <form class="panel" id="setup" hidden>
+      <div class="line"><h2 id="setupTitle">2 · Cấu hình bàn</h2><button type="button" id="backMode">Đổi bàn</button></div>
+      <div class="line"><b>Người chơi</b><strong id="total"></strong></div>
+      <input type="search" id="search" placeholder="Tìm người chơi…" aria-label="Tìm người chơi">
+      <div id="people" role="group" aria-label="Chọn tài khoản"></div>
+      <p id="summary" role="status"></p>
+      <label class="line"><b>Thời gian mỗi lượt</b><span><input id="secondsInput" type="number" inputmode="numeric" min="10" max="300" required value="60"> giây</span></label>
+      <label class="option"><input id="bots" type="checkbox" checked><span>Thêm máy vào ghế trống<small>Tắt để chỉ chơi với người đã chọn, tối thiểu 2 người.</small></span></label>
+      <label class="option"><input id="penalize" type="checkbox"><span>Phạt heo cuối ván<small>Trừ 1 điểm mỗi lá 2 đánh để về đích hoặc còn trên tay khi ván kết thúc.</small></span></label>
+      <label class="option"><input id="tease" type="checkbox" checked><span>Hiệu ứng chọc quê<small>Khi chặt heo hoặc có người bị phạt heo.</small></span></label>
+      <button id="create" class="primary" disabled><i data-lucide="users"></i> Mời vào bàn</button>
     </form>
   </section>
   <div id="room" hidden>
     <div class="bar">
-      <button id="copy" aria-label="Sao chép mã bàn">Bàn <b id="roomCode"></b><i data-lucide="copy"></i></button>
-      <button id="leave"><i data-lucide="log-out"></i> Rời bàn</button>
+      <strong id="roomLabel"></strong>
+      <button id="leave"><i data-lucide="log-out"></i> <span id="leaveLabel"></span></button>
     </div>
     <section id="waiting" hidden class="panel">
       <img src="/src/tien-len/cards.svg" width="124" height="118" alt="">
       <h1 id="waitingTitle">Chờ vào bàn</h1>
-      <p>Chạm vào mã bàn phía trên để sao chép và gửi cho bạn bè.</p>
+      <p id="waitingRules"></p>
       <ul id="seats" class="roster"></ul>
-      <button class="primary" id="start"></button>
+      <button id="ready" class="primary">Sẵn sàng</button>
+      <button class="primary" id="start">Chia bài</button>
       <p id="waitMessage"></p>
+      <button id="editWaiting" hidden>Chọn lại người chơi</button>
     </section>
     <section id="table" hidden>
       <div class="felt">
@@ -73,17 +84,17 @@
         <div id="turn" role="status"></div>
         <div class="clock"><div id="bar"></div></div>
       </div>
-      <div class="tray">
+      <div id="tray" class="tray">
         <div class="tools">
           <strong id="remaining"></strong>
-          <button id="sort" aria-label="Xếp theo chất" aria-pressed="false"><i data-lucide="arrow-down-up"></i> Xếp bài</button>
+          <button id="sort" aria-label="Xếp theo chất" aria-pressed="false"><i data-lucide="arrow-down-up"></i> <span id="sortLabel">Xếp chất</span></button>
           <button id="hint"><i data-lucide="lightbulb"></i> Gợi ý</button>
         </div>
         <div id="hand" role="group" aria-label="Bài trên tay"></div>
         <div class="feedback"><span id="choice" role="status"></span><button id="clear">Bỏ chọn</button></div>
         <div class="buttons">
           <button id="pass">Bỏ lượt</button>
-          <button class="gold" id="play"><i data-lucide="spade"></i> Đánh bài</button>
+          <button class="gold" id="play"><i data-lucide="spade"></i> <span id="playLabel">Đánh bài</span></button>
         </div>
       </div>
     </section>
@@ -93,10 +104,12 @@
       <p id="caption"></p>
       <ol id="ranking" class="roster"></ol>
       <button class="primary" id="again"><i data-lucide="refresh-cw"></i> Chia ván mới</button>
-      <button id="reopen">Mở lại bàn chờ</button>
+      <p id="points"></p>
+      <button id="reopen">Đóng bàn và cấu hình lại</button>
       <p id="waitHost">Đang chờ chủ bàn chia ván mới.</p>
     </section>
   </div>
+  <aside id="taunt" role="status" hidden><span id="pig" aria-hidden="true">🐷</span><div><strong id="quip"></strong><small id="victim"></small></div></aside>
 </main>
 <dialog id="guide" aria-labelledby="rules">
   <form method="dialog"><h2 id="rules">Luật bàn này</h2><button aria-label="Đóng"><i data-lucide="x"></i></button></form>
@@ -114,8 +127,8 @@
   </ul>
   <h3>Bỏ lượt và về đích</h3>
   <p>Bỏ lượt phải đợi vòng mới. Khi không ai chặn, người vừa đánh được mở vòng. Nếu họ đã hết bài thì người kế tiếp còn bài mở vòng.</p>
-  <p>Mỗi lượt có 40 giây. Hết giờ sẽ tự bỏ lượt, hoặc đánh lá thấp nhất nếu phải mở vòng. Rời bàn giữa ván sẽ có máy thay bạn. Đóng trang rồi mở lại để trở về ghế cũ.</p>
-  <p>Xếp hạng theo thứ tự hết bài. Được về bằng heo, không tính tới trắng hay phạt thối bài.</p>
+  <p>Mỗi lượt có <span id="limit">60</span> giây. Hết giờ sẽ tự bỏ lượt, hoặc đánh lá thấp nhất nếu phải mở vòng. Rời bàn giữa ván sẽ có máy thay bạn. Đóng trang rồi mở lại để trở về ghế cũ.</p>
+  <p>Xếp hạng theo thứ tự hết bài. Khi bật phạt heo, mỗi người nhận 1 điểm cho mỗi người xếp sau mình và bị trừ 1 điểm cho mỗi lá 2 đánh để về đích hoặc còn trên tay lúc ván kết thúc. Điểm chỉ áp dụng trong ván này.</p>
   <form method="dialog"><button class="primary">Đã hiểu</button></form>
 </dialog>
 <dialog id="confirm" aria-labelledby="question">

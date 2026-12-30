@@ -203,3 +203,51 @@ dialog button { flex:1 }
 }
 @media(hover:hover) { #tiles button:enabled:hover,.chips button:hover { border-color:var(--jade) } }
 @media(prefers-reduced-motion:reduce) { *,*:before,*:after { animation:none!important } }
+
+.adjust { display:flex; background:#e4eee7; padding:2px; border-radius:16px; gap:2px }
+.adjust button { min-height:44px; padding:0 12px; font-size:.84rem; border-radius:14px }
+.adjust button[aria-pressed=true] { background:var(--jade); color:white; box-shadow:0 2px var(--pine) }
+#minus[aria-pressed=true],.subtract .chips button[aria-pressed=true] { background:#a73525; color:white; border-color:#7c2517; box-shadow:0 2px #7c2517 }
+.subtract #tiles .chosen { border-color:#b83e2a; background:#fff1e6 }
+.subtract #tiles button:not(.chosen) img { opacity:.55 }
+#tools { padding-top:10px }
+@media(max-width:370px) {
+  .adjust button { padding-inline:9px; font-size:.79rem }
+  .chips { gap:6px }
+  .chips button { gap:4px }
+}
+
+@media (max-width:819px) and (orientation:portrait) and (max-height:740px),
+       (orientation:landscape) and (min-width:640px) and (max-height:460px) {
+  #arena:not(:has(.revealed)) {
+    display:grid; grid-template-columns:minmax(0,1fr) 40%; align-items:center; padding:9px 10px
+  }
+  #arena:not(:has(.revealed)) .bar { grid-area:1/2; flex-direction:column }
+  .tray:not(.revealed) { height:clamp(68px,11svh,86px); margin:0 auto 10px; width:min(100%,205px) }
+  #result { grid-column:1/-1; font-size:.84rem; min-height:20px }
+  .bowl i { font-size:25px }
+  .bank { padding:4px 6px; white-space:nowrap; gap:4px; font-size:.82rem }
+  .bank svg { width:15px }
+  #tools { padding-top:7px }
+  #tiles button { padding-block:2px 5px }
+  .chips { margin-top:5px }
+  .edits { margin-top:2px }
+  .primary { min-height:48px }
+}
+@media(orientation:landscape) and (min-width:640px) and (max-height:460px) {
+  #game:has(#room:not([hidden])) { row-gap:6px }
+  #tools { padding-top:0 }
+  .primary { font-size:.86rem }
+  .edits button { font-size:.75rem; gap:2px }
+  .chips { gap:6px }
+}
+@media(max-height:620px) and (orientation:portrait) {
+  main { padding-top:4px }
+  .tabs { margin-bottom:4px }
+  #tiles img { height:36px }
+  #tiles button { padding-block:1px 3px; font-size:.83rem }
+  #arena:not(:has(.revealed)) { padding-block:5px }
+  #room { gap:6px }
+  #tools { padding-top:4px }
+  .chips { margin-top:3px }
+}
