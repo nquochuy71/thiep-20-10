@@ -79,6 +79,21 @@ function json(status, data, cookie) {
   return Response.json(data, { status, headers: { ...NO_STORE, ...(cookie ? { 'Set-Cookie': cookie } : {}) } });
 }
 
+// Presentation only. Route permissions and token releases still use a live profile.
+function presentation(session, profile) {
+  const isAdmin = profile ? profile.role === 'admin' : session.adminHint === true;
+  const data = {
+    expiresAt: session.expiresAt, serverNow: Date.now(), persistent: session.persistent !== false, isAdmin,
+  };
+  if (profile) data.features = {
+    games: isAdmin || profile.can_loto !== false || !!(profile.can_bau || profile.can_draw || profile.can_tien_len),
+    tet: isAdmin || profile.can_tet !== false,
+    clock: isAdmin || profile.can_clock !== false,
+    wheel: isAdmin || profile.can_wheel !== false,
+  };
+  return data;
+}
+
 async function revokeSession(config, session) {
   const response = await upstream(config, '/auth/v1/logout?scope=local', { method: 'POST', token: session.accessToken });
   if (!response.ok && ![401, 403, 404].includes(response.status)) throw new Error('Auth logout failed');
@@ -131,7 +146,7 @@ export async function handleSession(request, env, options = {}) {
       // Display hint for the short status cache only. Protected routes always check the live profile.
       result.session.adminHint = profile.role === 'admin';
       result.session.loginCheckedAt = Date.now();
-      return json(200, { expiresAt }, await saveSession(request, config, result.session));
+      return json(200, presentation(result.session, profile), await saveSession(request, config, result.session));
     }
     if (input?.action === 'logout') {
       const result = await currentSession(request, config, { minimumValidity: 0, checkProfile: false });
@@ -145,8 +160,7 @@ export async function handleSession(request, env, options = {}) {
     // A late response from a previous tab must not clear a newer login cookie.
     if (!result.session) return json(result.status, { error: result.error });
     const { session } = result;
-    const data = { userId: session.userId, expiresAt: session.expiresAt, serverNow: Date.now() };
-    if (input.action === 'status') data.isAdmin = result.profile ? result.profile.role === 'admin' : session.adminHint === true;
+    const data = { userId: session.userId, ...presentation(session, result.profile) };
     if (input.action === 'access') Object.assign(data, {
       accessToken: session.accessToken, accessExpiresAt: Math.min(session.accessExpiresAt, session.expiresAt),
     });

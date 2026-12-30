@@ -88,6 +88,23 @@
       <button class="site-button button-light" type="submit" autofocus>Đóng</button>
     </form>
   </dialog>
+  <script>
+    // Restore the last layout before the module bundle and network check finish.
+    // No account data is loaded or authorized from this display hint.
+    try {
+      const hint = document.cookie.match(/(?:^|;\s*)h9_view=([01]{5})\.(\d+)(?:;|$)/);
+      if (hint && Number(hint[2]) > Date.now()) {
+        const [admin, games, wheel, tet, clock] = hint[1];
+        document.querySelector('#hubSession').hidden = true;
+        document.querySelector('#hubSignOut').hidden = false;
+        document.querySelector('.site-admin').hidden = admin !== '1';
+        document.querySelector('.tool-games').hidden = games !== '1';
+        document.querySelector('.tool-wheel').hidden = wheel !== '1';
+        document.querySelector('.tool-countdown').hidden = tet !== '1';
+        document.querySelector('.tool-clock').hidden = clock !== '1';
+      }
+    } catch { /* The session check still runs when browser storage is blocked. */ }
+  </script>
   <script type="module" src="/src/home/main.js"></script>
 </body>
 </html>

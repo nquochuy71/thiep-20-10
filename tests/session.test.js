@@ -167,3 +167,29 @@ test('session endpoint rejects requests from a different origin before contactin
   assert.equal((await handleSession(req, env)).status, 403);
   assert.equal(calls.length, 0);
 });
+
+test('login and access return display flags without using them to authorize requests', async t => {
+  const user = { ...profile, role:'player', can_loto:false, can_tien_len:true,
+    can_clock:false, can_tet:true, can_wheel:false };
+  mockAuth(t, () => Response.json(user));
+  const response = await login(false);
+  const data = await response.json();
+  assert.equal(data.persistent, false);
+  assert.equal(data.isAdmin, false);
+  assert.equal(data.accessToken, undefined);
+  assert.equal(data.refreshToken, undefined);
+  assert.deepEqual(data.features, { games:true, clock:false, tet:true, wheel:false });
+  const cookie = cookieOf(response);
+  user.role = 'admin';
+  const access = await (await post('access', cookie)).json();
+  assert.equal(access.isAdmin, true);
+  assert.equal(access.persistent, false);
+  assert.deepEqual(access.features, { games:true, clock:true, tet:true, wheel:true });
+  assert.equal(access.refreshToken, undefined);
+
+  const view = 'h9_view=11111.' + (Date.now() + DAY);
+  user.role = 'player';
+  assert.equal((await visit('/tai-khoan', cookie+'; '+view)).response.headers.get('location'), '/');
+  assert.equal((await post('access',view)).status, 401);
+  assert.equal((await visit('/tien-len',view)).response.headers.get('location'), '/dang-nhap?next=%2Ftien-len');
+});

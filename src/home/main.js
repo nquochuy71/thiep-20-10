@@ -2,7 +2,7 @@ import {
   ChevronRight, createIcons, Download, LockKeyhole, LogIn, LogOut, MapPin, Moon,
 } from 'lucide';
 import { convertSolar2Lunar, getVnDateParts, getYearCanChi } from '../tet/lunar.js';
-import { removeLegacySession, signOut, watchPublicSession } from '../auth/client.js';
+import { rememberMenu, removeLegacySession, signOut, watchPublicSession } from '../auth/client.js';
 import { armFeatureFullscreen } from '../fullscreen/feature.js';
 import { createInstallControl } from '../pwa/install.js';
 import './fullscreen.js';
@@ -53,23 +53,39 @@ updateToday();
 
 const wheelLink = menu.querySelector('.tool-wheel');
 let wheelWatch;
-const refreshSession = watchPublicSession((signedIn, isAdmin) => {
+let followWheel = false;
+function applyMenu(show, features, admin) {
+  wheelLink.hidden = !show;
+  for (const link of menu.querySelectorAll('[data-feature]')) {
+    link.hidden = !admin && features?.[link.dataset.feature] === false;
+  }
+  document.querySelector('#noFeatures').hidden = Boolean(menu.querySelector('a:not([hidden])'));
+}
+
+// A remembered layout is already visible. Only start live updates after the
+// server has verified the current session.
+installControl.setSignedIn(!signOutButton.hidden);
+const refreshSession = watchPublicSession((signedIn, isAdmin, features) => {
+  const watching = followWheel;
+  // Admins always have the wheel link. Other feature flags already come from
+  // the live profile, so only eligible players need the realtime client.
+  followWheel = signedIn && !isAdmin && features?.wheel !== false;
   document.querySelector('.site-admin').hidden = !signedIn || !isAdmin;
   if (!signedIn) {
-    wheelLink.hidden = true;
-    document.querySelector('#noFeatures').hidden = true;
-    for (const link of menu.querySelectorAll('[data-feature]')) link.hidden = false;
-  }
-  else {
-    wheelWatch ??= import('../wheel/menu.js').then(({ watchWheelLink }) =>
-      watchWheelLink(() => !signOutButton.hidden, (show, access) => {
-        wheelLink.hidden = !show;
-        for (const link of menu.querySelectorAll('[data-feature]')) {
-          link.hidden = !access.admin && access[link.dataset.feature] === false;
-        }
-        document.querySelector('#noFeatures').hidden = Boolean(menu.querySelector('a:not([hidden])'));
-      }));
-    wheelWatch.then(refresh => refresh());
+    applyMenu(false);
+  } else {
+    const show = isAdmin || (!wheelLink.hidden && features?.wheel !== false);
+    applyMenu(show, features, isAdmin);
+    rememberMenu({ ...features, visible:show });
+    if (followWheel && !wheelWatch) {
+      wheelWatch = import('../wheel/menu.js').then(({ watchWheelLink }) =>
+        watchWheelLink(() => followWheel, (visible, access) => {
+          applyMenu(visible, access, access.admin);
+          rememberMenu(access);
+        })).catch(() => { wheelWatch = null; });
+    } else if (followWheel && !watching) {
+      wheelWatch.then(refresh => refresh?.());
+    }
   }
   checking.hidden = true;
   retry.hidden = true;

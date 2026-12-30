@@ -105,7 +105,13 @@ setBusy(false);
 removeLegacySession();
 // Middleware checks normal navigations. Restored pages can bypass it.
 window.addEventListener('pageshow', ({ persisted }) => {
-  if (persisted) location.reload();
+  if (!persisted) return;
+  password.value = '';
+  showPassword(false);
+  setBusy(false);
+  void requestSession('status').then(session => {
+    if (session && !submit.disabled) location.replace(redirect);
+  }).catch(() => { /* Keep the form usable when the network is unavailable. */ });
 });
 window.addEventListener('thiep-session-started', () => {
   if (!submit.disabled) location.replace(redirect);

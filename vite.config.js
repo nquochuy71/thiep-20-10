@@ -114,11 +114,26 @@ function localApiAndCleanUrlsPlugin(env) {
   };
 }
 
+// Inject after Vite bundles the page. A normal module tag here would be
+// merged into the deferred UI entry and wait for all its dependencies.
+function sessionWarmupPlugin() {
+  return {
+    name: 'session-warmup',
+    transformIndexHtml(html, { path, bundle }) {
+      if (!/^\/(index|tro-choi-tet|quay-so|bau-cua|rut-tham|tien-len|tai-khoan)\.html$/.test(path)) return;
+      const entry = bundle && Object.values(bundle).find(chunk => chunk.isEntry && chunk.name === 'sessionStart');
+      const src = entry ? '/' + entry.fileName : '/src/auth/warmup.js';
+      return [{ tag:'script', attrs:{ type:'module', async:true, src }, injectTo:'head-prepend' }];
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [localApiAndCleanUrlsPlugin(loadEnv(mode, __dirname, '')), hnWallpapersPlugin()],
+  plugins: [localApiAndCleanUrlsPlugin(loadEnv(mode, __dirname, '')), hnWallpapersPlugin(), sessionWarmupPlugin()],
   build: {
     rollupOptions: {
       input: {
+        sessionStart: resolve(__dirname, 'src/auth/warmup.js'),
         main: resolve(__dirname, 'index.html'),
         demNguocTet: resolve(__dirname, 'dem-nguoc-tet/index.html'),
         dongHo: resolve(__dirname, 'dong-ho/index.html'),

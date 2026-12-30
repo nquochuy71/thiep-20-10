@@ -1,6 +1,9 @@
 import { signInPath } from '../../server/routes.js';
+import { clearView, saveView } from './view.js';
 
 let access;
+let warmup;
+let started = false;
 let accessRequest;
 let expired = false;
 let sessionVersion = 0;
@@ -15,6 +18,8 @@ export function removeLegacySession() {
 
 function invalidate(notify = true) {
   access = null;
+  accessRequest = warmup = null;
+  clearView();
   sessionVersion += 1;
   if (!expired) {
     expired = true;
@@ -22,14 +27,26 @@ function invalidate(notify = true) {
   }
 }
 
-crossTab?.addEventListener('message', ({ data }) => {
-  if (data === 'signed-out') invalidate();
-  if (data === 'signed-in') {
+function announce(change) {
+  if (crossTab) crossTab.postMessage(change);
+  else {
+    try { localStorage.setItem('thiep-auth-event', change + ':' + Date.now()); } catch { /* Polling remains available. */ }
+  }
+}
+
+function receive(change) {
+  if (change === 'signed-out') invalidate();
+  if (change === 'signed-in') {
     sessionVersion += 1;
     access = null;
+    accessRequest = warmup = null;
     expired = false;
     window.dispatchEvent(new Event('thiep-session-started'));
   }
+}
+crossTab?.addEventListener('message', ({ data }) => receive(data));
+if (!crossTab) window.addEventListener('storage', event => {
+  if (event.key === 'thiep-auth-event') receive(event.newValue?.split(':')[0]);
 });
 
 export async function requestSession(action, fields = {}) {
@@ -47,39 +64,78 @@ export async function requestSession(action, fields = {}) {
         || (action === 'access' && (!data.accessToken || !Number.isFinite(data.accessExpiresAt)))) {
         throw new Error('auth_unavailable');
       }
-      // Keep client timers independent of the device's wall clock.
-      data.deadline = performance.now() + (data.expiresAt - data.serverNow);
     }
-    if (action === 'login') crossTab?.postMessage('signed-in');
+    if (read || action === 'login') {
+      // Keep client timers independent of the device's wall clock.
+      const now = performance.now();
+      data.deadline = now + (data.expiresAt - data.serverNow);
+      if (action === 'access') data.tokenDeadline = now + (data.accessExpiresAt - data.serverNow);
+    }
+    if (action === 'login') {
+      saveView(data);
+      announce('signed-in');
+    }
     return data;
   };
   return navigator.locks ? navigator.locks.request('thiep-session', send) : send();
 }
 
+// Start the session round trip while the larger game and UI modules download.
+// The guard consumes this promise and owns redirects, including on an early 401.
+export function warmSession() {
+  if (started || warmup || expired) return;
+  warmup = requestSession('access');
+  warmup.catch(() => {});
+}
+
+function accessSession(force = false) {
+  started = true;
+  if (accessRequest) return accessRequest;
+  if (!force && access && performance.now() < access.checkAfter) return Promise.resolve(access);
+  const version = sessionVersion;
+  const read = warmup ? warmup.then(data => {
+    // A background tab may not consume its preload until much later.
+    if (version !== sessionVersion) throw new Error('session_changed');
+    if (data && data.tokenDeadline <= performance.now()) {
+      return requestSession('access');
+    }
+    return data;
+  }) : requestSession('access');
+  warmup = null;
+  const pending = read.then(data => {
+    if (version !== sessionVersion) throw new Error('session_changed');
+    if (!data) {
+      invalidate();
+      return null;
+    }
+    if (access && access.userId !== data.userId) {
+      // Never continue an in-flight operation under another account.
+      receive('signed-in');
+      throw new Error('session_changed');
+    }
+    expired = false;
+    access = { ...data, checkAfter: Math.min(data.deadline, performance.now() + 60_000, data.tokenDeadline - 15_000) };
+    return access;
+  }).finally(() => {
+    if (accessRequest === pending) accessRequest = null;
+  });
+  accessRequest = pending;
+  return pending;
+}
+
 export async function getAccessToken() {
   if (expired) return null;
-  if (access && performance.now() < access.checkAfter) return access.accessToken;
-  if (!accessRequest) {
-    const version = sessionVersion;
-    accessRequest = requestSession('access').then((data) => {
-      if (version !== sessionVersion) return null;
-      if (!data) { invalidate(); return null; }
-      if (access && access.userId !== data.userId) {
-        invalidate(false);
-        location.reload();
-        return null;
-      }
-      access = { ...data, checkAfter: performance.now() + Math.min(60_000, data.accessExpiresAt - data.serverNow - 15_000) };
-      return data.accessToken;
-    }).finally(() => { accessRequest = null; });
-  }
-  return accessRequest;
+  return (await accessSession())?.accessToken ?? null;
+}
+
+export function rememberMenu(menu) {
+  if (access && !expired) saveView(access, menu);
 }
 
 export async function signOut() {
   await requestSession('logout');
   invalidate(false);
-  crossTab?.postMessage('signed-out');
+  announce('signed-out');
   location.replace('/');
 }
 
@@ -90,37 +146,46 @@ export function requireLogin() {
 export function watchPublicSession(onChange = () => {}, onError = () => {}) {
   let signedIn;
   let statusRequest;
-  let statusVersion = 0;
-  const refresh = () => {
-    if (document.hidden || statusRequest) return;
-    const version = statusVersion;
-    statusRequest = requestSession('status').then((session) => {
-      if (version !== statusVersion) return;
-      signedIn = Boolean(session);
-      onChange(signedIn, session?.isAdmin === true);
+  let refreshAgain = false;
+  let expiryTimer;
+  const refresh = (force = false) => {
+    if (document.hidden) return;
+    if (statusRequest) {
+      if (force === true) refreshAgain = true;
+      return;
+    }
+    const version = sessionVersion;
+    statusRequest = accessSession(force === true).then(session => {
+      if (version !== sessionVersion || !session) return;
+      signedIn = true;
+      clearTimeout(expiryTimer);
+      expiryTimer = setTimeout(() => {
+        if (!document.hidden) refresh(true);
+      }, Math.max(1000, session.deadline - performance.now()));
+      onChange(true, session.isAdmin === true, session.features);
     }).catch(() => {
-      if (version === statusVersion) onError();
+      if (version === sessionVersion) onError();
     }).finally(() => {
       statusRequest = null;
-      if (version !== statusVersion) refresh();
+      if (refreshAgain) {
+        refreshAgain = false;
+        refresh(true);
+      }
     });
   };
 
-  document.addEventListener('visibilitychange', refresh);
-  window.addEventListener('online', refresh);
-  window.addEventListener('thiep-session-started', () => {
-    statusVersion += 1;
-    refresh();
-  });
-  window.addEventListener('pageshow', ({ persisted }) => { if (persisted) refresh(); });
+  document.addEventListener('visibilitychange', () => refresh());
+  window.addEventListener('online', () => refresh(true));
+  window.addEventListener('thiep-session-started', () => refresh(true));
+  window.addEventListener('pageshow', ({ persisted }) => { if (persisted) refresh(true); });
   window.addEventListener('thiep-session-expired', () => {
-    statusVersion += 1;
+    clearTimeout(expiryTimer);
     signedIn = false;
     onChange(false);
   });
   setInterval(() => { if (signedIn !== false) refresh(); }, 60_000);
   refresh();
-  return refresh;
+  return () => refresh(true);
 }
 
 export function guardProtectedPage({ needsAccess = false } = {}) {

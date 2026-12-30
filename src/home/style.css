@@ -81,6 +81,8 @@ button:disabled { cursor: default; opacity: .65; }
 .tools-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: clamp(26px, 4vw, 46px) 0 18px; }
 .tools-heading h1 { font-size: clamp(1.4rem, 3vw, 1.85rem); letter-spacing: -.04em; }
 #guestAccess, .session-status { color: var(--muted); font-size: .875rem; }
+#hubSession { animation:show-session-check 0s .25s backwards }
+@keyframes show-session-check { from { visibility:hidden } to { visibility:visible } }
 .tool-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .tool-card {
   display: grid;
