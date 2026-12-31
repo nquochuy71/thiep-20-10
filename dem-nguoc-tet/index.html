@@ -1,128 +1,417 @@
 <!doctype html>
 <html lang="vi">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#681e2d">
+  <meta name="theme-color" content="#4b0e1e">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="/app-icons/h9-180.png">
-  <meta name="description" content="Đếm ngược đến Tết Dương lịch và Tết Âm lịch theo giờ Việt Nam.">
+  <meta name="description" content="Đếm ngược đến Tết Dương lịch và Tết Nguyên đán theo giờ Việt Nam với giao diện kính lỏng toàn màn hình.">
   <title>Đếm ngược Tết · H9</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/src/home/style.css">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet">
   <link rel="stylesheet" href="/src/tet/style.css">
 </head>
-<body class="tet-page">
-  <header class="site-header">
-    <div class="site-container header-inner">
-      <a href="/" class="site-button button-light"><i data-lucide="arrow-left" aria-hidden="true"></i>Trang chủ</a>
-      <details class="tet-audio">
-        <summary class="site-button button-light"><i data-lucide="headphones" aria-hidden="true"></i>Âm thanh</summary>
-        <div class="tet-audio-panel">
-          <button id="musicToggleBtn" class="audio-option" type="button" aria-label="Nhạc Tết" aria-pressed="false">
-            <i data-lucide="music" aria-hidden="true"></i><span>Nhạc Tết<small id="musicBtnLabel">Đang tắt</small></span>
-            <span class="audio-switch" aria-hidden="true"></span>
-          </button>
-          <button id="sfxToggleBtn" class="audio-option" type="button" aria-label="Tiếng pháo hoa" aria-pressed="true">
-            <i data-lucide="volume-2" aria-hidden="true"></i><span>Tiếng pháo hoa<small id="sfxBtnLabel">Đang bật</small></span>
-            <span class="audio-switch" aria-hidden="true"></span>
-          </button>
-        </div>
-      </details>
+
+<body class="has-backdrop is-dark-bg">
+  <!-- Lớp nền chính -->
+  <div id="bgLayer" class="bg-layer" aria-hidden="true"></div>
+  <div id="bgScrim" class="bg-scrim" aria-hidden="true"></div>
+  <!-- Lớp hiệu ứng hoa/lá/tuyết Liquid Glass rơi theo mùa -->
+  <canvas id="seasonCanvas" class="season-canvas" aria-hidden="true"></canvas>
+  <!-- Lớp pháo hoa giao thừa -->
+  <canvas id="fxCanvas" class="fx-canvas" aria-hidden="true"></canvas>
+
+  <!-- Thanh nút nổi kính lỏng -->
+  <a id="homeLink" class="tet-home hud-pill" href="/">
+    <i data-lucide="home" aria-hidden="true"></i>
+    <span>Trang chủ</span>
+  </a>
+
+  <div class="tet-top-actions">
+    <button id="fullscreenBtn" class="hud-pill hud-icon-pill" type="button" title="Toàn màn hình (F)"
+      aria-label="Toàn màn hình (F)" aria-pressed="false">
+      <i data-lucide="maximize" aria-hidden="true"></i>
+    </button>
+    <button id="menuToggleBtn" class="hud-pill" type="button" aria-label="Tùy chỉnh trang đếm ngược"
+      aria-haspopup="dialog" aria-expanded="false" aria-controls="glassMenuDrawer">
+      <i data-lucide="sliders-horizontal" aria-hidden="true"></i>
+      <span>Tùy chỉnh</span>
+    </button>
+  </div>
+
+  <!-- Ngăn kéo tùy chỉnh Liquid Glass -->
+  <dialog id="glassMenuDrawer" class="glass-drawer" aria-label="Bảng tùy chỉnh đếm ngược Tết">
+    <div class="drawer-head">
+      <a href="/" class="drawer-home-link" aria-label="Về trang chủ">
+        <i data-lucide="home" aria-hidden="true"></i>
+        <span>Trang chủ</span>
+      </a>
+      <div class="drawer-head-actions">
+        <button id="drawerFullscreenBtn" class="drawer-icon-btn" type="button" title="Toàn màn hình (F)"
+          aria-label="Toàn màn hình (F)" aria-pressed="false">
+          <i data-lucide="maximize" aria-hidden="true"></i>
+        </button>
+        <button id="drawerCloseBtn" class="drawer-icon-btn" type="button" aria-label="Đóng bảng tùy chỉnh">
+          <i data-lucide="x" aria-hidden="true"></i>
+        </button>
+      </div>
     </div>
-  </header>
-  <canvas id="fxCanvas" aria-hidden="true"></canvas>
 
-  <main class="site-container tet-main">
-    <h1 class="sr-only">Đếm ngược Tết</h1>
-    <section class="countdown-card" aria-label="Bộ đếm đến giao thừa">
-      <div class="tabs" role="tablist" aria-label="Chọn mốc đếm ngược">
-        <button id="tabSolar" class="tab-btn active" type="button" role="tab" aria-selected="true" aria-controls="countdownPanel">
+    <!-- Mốc đếm ngược -->
+    <div class="drawer-block">
+      <span class="block-label">Mốc đếm ngược</span>
+      <nav class="mode-tabs" role="tablist" aria-label="Chọn mốc đếm ngược Tết">
+        <button id="drawerTabSolar" class="mode-tab active" type="button" role="tab" aria-selected="true"
+          data-target="solar">
           <i data-lucide="sun" aria-hidden="true"></i>
-          <span><strong>Tết Dương lịch</strong><small id="tabSolarSub">Dương lịch</small></span>
+          <span>Tết Dương lịch</span>
         </button>
-        <button id="tabLunar" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="countdownPanel" tabindex="-1">
+        <button id="drawerTabLunar" class="mode-tab" type="button" role="tab" aria-selected="false"
+          data-target="lunar" tabindex="-1">
           <i data-lucide="moon-star" aria-hidden="true"></i>
-          <span><strong>Tết Nguyên đán</strong><small id="tabLunarSub">Âm lịch</small></span>
+          <span>Tết Nguyên đán</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Giờ Việt Nam & đồng bộ -->
+    <div class="drawer-block drawer-divider">
+      <div class="block-head">
+        <span class="block-label">Giờ Việt Nam (UTC+7)</span>
+        <strong id="vnNowClock" class="drawer-clock">--:--:--</strong>
+      </div>
+      <div class="sync-details">
+        <p id="vnNowDates"></p>
+        <p id="vnLunar"></p>
+        <p class="sync-meta" role="status">
+          <span id="syncDot" class="sync-dot" aria-hidden="true"></span>
+          <span id="syncStatus">Đang đồng bộ</span>
+        </p>
+      </div>
+      <button id="resyncBtn" class="glass-btn" type="button">
+        <i data-lucide="refresh-cw" aria-hidden="true"></i>
+        <span id="resyncLabel">Đồng bộ giờ VN</span>
+      </button>
+    </div>
+
+    <!-- Âm thanh & pháo hoa -->
+    <div class="drawer-block drawer-divider">
+      <span class="block-label">Âm thanh & pháo hoa</span>
+      <div class="audio-list">
+        <button id="musicToggleBtn" class="audio-option" type="button" aria-pressed="false">
+          <i data-lucide="music" aria-hidden="true"></i>
+          <span>
+            Nhạc Tết
+            <small id="musicBtnLabel">Đang tắt</small>
+          </span>
+          <span class="audio-switch" aria-hidden="true"></span>
+        </button>
+        <button id="sfxToggleBtn" class="audio-option" type="button" aria-pressed="true">
+          <i data-lucide="volume-2" aria-hidden="true"></i>
+          <span>
+            Tiếng pháo hoa
+            <small id="sfxBtnLabel">Đang bật</small>
+          </span>
+          <span class="audio-switch" aria-hidden="true"></span>
         </button>
       </div>
-      <div id="countdownPanel" class="countdown-panel" role="tabpanel" aria-labelledby="tabSolar" tabindex="0">
-        <header class="tet-hero">
-          <div class="tet-hero-copy">
-            <h2 id="targetTitle">Đang tải mốc Tết…</h2>
-            <p id="targetDateText"></p>
+      <button id="drawerFireworksBtn" class="glass-btn is-primary" type="button">
+        <i data-lucide="sparkles" aria-hidden="true"></i>
+        <span>Bắn pháo hoa ngay</span>
+      </button>
+    </div>
+
+    <!-- Hình nền -->
+    <div class="drawer-block drawer-divider">
+      <div class="block-head">
+        <span class="block-label">Hình nền</span>
+        <i data-lucide="palette" class="label-icon" aria-hidden="true"></i>
+      </div>
+
+      <div class="swatch-grid" id="swatchGrid" role="group" aria-label="Chọn chủ đề nền">
+        <button class="swatch-btn active" type="button" data-preset="tet" title="Sắc đỏ hoa mai" aria-pressed="true">
+          <span class="swatch-dot swatch-tet"></span>
+          <small>Hoa mai</small>
+        </button>
+        <button class="swatch-btn" type="button" data-preset="crimson" title="Nhung đỏ son" aria-pressed="false">
+          <span class="swatch-dot swatch-crimson"></span>
+          <small>Đỏ son</small>
+        </button>
+        <button class="swatch-btn" type="button" data-preset="silk" title="Lụa ấm ban mai" aria-pressed="false">
+          <span class="swatch-dot swatch-silk"></span>
+          <small>Lụa ấm</small>
+        </button>
+        <button class="swatch-btn" type="button" data-preset="jade" title="Ngọc bích" aria-pressed="false">
+          <span class="swatch-dot swatch-jade"></span>
+          <small>Ngọc</small>
+        </button>
+        <button class="swatch-btn" type="button" data-preset="night" title="Đêm giao thừa" aria-pressed="false">
+          <span class="swatch-dot swatch-night"></span>
+          <small>Đêm</small>
+        </button>
+      </div>
+
+      <div class="upload-row">
+        <button id="hnAlbumBtn" class="glass-btn" type="button">
+          <i data-lucide="images" aria-hidden="true"></i>
+          <span id="hnAlbumLabel">Bộ ảnh HN</span>
+        </button>
+        <label class="upload-btn" for="bgFileInput">
+          <i data-lucide="upload" aria-hidden="true"></i>
+          <span>Ảnh từ máy</span>
+        </label>
+        <input id="bgFileInput" type="file" accept="image/*" hidden>
+        <button id="bgClearImgBtn" class="clear-btn hidden" type="button">Mặc định</button>
+      </div>
+
+      <div class="sliders-grid">
+        <label class="slider-field">
+          <div class="slider-head">
+            <span>Độ mờ nền</span>
+            <strong id="blurValueText">2px</strong>
           </div>
-        </header>
-        <div class="celebration-banner hidden" id="celebrationBanner" role="status"></div>
-        <div class="timer-grid" role="timer" aria-label="Thời gian còn lại">
-          <div class="time-box">
-            <div class="flip-card" id="flipDays">
-              <span class="sr-only">—</span>
-              <div class="flip-half flip-top" aria-hidden="true"><span>—</span></div>
-              <div class="flip-half flip-bottom" aria-hidden="true"><span>—</span></div>
-              <div class="flip-flap flip-flap-top" aria-hidden="true"><span>—</span></div>
-              <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span>—</span></div>
-              <span class="flip-hinge" aria-hidden="true"></span>
-            </div>
-            <span class="time-unit">Ngày</span>
+          <input id="bgBlurRange" type="range" min="0" max="24" step="1" value="2">
+        </label>
+        <label class="slider-field">
+          <div class="slider-head">
+            <span>Độ dịu tối</span>
+            <strong id="dimValueText">12%</strong>
           </div>
-          <div class="time-box">
-            <div class="flip-card" id="flipHours">
-              <span class="sr-only">—</span>
-              <div class="flip-half flip-top" aria-hidden="true"><span>—</span></div>
-              <div class="flip-half flip-bottom" aria-hidden="true"><span>—</span></div>
-              <div class="flip-flap flip-flap-top" aria-hidden="true"><span>—</span></div>
-              <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span>—</span></div>
-              <span class="flip-hinge" aria-hidden="true"></span>
-            </div>
-            <span class="time-unit">Giờ</span>
-          </div>
-          <div class="time-box">
-            <div class="flip-card" id="flipMinutes">
-              <span class="sr-only">—</span>
-              <div class="flip-half flip-top" aria-hidden="true"><span>—</span></div>
-              <div class="flip-half flip-bottom" aria-hidden="true"><span>—</span></div>
-              <div class="flip-flap flip-flap-top" aria-hidden="true"><span>—</span></div>
-              <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span>—</span></div>
-              <span class="flip-hinge" aria-hidden="true"></span>
-            </div>
-            <span class="time-unit">Phút</span>
-          </div>
-          <div class="time-box">
-            <div class="flip-card" id="flipSeconds">
-              <span class="sr-only">—</span>
-              <div class="flip-half flip-top" aria-hidden="true"><span>—</span></div>
-              <div class="flip-half flip-bottom" aria-hidden="true"><span>—</span></div>
-              <div class="flip-flap flip-flap-top" aria-hidden="true"><span>—</span></div>
-              <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span>—</span></div>
-              <span class="flip-hinge" aria-hidden="true"></span>
-            </div>
-            <span class="time-unit">Giây</span>
-          </div>
+          <input id="bgDimRange" type="range" min="0" max="60" step="2" value="12">
+        </label>
+      </div>
+    </div>
+
+    <!-- Album HN slideshow -->
+    <div class="drawer-block drawer-divider">
+      <div class="block-head">
+        <span class="block-label">Đổi nền (Album HN)</span>
+        <div class="head-tools">
+          <span id="hnSlideBadge" class="slide-badge">0/0</span>
+          <button id="hnNextBtn" class="text-reset-btn" type="button" title="Chuyển ngay sang ảnh kế tiếp">Ảnh tiếp</button>
         </div>
       </div>
-      <button type="button" class="compare-target" id="compareTarget">
-        <span id="otherTarget"></span><strong id="otherTime"></strong><i data-lucide="chevron-right" aria-hidden="true"></i>
-      </button>
+
+      <div class="sliders-grid select-pair">
+        <label class="select-field">
+          <span>Chu kỳ đổi ảnh</span>
+          <select id="hnIntervalSelect" class="glass-select" aria-label="Chu kỳ thay đổi ảnh nền">
+            <option value="0">Thủ công (Tự bấm)</option>
+            <option value="10">10 giây</option>
+            <option value="15">15 giây</option>
+            <option value="30">30 giây</option>
+            <option value="60" selected>1 phút</option>
+            <option value="120">2 phút</option>
+            <option value="300">5 phút</option>
+            <option value="600">10 phút</option>
+            <option value="900">15 phút</option>
+            <option value="1800">30 phút</option>
+            <option value="3600">1 giờ</option>
+          </select>
+        </label>
+        <label class="select-field">
+          <span>Loại chuyển động</span>
+          <select id="hnTransitionSelect" class="glass-select" aria-label="Loại hiệu ứng chuyển cảnh ảnh nền"></select>
+        </label>
+      </div>
+    </div>
+
+    <!-- Hiệu ứng Liquid Glass -->
+    <div class="drawer-block drawer-divider">
+      <div class="block-head">
+        <span class="block-label">Hiệu ứng kính lỏng</span>
+        <button id="resetGlassBtn" class="text-reset-btn" type="button">Mặc định</button>
+      </div>
+
+      <div class="sliders-grid">
+        <label class="slider-field">
+          <div class="slider-head">
+            <span>Kính nền thẻ</span>
+            <strong id="cardGlassValueText">14%</strong>
+          </div>
+          <input id="cardGlassRange" type="range" min="0" max="100" step="2" value="14">
+        </label>
+        <label class="slider-field">
+          <div class="slider-head">
+            <span>Kính chữ số</span>
+            <strong id="digitGlassValueText">24%</strong>
+          </div>
+          <input id="digitGlassRange" type="range" min="0" max="100" step="2" value="24">
+        </label>
+      </div>
+    </div>
+
+    <!-- Hiệu ứng mùa rơi -->
+    <div class="drawer-block drawer-divider">
+      <div class="block-head">
+        <span class="block-label">Hiệu ứng mùa rơi</span>
+        <div class="head-tools">
+          <span id="seasonBadge" class="slide-badge">Xuân · Mai & Đào</span>
+          <button id="seasonCycleBtn" class="text-reset-btn" type="button" aria-pressed="false"
+            title="Tự động đổi mùa theo chu kỳ ảnh nền">Theo chu kỳ</button>
+        </div>
+      </div>
+
+      <div id="seasonGrid" class="season-grid" role="group" aria-label="Chọn hiệu ứng mùa rơi">
+        <button class="season-btn" type="button" data-season="none" title="Tắt hiệu ứng rơi" aria-pressed="false">
+          <i data-lucide="ban" aria-hidden="true"></i>
+          <small>Tắt</small>
+        </button>
+        <button class="season-btn active" type="button" data-season="spring" title="Mùa xuân: Hoa mai & hoa đào" aria-pressed="true">
+          <i data-lucide="flower-2" aria-hidden="true"></i>
+          <small>Xuân</small>
+        </button>
+        <button class="season-btn" type="button" data-season="summer" title="Mùa hạ: Lá rơi" aria-pressed="false">
+          <i data-lucide="sun" aria-hidden="true"></i>
+          <small>Hạ</small>
+        </button>
+        <button class="season-btn" type="button" data-season="autumn" title="Mùa thu: Lá phong Canada" aria-pressed="false">
+          <i data-lucide="leaf" aria-hidden="true"></i>
+          <small>Thu</small>
+        </button>
+        <button class="season-btn" type="button" data-season="winter" title="Mùa đông: Tuyết rơi" aria-pressed="false">
+          <i data-lucide="snowflake" aria-hidden="true"></i>
+          <small>Đông</small>
+        </button>
+      </div>
+    </div>
+
+    <!-- Hiệu ứng gió thổi -->
+    <div class="drawer-block drawer-divider">
+      <div class="block-head">
+        <span class="block-label">Hiệu ứng gió thổi</span>
+        <span id="windStatusBadge" class="slide-badge">1p10s · Trái → Phải</span>
+      </div>
+
+      <div class="wind-row">
+        <label class="select-field wind-select-wrap">
+          <span>Chu kỳ thổi gió</span>
+          <select id="windIntervalSelect" class="glass-select" aria-label="Chu kỳ gió thổi">
+            <option value="0">Tắt gió</option>
+            <option value="20">20 giây</option>
+            <option value="30">30 giây</option>
+            <option value="45">45 giây</option>
+            <option value="60">1 phút</option>
+            <option value="70" selected>1 phút 10 giây</option>
+            <option value="90">1 phút 30 giây</option>
+            <option value="120">2 phút</option>
+            <option value="180">3 phút</option>
+            <option value="300">5 phút</option>
+          </select>
+        </label>
+        <button id="windTestBtn" class="wind-test-btn" type="button" title="Thổi một đợt gió ngay">
+          <i data-lucide="wind" aria-hidden="true"></i>
+          <span>Thổi thử</span>
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Sân khấu chính -->
+  <main class="tet-stage">
+    <header class="tet-heading">
+      <h1 id="targetTitle">Đang tải mốc Tết…</h1>
+      <p id="targetDateText" class="tet-subtitle"></p>
+    </header>
+
+    <p id="celebrationBanner" class="tet-celebration hidden" role="status"></p>
+
+    <section class="flip-board" role="timer" aria-live="off" aria-label="Thời gian còn lại đến giao thừa">
+      <div class="flip-unit-wrap">
+        <div class="flip-card" id="flipDays">
+          <span class="sr-only">00</span>
+          <div class="flip-half flip-top" aria-hidden="true"><span data-text="00">00</span></div>
+          <div class="flip-half flip-bottom" aria-hidden="true"><span data-text="00">00</span></div>
+          <div class="flip-flap flip-flap-top" aria-hidden="true"><span data-text="00">00</span></div>
+          <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span data-text="00">00</span></div>
+          <span class="flip-seam" aria-hidden="true"></span>
+        </div>
+        <span class="unit-label">Ngày</span>
+      </div>
+
+      <div class="flip-spacer" aria-hidden="true"></div>
+
+      <div class="flip-unit-wrap">
+        <div class="flip-card" id="flipHours">
+          <span class="sr-only">00</span>
+          <div class="flip-half flip-top" aria-hidden="true"><span data-text="00">00</span></div>
+          <div class="flip-half flip-bottom" aria-hidden="true"><span data-text="00">00</span></div>
+          <div class="flip-flap flip-flap-top" aria-hidden="true"><span data-text="00">00</span></div>
+          <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span data-text="00">00</span></div>
+          <span class="flip-seam" aria-hidden="true"></span>
+        </div>
+        <span class="unit-label">Giờ</span>
+      </div>
+
+      <div class="flip-colon" aria-hidden="true">
+        <span></span>
+        <span></span>
+      </div>
+
+      <div class="flip-unit-wrap">
+        <div class="flip-card" id="flipMinutes">
+          <span class="sr-only">00</span>
+          <div class="flip-half flip-top" aria-hidden="true"><span data-text="00">00</span></div>
+          <div class="flip-half flip-bottom" aria-hidden="true"><span data-text="00">00</span></div>
+          <div class="flip-flap flip-flap-top" aria-hidden="true"><span data-text="00">00</span></div>
+          <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span data-text="00">00</span></div>
+          <span class="flip-seam" aria-hidden="true"></span>
+        </div>
+        <span class="unit-label">Phút</span>
+      </div>
+
+      <div class="flip-colon" aria-hidden="true">
+        <span></span>
+        <span></span>
+      </div>
+
+      <div class="flip-unit-wrap">
+        <div class="flip-card" id="flipSeconds">
+          <span class="sr-only">00</span>
+          <div class="flip-half flip-top" aria-hidden="true"><span data-text="00">00</span></div>
+          <div class="flip-half flip-bottom" aria-hidden="true"><span data-text="00">00</span></div>
+          <div class="flip-flap flip-flap-top" aria-hidden="true"><span data-text="00">00</span></div>
+          <div class="flip-flap flip-flap-bottom" aria-hidden="true"><span data-text="00">00</span></div>
+          <span class="flip-seam" aria-hidden="true"></span>
+        </div>
+        <span class="unit-label">Giây</span>
+      </div>
     </section>
 
-    <section class="sync-bar" aria-labelledby="sync-title">
-      <div class="sync-info">
-        <div class="sync-heading"><h2 id="sync-title">Giờ Việt Nam <span>UTC+7</span></h2><strong id="vnNowClock">--:--:--</strong></div>
-        <p id="vnNowDates" class="now-dates"></p>
-        <p id="vnLunar" class="now-dates"></p>
-        <p class="sync-meta" role="status"><span class="sync-dot" id="syncDot" aria-hidden="true"></span><span id="syncStatus">Đang đồng bộ</span></p>
-      </div>
-      <div class="tet-actions">
-        <button id="resyncBtn" class="site-button button-light" type="button"><i data-lucide="refresh-cw" aria-hidden="true"></i><span id="resyncLabel">Đồng bộ giờ</span></button>
-        <button class="site-button" id="launchFireworks" type="button"><i data-lucide="sparkles" aria-hidden="true"></i>Bắn pháo hoa</button>
-      </div>
-    </section>
+    <button type="button" id="compareTarget" class="tet-compare">
+      <span id="otherTarget"></span>
+      <strong id="otherTime"></strong>
+      <i data-lucide="chevron-right" aria-hidden="true"></i>
+    </button>
+
+    <nav class="tet-bottom-bar" aria-label="Điều khiển nhanh">
+      <button id="quickTabSolar" type="button" data-target="solar" aria-pressed="true">
+        <i data-lucide="sun" aria-hidden="true"></i>
+        <span>Dương lịch</span>
+      </button>
+      <button id="quickTabLunar" type="button" data-target="lunar" aria-pressed="false">
+        <i data-lucide="moon-star" aria-hidden="true"></i>
+        <span>Nguyên đán</span>
+      </button>
+      <button id="launchFireworks" type="button">
+        <i data-lucide="sparkles" aria-hidden="true"></i>
+        <span>Pháo hoa</span>
+      </button>
+      <button id="quickMusicBtn" type="button" aria-pressed="false">
+        <i data-lucide="music" aria-hidden="true"></i>
+        <span>Nhạc Tết</span>
+      </button>
+    </nav>
   </main>
+
   <script type="module" src="/src/fullscreen/feature-entry.js"></script>
   <script type="module" src="/src/auth/protected.js"></script>
   <script type="module" src="/src/tet/main.js"></script>
 </body>
+
 </html>
