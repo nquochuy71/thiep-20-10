@@ -176,6 +176,18 @@ body {
   }
 }
 
+@media (max-width: 440px) {
+  .fun-hero {
+    padding-right: 18px;
+  }
+
+  .fun-hero img {
+    opacity: 0.22;
+    width: 58%;
+    right: -6%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fun-card {
     transition: none;

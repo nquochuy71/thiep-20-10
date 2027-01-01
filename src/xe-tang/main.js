@@ -58,6 +58,7 @@ let ready = false;
 let admin = false;
 let room = null;
 let busy = false;
+let writing = false;
 let pendingRead = false;
 let signalChannel = null;
 let gameChannel = null;
@@ -238,13 +239,47 @@ function renderRoster(listEl, players, showResults = false) {
   listEl.replaceChildren(...rows);
 }
 
+function syncConnIndicator() {
+  const dot = $('connDot');
+  if (!dot) return;
+  const connected = signalLive && (room?.phase !== 'playing' || gameLive);
+  dot.classList.toggle('is-live', connected);
+  dot.setAttribute('aria-label', connected ? 'Đã kết nối trực tiếp' : 'Đang đồng bộ kết nối');
+  dot.title = connected ? 'Kết nối trực tiếp ổn định' : 'Đang đồng bộ lại kết nối…';
+}
+
+function setActionBusy(op, isBusy) {
+  writing = isBusy;
+  const readyBtn = $('readyBtn');
+  const startBtn = $('startBtn');
+  const rematchBtn = $('rematchBtn');
+  const createBtn = $('createBtn');
+  if (op === 'ready' && readyBtn) {
+    readyBtn.textContent = isBusy ? 'Đang gửi…' : 'Sẵn sàng';
+    readyBtn.disabled = isBusy;
+  } else if (op === 'start' && startBtn && rematchBtn) {
+    startBtn.textContent = isBusy ? 'Đang bắt đầu…' : 'Bắt đầu trận (2 phút)';
+    rematchBtn.textContent = isBusy ? 'Đang mở ván…' : 'Chơi ván mới (2 phút)';
+    const notReady = room?.phase === 'waiting' ? room.players.filter((p) => !p.ready).length : 0;
+    startBtn.disabled = isBusy || notReady > 0 || (room?.players?.length ?? 0) < 2;
+    rematchBtn.disabled = isBusy || (room?.players?.some((p) => p.left) ?? false);
+  } else if (op === 'create' && createBtn) {
+    createBtn.textContent = isBusy ? 'Đang tạo bàn…' : 'Tạo bàn & mời vào trận';
+    const picked = document.querySelectorAll('#peopleList input[type="checkbox"]:checked').length;
+    createBtn.disabled = isBusy || picked < 2 || picked > 4;
+  }
+}
+
 function render(previous) {
+  const isPlayingPhase = room?.phase === 'playing';
+  document.body.classList.toggle('is-playing', isPlayingPhase);
   $('lobby').hidden = Boolean(room);
   $('room').hidden = !room;
 
   if (!room) {
     stopLoop();
     clearTimeout(finishTimer);
+    resetJoystick();
     $('confirmDialog').close();
     $('invitationPanel').hidden = admin;
     $('setupForm').hidden = !admin;
@@ -256,19 +291,21 @@ function render(previous) {
   $('roomTitle').textContent = `Xe tăng ${room.capacity} người · 2 phút`;
   $('leaveLabel').textContent = host ? 'Đóng bàn' : 'Rời bàn';
   $('waitingPanel').hidden = room.phase !== 'waiting';
-  $('arenaSection').hidden = room.phase !== 'playing';
+  $('arenaSection').hidden = !isPlayingPhase;
   $('resultsPanel').hidden = room.phase !== 'finished';
 
   if (room.phase === 'waiting') {
     stopLoop();
     clearTimeout(finishTimer);
+    resetJoystick();
     const notReady = room.players.filter((p) => !p.ready).length;
     $('waitingTitle').textContent = `Bàn ${room.capacity} người`;
     renderRoster($('waitingRoster'), room.players, false);
     const myRow = room.players.find((p) => p.seat === room.me);
     $('readyBtn').hidden = !myRow || myRow.ready;
+    $('readyBtn').disabled = writing;
     $('startBtn').hidden = !host;
-    $('startBtn').disabled = notReady > 0 || room.players.length < 2;
+    $('startBtn').disabled = writing || notReady > 0 || room.players.length < 2;
     $('waitHint').textContent =
       room.players.length < 2
         ? 'Cần ít nhất 2 người chơi. Hãy đóng bàn và chọn lại.'
@@ -297,17 +334,20 @@ function render(previous) {
       const dot = node('span', '', 'badge-dot');
       dot.style.background = theme.hull;
       myBadge.style.borderColor = theme.hull;
-      myBadge.replaceChildren(dot, node('span', `Xe của bạn: ${theme.colorName} · ${spawn.label}`));
+      const label = window.innerWidth <= 520 ? `Bạn: ${theme.colorName}` : `Xe của bạn: ${theme.colorName} · ${spawn.label}`;
+      myBadge.replaceChildren(dot, node('span', label));
     } else {
       myBadge.style.borderColor = '#0f4c5c';
-      myBadge.replaceChildren(node('span', 'Chế độ quản trị · Đang theo dõi trận đấu'));
+      myBadge.replaceChildren(node('span', window.innerWidth <= 520 ? 'Đang xem trực tiếp' : 'Chế độ quản trị · Đang theo dõi trận đấu'));
     }
 
+    syncConnIndicator();
     renderScoreboard();
     startLoop();
   } else if (room.phase === 'finished') {
     stopLoop();
     clearTimeout(finishTimer);
+    resetJoystick();
     const ordered = room.places
       .map((seat) => room.players.find((p) => p.seat === seat))
       .filter(Boolean);
@@ -326,6 +366,7 @@ function render(previous) {
     }
     renderRoster($('resultRanking'), ordered, true);
     $('rematchBtn').hidden = !host || room.players.some((p) => p.left);
+    $('rematchBtn').disabled = writing;
     $('closeAfterBtn').hidden = !host;
     $('waitHostHint').hidden = host;
     if (previous?.phase === 'playing') {
@@ -351,6 +392,7 @@ function subscribeSignal() {
       .subscribe((status) => {
         if (room) return;
         signalLive = status === 'SUBSCRIBED';
+        syncConnIndicator();
         if (signalLive) refresh();
       });
     return;
@@ -372,6 +414,7 @@ function subscribeSignal() {
     .subscribe((status) => {
       if (room?.id !== id) return;
       signalLive = status === 'SUBSCRIBED';
+      syncConnIndicator();
       if (signalLive) refresh();
     });
 }
@@ -494,6 +537,7 @@ function connectGameChannel() {
     .subscribe((status) => {
       if (gameChannelRoomId !== targetId) return;
       gameLive = status === 'SUBSCRIBED';
+      syncConnIndicator();
       if (gameLive) requestArenaSnapshot();
     });
 }
@@ -634,6 +678,7 @@ function frame(nowMs) {
         poppedBySeat.set(mySeat, (poppedBySeat.get(mySeat) ?? 0) + 1);
         renderer.addBurst(target.x, target.y, target.seat, '+1!');
         audio.playPop(false);
+        try { navigator.vibrate?.(12); } catch { /* Optional haptic */ }
         sendBroadcast('b_pop', { id: target.id, by: mySeat, owner: target.seat });
         renderScoreboard();
       }
@@ -709,6 +754,7 @@ async function request(args = { op: 'sync' }) {
   }
   clearTimeout(pollTimer);
   busy = true;
+  if (write) setActionBusy(args.op, true);
   const sent = performance.now();
   try {
     const res = await bounded(supabase.rpc('xt_table', args));
@@ -754,6 +800,7 @@ async function request(args = { op: 'sync' }) {
     if (write) pendingRead = true;
   } finally {
     busy = false;
+    if (write) setActionBusy(args.op, false);
     if (pendingRead) {
       pendingRead = false;
       refresh();
@@ -788,47 +835,65 @@ window.addEventListener('blur', () => {
   resetJoystick();
 });
 
+const controlsBox = $('controlsBox');
 const joystick = $('joystick');
 const joyKnob = $('joyKnob');
-const JOY_MAX = 42;
+const JOY_DEADZONE = 0.12;
+let joyOrigin = null;
 
 function resetJoystick() {
   joyActive = false;
   joyPointerId = null;
+  joyOrigin = null;
   joyVec = { x: 0, y: 0 };
+  controlsBox?.classList.remove('is-active');
   joyKnob.style.transform = 'translate3d(0, 0, 0)';
 }
 
 function updateJoystickFromEvent(e) {
-  const rect = joystick.getBoundingClientRect();
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
+  const maxTravel = Math.max(30, joystick.getBoundingClientRect().width * 0.34);
+  const cx = joyOrigin ? joyOrigin.x : joystick.getBoundingClientRect().left + joystick.getBoundingClientRect().width / 2;
+  const cy = joyOrigin ? joyOrigin.y : joystick.getBoundingClientRect().top + joystick.getBoundingClientRect().height / 2;
   const dx = e.clientX - cx;
   const dy = e.clientY - cy;
   const dist = Math.hypot(dx, dy);
-  const clamped = Math.min(JOY_MAX, dist);
+  const clamped = Math.min(maxTravel, dist);
   const angle = Math.atan2(dy, dx);
   const ox = dist > 0 ? Math.cos(angle) * clamped : 0;
   const oy = dist > 0 ? Math.sin(angle) * clamped : 0;
   joyKnob.style.transform = `translate3d(${ox.toFixed(1)}px, ${oy.toFixed(1)}px, 0)`;
-  joyVec = { x: ox / JOY_MAX, y: oy / JOY_MAX };
+  const rawMag = clamped / maxTravel;
+  if (rawMag < JOY_DEADZONE) {
+    joyVec = { x: 0, y: 0 };
+  } else {
+    const scaled = (rawMag - JOY_DEADZONE) / (1 - JOY_DEADZONE);
+    joyVec = { x: Math.cos(angle) * scaled, y: Math.sin(angle) * scaled };
+  }
 }
 
-joystick.addEventListener('pointerdown', (e) => {
+controlsBox.addEventListener('pointerdown', (e) => {
+  if (room?.phase !== 'playing') return;
   audio.unlock();
   joyActive = true;
   joyPointerId = e.pointerId;
-  joystick.setPointerCapture?.(e.pointerId);
+  const rect = joystick.getBoundingClientRect();
+  // Anchor stick to center when tapping near the ring, or to the thumb when tapping outer pad
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const nearCenter = Math.hypot(e.clientX - cx, e.clientY - cy) <= rect.width * 0.65;
+  joyOrigin = nearCenter ? { x: cx, y: cy } : { x: e.clientX, y: e.clientY };
+  controlsBox.classList.add('is-active');
+  controlsBox.setPointerCapture?.(e.pointerId);
   updateJoystickFromEvent(e);
 });
 
-joystick.addEventListener('pointermove', (e) => {
+controlsBox.addEventListener('pointermove', (e) => {
   if (!joyActive || e.pointerId !== joyPointerId) return;
   updateJoystickFromEvent(e);
 });
 
 ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((evt) => {
-  joystick.addEventListener(evt, (e) => {
+  controlsBox.addEventListener(evt, (e) => {
     if (e.pointerId === joyPointerId || evt === 'lostpointercapture') resetJoystick();
   });
 });
@@ -885,6 +950,7 @@ function openConfirmLeave() {
 }
 
 $('leaveBtn').addEventListener('click', openConfirmLeave);
+$('hudLeaveBtn').addEventListener('click', openConfirmLeave);
 $('closeAfterBtn').addEventListener('click', openConfirmLeave);
 
 // Khởi động
@@ -898,7 +964,10 @@ async function boot() {
     window.addEventListener('resize', () => renderer.resize(), { passive: true });
     window.addEventListener('pageshow', (e) => { if (e.persisted) refresh(); });
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) {
+      if (document.hidden) {
+        keys.clear();
+        resetJoystick();
+      } else {
         refresh();
         if (room?.phase === 'playing') requestArenaSnapshot();
       }

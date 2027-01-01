@@ -144,7 +144,7 @@ export function createArenaRenderer(canvas) {
     const age = b.bornAt ? Math.min(1, (Date.now() - b.bornAt) / 220) : 1;
     const popScale = age < 1 ? 0.4 + 0.6 * (1 - Math.pow(1 - age, 3)) : 1;
     const bob = reducedMotion.matches ? 0 : Math.sin(nowSec * 3.8 + b.x * 0.03 + b.y * 0.02) * 2.2;
-    const r = BALLOON_RADIUS * popScale;
+    const r = (BALLOON_RADIUS + 2) * popScale;
 
     ctx.save();
     ctx.translate(b.x, b.y + bob);
@@ -201,26 +201,26 @@ export function createArenaRenderer(canvas) {
       const pulse = reducedMotion.matches ? 1 : 1 + Math.sin(nowSec * 5.2) * 0.06;
       ctx.save();
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 6;
-      ctx.globalAlpha = 0.92;
+      ctx.lineWidth = 7.5;
+      ctx.globalAlpha = 0.95;
       ctx.beginPath();
-      ctx.arc(0, 0, (TANK_RADIUS + 14) * pulse, 0, Math.PI * 2);
+      ctx.arc(0, 0, (TANK_RADIUS + 15) * pulse, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.strokeStyle = theme.hull;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.5;
       ctx.beginPath();
-      ctx.arc(0, 0, (TANK_RADIUS + 14) * pulse, 0, Math.PI * 2);
+      ctx.arc(0, 0, (TANK_RADIUS + 15) * pulse, 0, Math.PI * 2);
       ctx.stroke();
 
       // Next-balloon charge arc
       const progress = Math.min(1, Math.max(0, (tank.distSinceSpawn ?? 0) / SPAWN_DISTANCE));
       if (progress > 0.02) {
         ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 5;
+        ctx.lineWidth = 6.5;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(0, 0, TANK_RADIUS + 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+        ctx.arc(0, 0, TANK_RADIUS + 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
         ctx.stroke();
       }
       ctx.restore();
@@ -298,25 +298,29 @@ export function createArenaRenderer(canvas) {
 
     ctx.restore();
 
-    // Name / "BẠN" floating pill above tank
+    // Name / "BẠN" floating pill scaled cleanly for phone screens and kept inside bounds
     const tag = isSelf ? 'BẠN' : truncateName(name);
     ctx.save();
-    ctx.font = '800 20px "Be Vietnam Pro", system-ui, sans-serif';
+    ctx.font = isSelf
+      ? '800 30px "Be Vietnam Pro", system-ui, sans-serif'
+      : '800 25px "Be Vietnam Pro", system-ui, sans-serif';
     const textW = ctx.measureText(tag).width;
-    const pillW = textW + 20;
-    const pillY = -TANK_RADIUS - 34;
-    ctx.fillStyle = isSelf ? theme.hullDark : 'rgba(15, 23, 42, 0.78)';
-    roundRect(ctx, -pillW / 2, pillY - 14, pillW, 28, 14);
+    const pillW = textW + 26;
+    const pillH = isSelf ? 38 : 34;
+    const rawPillY = tank.y < 115 ? TANK_RADIUS + 46 : -TANK_RADIUS - 44;
+    const pillX = Math.max(14 - tank.x + pillW / 2, Math.min(ARENA_SIZE - 14 - tank.x - pillW / 2, 0));
+    ctx.fillStyle = isSelf ? theme.hullDark : 'rgba(15, 23, 42, 0.84)';
+    roundRect(ctx, pillX - pillW / 2, rawPillY - pillH / 2, pillW, pillH, pillH / 2);
     ctx.fill();
     if (isSelf) {
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 3.5;
       ctx.stroke();
     }
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(tag, 0, pillY + 0.5);
+    ctx.fillText(tag, pillX, rawPillY + 1);
     ctx.restore();
 
     ctx.restore();
@@ -353,10 +357,10 @@ export function createArenaRenderer(canvas) {
       f.y -= 52 * dtSec;
       ctx.save();
       ctx.globalAlpha = Math.max(0, f.life);
-      ctx.font = '800 24px "Be Vietnam Pro", system-ui, sans-serif';
+      ctx.font = '800 30px "Be Vietnam Pro", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.lineWidth = 5;
+      ctx.lineWidth = 6;
       ctx.strokeStyle = '#ffffff';
       ctx.strokeText(f.text, f.x, f.y);
       ctx.fillStyle = f.color;

@@ -59,19 +59,21 @@
           <span>Chọn thành viên từ danh sách</span>
           <strong id="pickedCount">0 / 4 người</strong>
         </div>
-        <input id="searchInput" type="search" placeholder="Tìm người chơi…" aria-label="Tìm người chơi">
+        <input id="searchInput" type="search" placeholder="Tìm người chơi…" aria-label="Tìm người chơi" enterkeyhint="done">
         <div id="peopleList" class="people-list" role="group" aria-label="Chọn 2 đến 4 người chơi"></div>
-        <p id="setupSummary" class="summary" role="status"></p>
-        <p class="hint-text">Thứ tự chọn tương ứng 4 góc xe tăng: Đỏ san hô → Xanh dương → Vàng cam → Tím nho (trận 2 người đặt chéo góc).</p>
-        <button id="createBtn" class="btn primary" type="submit" disabled>
-          <i data-lucide="users" aria-hidden="true"></i> Tạo bàn & mời vào trận
-        </button>
+        <div class="setup-sticky-footer">
+          <p id="setupSummary" class="summary" role="status"></p>
+          <p class="hint-text">Thứ tự chọn tương ứng 4 góc: Đỏ san hô → Xanh dương → Vàng cam → Tím nho (2 người đặt chéo góc).</p>
+          <button id="createBtn" class="btn primary full" type="submit" disabled>
+            <i data-lucide="users" aria-hidden="true"></i> Tạo bàn & mời vào trận
+          </button>
+        </div>
       </form>
     </section>
 
     <!-- Phòng chơi -->
     <div id="room" hidden>
-      <div class="room-bar">
+      <div class="room-bar" id="roomBar">
         <strong id="roomTitle"></strong>
         <button id="leaveBtn" class="btn danger-ghost" type="button">
           <i data-lucide="log-out" aria-hidden="true"></i>
@@ -94,9 +96,15 @@
       <section id="arenaSection" hidden>
         <div class="hud-top">
           <div id="myBadge" class="my-badge" role="status"></div>
-          <div id="matchTimer" class="match-timer" aria-label="Thời gian còn lại">
-            <i data-lucide="timer" aria-hidden="true"></i>
-            <span id="timerText">02:00</span>
+          <div class="hud-right">
+            <span id="connDot" class="conn-dot" role="img" aria-label="Đang kết nối" title="Trạng thái kết nối"></span>
+            <div id="matchTimer" class="match-timer" aria-live="off" aria-label="Thời gian còn lại">
+              <i data-lucide="timer" aria-hidden="true"></i>
+              <span id="timerText">02:00</span>
+            </div>
+            <button id="hudLeaveBtn" class="hud-leave-btn" type="button" aria-label="Rời hoặc đóng bàn" title="Rời hoặc đóng bàn">
+              <i data-lucide="log-out" aria-hidden="true"></i>
+            </button>
           </div>
         </div>
 
@@ -108,13 +116,20 @@
           <div class="side-panel">
             <ul id="scoreboard" class="scoreboard" aria-label="Số bóng còn lại của từng xe"></ul>
 
-            <!-- Điều khiển cảm ứng / chuột -->
+            <!-- Vùng cần lái cảm ứng rộng rãi, chạm giữ thoải mái trên điện thoại -->
             <div id="controlsBox" class="controls-box">
-              <div id="joystick" class="joystick" role="application" aria-label="Cần lái xe tăng (kéo để di chuyển)">
+              <div id="joystick" class="joystick" role="application" aria-label="Cần lái xe tăng (chạm và kéo để di chuyển)">
+                <div class="joy-ticks" aria-hidden="true">
+                  <span class="t-up"></span>
+                  <span class="t-down"></span>
+                  <span class="t-left"></span>
+                  <span class="t-right"></span>
+                </div>
                 <div class="joy-ring"></div>
                 <div id="joyKnob" class="joy-knob"></div>
               </div>
-              <p class="controls-tip">Dùng phím <strong>W A S D</strong> / <strong>mũi tên</strong> hoặc kéo cần lái để di chuyển.</p>
+              <p class="controls-tip controls-tip-kbd">Phím <strong>W A S D</strong> / <strong>mũi tên</strong> hoặc kéo cần lái để di chuyển.</p>
+              <p class="controls-tip controls-tip-touch">Chạm giữ và kéo trong ô này để lái xe</p>
             </div>
           </div>
         </div>
