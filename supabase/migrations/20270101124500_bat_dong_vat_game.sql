@@ -414,7 +414,8 @@ $$;
 
 revoke all on function public.bdv_table(text,uuid,int,jsonb,jsonb),
   private.bdv_table(text,uuid,int,jsonb,jsonb) from public,anon;
-grant execute on function public.bdv_table(text,uuid,int,jsonb,jsonb) to authenticated;
+grant execute on function public.bdv_table(text,uuid,int,jsonb,jsonb),
+  private.bdv_table(text,uuid,int,jsonb,jsonb) to authenticated;
 
 create or replace function public.fun_game_menu() returns jsonb
 language sql stable security invoker set search_path='' as $$
