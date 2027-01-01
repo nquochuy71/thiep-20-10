@@ -35,6 +35,70 @@ export const COUNTDOWN_MS = 5_200; // Đếm ngược 5-4-3-2-1-CHIẾN!
 export const PROTECTED_ITEM_COUNT = 5;
 export const OBSTACLE_HIT_RADIUS = 19;
 export const OBSTACLE_MAX_HP = 2;
+export const BOMB_SPLASH_RADIUS = 78;
+
+// Hidden rewards distributed randomly inside the 50 center bricks (28 reward bricks total)
+export const BRICK_REWARDS = [
+  { id: 'pierce', name: 'Đạn xuyên gạch', short: 'Xuyên gạch', count: 2, durationMs: 10_000, color: '#06b6d4', bg: '#cffafe' },
+  { id: 'x2dmg', name: 'X2 sát thương', short: 'X2 ST', count: 10, durationMs: 10_000, color: '#d97706', bg: '#fef3c7' },
+  { id: 'destroyer', name: 'Siêu đạn hủy diệt', short: 'Hủy diệt', count: 1, durationMs: 7_000, color: '#dc2626', bg: '#fee2e2', rare: true },
+  { id: 'multi2', name: 'Đạn bắn 2 viên', short: '2 viên', count: 8, durationMs: 10_000, color: '#2563eb', bg: '#dbeafe' },
+  { id: 'multi3', name: 'Đạn bắn 3 viên', short: '3 viên', count: 2, durationMs: 9_000, color: '#7c3aed', bg: '#ede9fe', rare: true },
+  { id: 'multi5', name: 'Đạn bắn 5 viên', short: '5 viên', count: 1, durationMs: 8_000, color: '#9333ea', bg: '#f3e8ff', rare: true },
+  { id: 'bomb', name: 'Đạn nổ lan', short: 'Nổ lan', count: 4, durationMs: 10_000, color: '#ea580c', bg: '#ffedd5' },
+];
+
+export const REWARD_BY_ID = new Map(BRICK_REWARDS.map((r) => [r.id, r]));
+
+export function getRewardMeta(id) {
+  return REWARD_BY_ID.get(id) ?? null;
+}
+
+export function createEmptyBuffs() {
+  return {
+    pierceUntil: 0,
+    x2dmgUntil: 0,
+    destroyerUntil: 0,
+    bombUntil: 0,
+    multi2Until: 0,
+    multi3Until: 0,
+    multi5Until: 0,
+  };
+}
+
+export function applyBrickReward(buffs, rewardId, nowMs) {
+  const meta = getRewardMeta(rewardId);
+  if (!meta || !buffs) return null;
+  const until = nowMs + meta.durationMs;
+  const key = `${rewardId}Until`;
+  buffs[key] = Math.max(buffs[key] ?? 0, until);
+  return meta;
+}
+
+export function getActiveBuffSnapshot(buffs, nowMs) {
+  if (!buffs) {
+    return { pierce: false, x2dmg: false, destroyer: false, bomb: false, multiCount: 1, active: [] };
+  }
+  const pierce = (buffs.pierceUntil ?? 0) > nowMs;
+  const x2dmg = (buffs.x2dmgUntil ?? 0) > nowMs;
+  const destroyer = (buffs.destroyerUntil ?? 0) > nowMs;
+  const bomb = (buffs.bombUntil ?? 0) > nowMs;
+  const multi5 = (buffs.multi5Until ?? 0) > nowMs;
+  const multi3 = (buffs.multi3Until ?? 0) > nowMs;
+  const multi2 = (buffs.multi2Until ?? 0) > nowMs;
+  const multiCount = multi5 ? 5 : multi3 ? 3 : multi2 ? 2 : 1;
+
+  const active = [];
+  if (destroyer) active.push({ id: 'destroyer', remMs: buffs.destroyerUntil - nowMs, meta: REWARD_BY_ID.get('destroyer') });
+  if (multi5) active.push({ id: 'multi5', remMs: buffs.multi5Until - nowMs, meta: REWARD_BY_ID.get('multi5') });
+  else if (multi3) active.push({ id: 'multi3', remMs: buffs.multi3Until - nowMs, meta: REWARD_BY_ID.get('multi3') });
+  else if (multi2) active.push({ id: 'multi2', remMs: buffs.multi2Until - nowMs, meta: REWARD_BY_ID.get('multi2') });
+  if (bomb) active.push({ id: 'bomb', remMs: buffs.bombUntil - nowMs, meta: REWARD_BY_ID.get('bomb') });
+  if (pierce) active.push({ id: 'pierce', remMs: buffs.pierceUntil - nowMs, meta: REWARD_BY_ID.get('pierce') });
+  if (x2dmg) active.push({ id: 'x2dmg', remMs: buffs.x2dmgUntil - nowMs, meta: REWARD_BY_ID.get('x2dmg') });
+
+  return { pierce, x2dmg, destroyer, bomb, multiCount, active };
+}
 
 export const OBSTACLE_TYPES = [
   { id: 'pig', name: 'Con heo', color: '#f472b6' },
@@ -381,12 +445,25 @@ export function getSlingshotAnchor(arena, seat) {
 }
 
 /**
- * Deterministic 50 scattered bricks placed randomly in the center pile.
+ * Deterministic 50 scattered bricks placed randomly in the center pile,
+ * with all 7 special reward types shuffled randomly into random bricks.
  */
 export function generateCenterPile(arena, seed = 1) {
   const rng = createSeededRng(seed);
   const bricks = [];
   const maxR = arena.pileRadius;
+
+  // Build deterministic shuffled reward slots across the 50 bricks
+  const rewardSlots = [];
+  for (const r of BRICK_REWARDS) {
+    for (let k = 0; k < r.count; k++) rewardSlots.push(r.id);
+  }
+  while (rewardSlots.length < BRICK_COUNT) rewardSlots.push(null);
+  const rewardRng = createSeededRng(((seed ^ 0x2f6e2b1) >>> 0) || 1);
+  for (let i = rewardSlots.length - 1; i > 0; i--) {
+    const j = Math.floor(rewardRng() * (i + 1));
+    [rewardSlots[i], rewardSlots[j]] = [rewardSlots[j], rewardSlots[i]];
+  }
 
   for (let i = 0; i < BRICK_COUNT; i++) {
     let bx = 0;
@@ -417,6 +494,7 @@ export function generateCenterPile(arena, seed = 1) {
       y: Math.round(by * 10) / 10,
       rot: (rng() - 0.5) * 2.2,
       taken: false,
+      reward: rewardSlots[i] ?? null,
     });
   }
   return bricks;
@@ -821,18 +899,23 @@ export function autoPlaceBricks(arena, existingForSeat, count, seat, startSeq = 
   return { bricks: placed, nextSeq: seq };
 }
 
-export function launchPellet(arena, seat, pullX, pullY, idOrSeq, nowMs) {
+export function launchPellet(arena, seat, pullX, pullY, idOrSeq, nowMs, mods = {}) {
   const pullDist = Math.hypot(pullX, pullY);
   const ratio = Math.min(1, pullDist / MAX_PULL);
   if (ratio < MIN_PULL_RATIO) return null;
   const anchor = getSlingshotAnchor(arena, seat);
   // Slingshot launches OPPOSITE to the pull-back vector
-  const dirX = -pullX / (pullDist || 1);
-  const dirY = -pullY / (pullDist || 1);
+  const baseAngle = Math.atan2(-pullY, -pullX) + (mods.angleOffset || 0);
+  const dirX = Math.cos(baseAngle);
+  const dirY = Math.sin(baseAngle);
   const speed = MIN_SHOT_SPEED + (MAX_SHOT_SPEED - MIN_SHOT_SPEED) * ratio;
   // Parabolic vertical loft proportional to pull power so shots arc gracefully across the arena
   const vz = 165 + 160 * ratio;
   const id = typeof idOrSeq === 'string' ? idOrSeq : `s-${seat}-${idOrSeq}`;
+  const destroyer = Boolean(mods.destroyer);
+  const pierce = Boolean(mods.pierce);
+  const x2dmg = Boolean(mods.x2dmg);
+  const bomb = Boolean(mods.bomb);
   return {
     id,
     seat,
@@ -842,7 +925,7 @@ export function launchPellet(arena, seat, pullX, pullY, idOrSeq, nowMs) {
     vx: dirX * speed,
     vy: dirY * speed,
     vz,
-    rot: Math.atan2(dirY, dirX),
+    rot: baseAngle,
     spin: (dirX >= 0 ? 1 : -1) * (8 + ratio * 10),
     bounces: 0,
     spawnedAtMs: nowMs,
@@ -850,7 +933,100 @@ export function launchPellet(arena, seat, pullX, pullY, idOrSeq, nowMs) {
     errX: 0,
     errY: 0,
     trail: [{ x: anchor.x, y: anchor.y, z: SLING_HEIGHT }],
+    damage: destroyer ? 99 : x2dmg ? 2 : 1,
+    pierceBricks: destroyer ? 99 : pierce ? 3 : 0,
+    pierceItems: destroyer ? 99 : 0,
+    bomb,
+    destroyer,
+    x2dmg,
+    pierce,
+    hitIds: [],
   };
+}
+
+/**
+ * Launch 1, 2, 3, or 5 pellets in a tight fan volley based on active player reward buffs!
+ */
+export function launchPelletVolley(arena, seat, pullX, pullY, baseId, nowMs, activeBuffs = {}) {
+  const count = activeBuffs.multiCount || 1;
+  const spreads =
+    count === 5
+      ? [-0.21, -0.105, 0, 0.105, 0.21]
+      : count === 3
+        ? [-0.115, 0, 0.115]
+        : count === 2
+          ? [-0.068, 0.068]
+          : [0];
+
+  const list = [];
+  for (let i = 0; i < spreads.length; i++) {
+    const id = count === 1 ? baseId : `${baseId}-${i}`;
+    const p = launchPellet(arena, seat, pullX, pullY, id, nowMs, {
+      angleOffset: spreads[i],
+      destroyer: activeBuffs.destroyer,
+      pierce: activeBuffs.pierce,
+      x2dmg: activeBuffs.x2dmg,
+      bomb: activeBuffs.bomb,
+    });
+    if (p) list.push(p);
+  }
+  return list;
+}
+
+function applyExplosionSplash(arena, originX, originY, shooterSeat, splashDamage, castleBricks, obstacles, excludeId, events) {
+  const radSq = BOMB_SPLASH_RADIUS * BOMB_SPLASH_RADIUS;
+  events.push({
+    type: 'explosion',
+    shooterSeat,
+    x: originX,
+    y: originY,
+    radius: BOMB_SPLASH_RADIUS,
+  });
+
+  for (const b of castleBricks) {
+    if (b.hp <= 0 || b.seat === shooterSeat || b.id === excludeId) continue;
+    const bw = zoneLocalToWorld(arena, b.seat, b.u, b.d);
+    const dx = bw.x - originX;
+    const dy = bw.y - originY;
+    if (dx * dx + dy * dy <= radSq) {
+      b.hp = Math.max(0, b.hp - splashDamage);
+      const broke = b.hp === 0;
+      events.push({
+        type: broke ? 'brick_break' : 'brick_crack',
+        brickId: b.id,
+        shooterSeat,
+        victimSeat: b.seat,
+        hpLeft: b.hp,
+        reward: broke ? (b.reward ?? null) : null,
+        x: bw.x,
+        y: bw.y,
+        vx: dx * 5,
+        vy: dy * 5,
+      });
+    }
+  }
+
+  for (const o of obstacles) {
+    if (o.hp <= 0 || o.seat === shooterSeat || o.id === excludeId) continue;
+    const ow = zoneLocalToWorld(arena, o.seat, o.u, o.d);
+    const dx = ow.x - originX;
+    const dy = ow.y - originY;
+    if (dx * dx + dy * dy <= radSq) {
+      o.hp = Math.max(0, o.hp - splashDamage);
+      events.push({
+        type: o.hp === 0 ? 'obstacle_break' : 'obstacle_crack',
+        obstacleId: o.id,
+        obstacleType: o.type,
+        shooterSeat,
+        victimSeat: o.seat,
+        hpLeft: o.hp,
+        x: ow.x,
+        y: ow.y,
+        vx: dx * 5,
+        vy: dy * 5,
+      });
+    }
+  }
 }
 
 /**
@@ -949,48 +1125,66 @@ export function stepPellets(arena, pellets, castleBricks, dtSec, nowMs, obstacle
 
       // Check collision against enemy protective BRICK WALLS FIRST so bricks shield the 5 items behind!
       const hitDistSq = (BRICK_HIT_RADIUS + PELLET_RADIUS) ** 2;
+      const dmg = p.damage || 1;
+      if (!Array.isArray(p.hitIds)) p.hitIds = [];
+
       for (const b of castleBricks) {
-        if (b.hp <= 0 || b.seat === p.seat) continue;
+        if (b.hp <= 0 || b.seat === p.seat || p.hitIds.includes(b.id)) continue;
         const bw = zoneLocalToWorld(arena, b.seat, b.u, b.d);
         const dx = p.x - bw.x;
         const dy = p.y - bw.y;
         if (dx * dx + dy * dy <= hitDistSq) {
+          p.hitIds.push(b.id);
+          const willPierce = (p.pierceBricks || 0) > 0;
           if (authoritative) {
-            b.hp = Math.max(0, b.hp - 1);
+            b.hp = Math.max(0, b.hp - dmg);
+            const broke = b.hp === 0;
             events.push({
-              type: b.hp === 0 ? 'brick_break' : 'brick_crack',
-              pelletId: p.id,
+              type: broke ? 'brick_break' : 'brick_crack',
+              pelletId: willPierce ? null : p.id,
               brickId: b.id,
               shooterSeat: p.seat,
               victimSeat: b.seat,
               hpLeft: b.hp,
+              reward: broke ? (b.reward ?? null) : null,
               x: bw.x,
               y: bw.y,
               vx: p.vx,
               vy: p.vy,
             });
+            if (p.bomb) {
+              applyExplosionSplash(arena, bw.x, bw.y, p.seat, Math.min(2, dmg), castleBricks, obstacles, b.id, events);
+            }
           } else {
-            events.push({ type: 'predicted_hit', pelletId: p.id, x: bw.x, y: bw.y });
+            events.push({ type: 'predicted_hit', pelletId: willPierce ? null : p.id, x: bw.x, y: bw.y });
           }
-          consumed = true;
-          break;
+          if (willPierce) {
+            p.pierceBricks -= 1;
+            p.vx *= 0.94;
+            p.vy *= 0.94;
+          } else {
+            consumed = true;
+            break;
+          }
         }
       }
       if (consumed) break;
 
-      // Check collision against enemy protected yard items (own items pass-through; 2 hits destroy)
+      // Check collision against enemy protected yard items (own items pass-through; 2 hits destroy, or 1 hit with x2dmg/destroyer!)
       const obsHitDistSq = (OBSTACLE_HIT_RADIUS + PELLET_RADIUS) ** 2;
       for (const o of obstacles) {
-        if (o.hp <= 0 || o.seat === p.seat) continue;
+        if (o.hp <= 0 || o.seat === p.seat || p.hitIds.includes(o.id)) continue;
         const ow = zoneLocalToWorld(arena, o.seat, o.u, o.d);
         const dx = p.x - ow.x;
         const dy = p.y - ow.y;
         if (dx * dx + dy * dy <= obsHitDistSq) {
+          p.hitIds.push(o.id);
+          const willPierceItem = (p.pierceItems || 0) > 0;
           if (authoritative) {
-            o.hp = Math.max(0, o.hp - 1);
+            o.hp = Math.max(0, o.hp - dmg);
             events.push({
               type: o.hp === 0 ? 'obstacle_break' : 'obstacle_crack',
-              pelletId: p.id,
+              pelletId: willPierceItem ? null : p.id,
               obstacleId: o.id,
               obstacleType: o.type,
               shooterSeat: p.seat,
@@ -1001,11 +1195,20 @@ export function stepPellets(arena, pellets, castleBricks, dtSec, nowMs, obstacle
               vx: p.vx,
               vy: p.vy,
             });
+            if (p.bomb) {
+              applyExplosionSplash(arena, ow.x, ow.y, p.seat, Math.min(2, dmg), castleBricks, obstacles, o.id, events);
+            }
           } else {
-            events.push({ type: 'predicted_hit', pelletId: p.id, x: ow.x, y: ow.y });
+            events.push({ type: 'predicted_hit', pelletId: willPierceItem ? null : p.id, x: ow.x, y: ow.y });
           }
-          consumed = true;
-          break;
+          if (willPierceItem) {
+            p.pierceItems -= 1;
+            p.vx *= 0.94;
+            p.vy *= 0.94;
+          } else {
+            consumed = true;
+            break;
+          }
         }
       }
     }

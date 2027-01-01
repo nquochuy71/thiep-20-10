@@ -153,6 +153,64 @@ export function createCastleRenderer(canvas) {
     rings.push({ x, y, color, maxR, life: 0, maxLife: 0.36 });
   }
 
+  function addRewardBurst(x, y, label, color = '#d97706') {
+    if (!reducedMotion) {
+      rings.push({ x, y, color: '#facc15', maxR: 68, life: 0, maxLife: 0.52 });
+      rings.push({ x, y, color, maxR: 48, life: 0, maxLife: 0.42 });
+      for (let i = 0; i < 16; i++) {
+        const a = (Math.PI * 2 * i) / 16 + Math.random() * 0.25;
+        const spd = 95 + Math.random() * 140;
+        shards.push({
+          x,
+          y,
+          z: 18,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          vz: 150 + Math.random() * 140,
+          rot: Math.random() * Math.PI,
+          vrot: (Math.random() - 0.5) * 12,
+          w: 7.5,
+          h: 7.5,
+          color: i % 2 === 0 ? '#fde047' : color,
+          life: 0,
+          maxLife: 0.68 + Math.random() * 0.22,
+        });
+      }
+      if (shards.length > 220) shards.splice(0, shards.length - 220);
+    }
+    if (label) {
+      floaters.push({ x, y: y - 28, text: `★ ${label}!`, color, life: 0, maxLife: 1.3 });
+    }
+  }
+
+  function addExplosionFx(x, y, radius = 78) {
+    if (!reducedMotion) {
+      rings.push({ x, y, color: '#ea580c', maxR: radius, life: 0, maxLife: 0.42 });
+      rings.push({ x, y, color: '#fde047', maxR: radius * 0.65, life: 0, maxLife: 0.3 });
+      for (let i = 0; i < 20; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 90 + Math.random() * 230;
+        shards.push({
+          x,
+          y,
+          z: 12,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          vz: 120 + Math.random() * 190,
+          rot: Math.random() * Math.PI,
+          vrot: (Math.random() - 0.5) * 14,
+          w: 8 + Math.random() * 6,
+          h: 6 + Math.random() * 5,
+          color: i % 3 === 0 ? '#fde047' : i % 3 === 1 ? '#f97316' : '#dc2626',
+          life: 0,
+          maxLife: 0.5 + Math.random() * 0.28,
+        });
+      }
+      if (shards.length > 220) shards.splice(0, shards.length - 220);
+    }
+    floaters.push({ x, y: y - 18, text: 'BÙM!', color: '#dc2626', life: 0, maxLife: 0.9 });
+  }
+
   // Convert screen pointer coordinates (clientX, clientY) back to centered world coords
   function screenToWorld(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
@@ -326,6 +384,7 @@ export function createCastleRenderer(canvas) {
         drawFPBrick(it.p, PLAYER_THEMES[it.b.seat] ?? PLAYER_THEMES[0], it.b.hp);
       } else {
         const theme = PLAYER_THEMES[it.pl.seat] ?? PLAYER_THEMES[0];
+        const trailCol = it.pl.destroyer ? '#dc2626' : it.pl.bomb ? '#f97316' : it.pl.pierce ? '#06b6d4' : it.pl.x2dmg ? '#f59e0b' : theme.main;
         // Ground shadow projected at floor height = 0
         if (it.shadow) {
           const sr = Math.max(2.5, PELLET_RADIUS * 1.45 * it.shadow.persp * Math.max(0.45, 1 - (it.pl.z || 0) / 260));
@@ -341,9 +400,9 @@ export function createCastleRenderer(canvas) {
             const tp1 = projectFP(it.pl.trail[ti].x, it.pl.trail[ti].y, it.pl.trail[ti].z ?? 24, cam, px, horizonY, focal, camHeight);
             if (!tp0 || !tp1) continue;
             const frac = ti / it.pl.trail.length;
-            ctx.strokeStyle = theme.main;
-            ctx.globalAlpha = frac * 0.38;
-            ctx.lineWidth = Math.max(1.5, PELLET_RADIUS * 1.6 * tp1.persp * frac);
+            ctx.strokeStyle = trailCol;
+            ctx.globalAlpha = frac * (it.pl.destroyer ? 0.65 : 0.4);
+            ctx.lineWidth = Math.max(1.5, PELLET_RADIUS * (it.pl.destroyer ? 2.2 : 1.6) * tp1.persp * frac);
             ctx.lineCap = 'round';
             ctx.beginPath();
             ctx.moveTo(tp0.x, tp0.y);
@@ -352,10 +411,10 @@ export function createCastleRenderer(canvas) {
           }
           ctx.globalAlpha = 1;
         }
-        const r = Math.max(3.5, PELLET_RADIUS * 1.65 * it.p.persp);
-        ctx.fillStyle = '#1e293b';
-        ctx.strokeStyle = theme.main;
-        ctx.lineWidth = Math.max(1.5, 2.5 * it.p.persp);
+        const r = Math.max(3.5, PELLET_RADIUS * (it.pl.destroyer ? 2.1 : it.pl.bomb ? 1.85 : 1.65) * it.p.persp);
+        ctx.fillStyle = it.pl.destroyer ? '#dc2626' : it.pl.bomb ? '#ea580c' : it.pl.pierce ? '#0e7490' : '#1e293b';
+        ctx.strokeStyle = it.pl.destroyer || it.pl.x2dmg ? '#fde047' : trailCol;
+        ctx.lineWidth = Math.max(1.5, 2.8 * it.p.persp);
         ctx.beginPath();
         ctx.arc(it.p.x, it.p.y, r, 0, Math.PI * 2);
         ctx.fill();
@@ -1765,7 +1824,8 @@ export function createCastleRenderer(canvas) {
         ctx.ellipse(rx, ry, PELLET_RADIUS * 1.08 * shadowScale, PELLET_RADIUS * 0.72 * shadowScale, -camAngle, 0, Math.PI * 2);
         ctx.fill();
 
-        // Smooth tapered parabolic motion ribbon
+        // Smooth tapered parabolic motion ribbon (colored by special reward trait!)
+        const trailCol = p.destroyer ? '#dc2626' : p.bomb ? '#f97316' : p.pierce ? '#06b6d4' : p.x2dmg ? '#f59e0b' : theme.main;
         if (Array.isArray(p.trail) && p.trail.length > 1) {
           ctx.lineCap = 'round';
           for (let ti = 1; ti < p.trail.length; ti++) {
@@ -1774,9 +1834,9 @@ export function createCastleRenderer(canvas) {
             const e0 = (t0.z ?? 24) * 0.32;
             const e1 = (t1.z ?? 24) * 0.32;
             const frac = ti / p.trail.length;
-            ctx.strokeStyle = theme.main;
-            ctx.globalAlpha = frac * 0.36;
-            ctx.lineWidth = Math.max(2, PELLET_RADIUS * 1.55 * frac);
+            ctx.strokeStyle = trailCol;
+            ctx.globalAlpha = frac * (p.destroyer ? 0.65 : 0.4);
+            ctx.lineWidth = Math.max(2, PELLET_RADIUS * (p.destroyer ? 2.2 : 1.55) * frac);
             ctx.beginPath();
             ctx.moveTo(t0.x + upX * e0, t0.y + upY * e0);
             ctx.lineTo(t1.x + upX * e1, t1.y + upY * e1);
@@ -1785,19 +1845,25 @@ export function createCastleRenderer(canvas) {
           ctx.globalAlpha = 1;
         }
 
-        // Tumbling stone pellet elevated along its parabolic arc
+        // Tumbling stone pellet elevated along its parabolic arc (distinct glowing aura for special buffs!)
         ctx.translate(pxAir, pyAir);
-        ctx.scale(stoneScale, stoneScale);
+        ctx.scale(stoneScale * (p.destroyer ? 1.28 : p.bomb ? 1.14 : 1), stoneScale * (p.destroyer ? 1.28 : p.bomb ? 1.14 : 1));
+        if (p.destroyer || p.bomb || p.pierce || p.x2dmg) {
+          ctx.fillStyle = p.destroyer ? 'rgba(220, 38, 38, 0.36)' : p.bomb ? 'rgba(249, 115, 22, 0.34)' : p.pierce ? 'rgba(6, 182, 212, 0.32)' : 'rgba(245, 158, 11, 0.32)';
+          ctx.beginPath();
+          ctx.arc(0, 0, PELLET_RADIUS + 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.rotate(p.rot || 0);
-        ctx.fillStyle = '#334155';
-        ctx.strokeStyle = theme.main;
-        ctx.lineWidth = 2.8;
+        ctx.fillStyle = p.destroyer ? '#dc2626' : p.bomb ? '#ea580c' : p.pierce ? '#0e7490' : '#334155';
+        ctx.strokeStyle = p.destroyer || p.x2dmg ? '#fde047' : trailCol;
+        ctx.lineWidth = p.destroyer ? 3.4 : 2.8;
         ctx.beginPath();
         ctx.arc(0, 0, PELLET_RADIUS, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         // Faceted rock highlight rotating with spin
-        ctx.fillStyle = '#cbd5e1';
+        ctx.fillStyle = p.destroyer || p.bomb ? '#fef08a' : '#cbd5e1';
         ctx.beginPath();
         ctx.arc(-2.6, -2.4, 2.7, 0, Math.PI * 2);
         ctx.fill();
@@ -1890,6 +1956,8 @@ export function createCastleRenderer(canvas) {
     addImpactWobble,
     triggerSlingRecoil,
     addRing,
+    addRewardBurst,
+    addExplosionFx,
     screenToWorld,
     isFirstPerson: () => activeViewIsFP,
     render,

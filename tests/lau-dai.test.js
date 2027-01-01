@@ -1,24 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyBrickReward,
   autoPlaceBricks,
   BRICK_COUNT,
   BRICK_MAX_HP,
+  BRICK_REWARDS,
   BUILD_MS,
   checkBattleWinner,
   clampAndSeparateObstacle,
   COUNTDOWN_MS,
   createCastleArena,
+  createEmptyBuffs,
   createTruckState,
   findGrabbableBrick,
   FIXED_DT,
   GATHER_MS,
   generateCenterPile,
   generateYardObstacles,
+  getActiveBuffSnapshot,
   getZoneEdge,
   isPointInOwnZone,
   isTruckFullyInOwnZone,
   launchPellet,
+  launchPelletVolley,
   OBSTACLE_MAX_HP,
   OBSTACLE_TYPES,
   PROTECTED_ITEM_COUNT,
@@ -248,4 +253,79 @@ test('pellet follows 3D parabolic arc, bounces on ground with energy loss, and r
   assert.equal(guestList.length, 0, 'guest predicted pellet stops cleanly at impact point');
   assert.equal(evs[0]?.type, 'predicted_hit');
   assert.ok(initialSpeed > 450);
+});
+
+test('50 center bricks contain exact shuffled reward counts and special powers (pierce, x2dmg, destroyer, multi 2/3/5, bomb) work cleanly', () => {
+  const arena = createCastleArena(2);
+  const pile1 = generateCenterPile(arena, 999);
+  const pile2 = generateCenterPile(arena, 555);
+
+  const counts = new Map();
+  for (const b of pile1) {
+    if (b.reward) counts.set(b.reward, (counts.get(b.reward) ?? 0) + 1);
+  }
+  assert.equal(counts.get('pierce'), 2);
+  assert.equal(counts.get('x2dmg'), 10);
+  assert.equal(counts.get('destroyer'), 1);
+  assert.equal(counts.get('multi2'), 8);
+  assert.equal(counts.get('multi3'), 2);
+  assert.equal(counts.get('multi5'), 1);
+  assert.ok((counts.get('bomb') ?? 0) >= 1);
+  assert.notDeepEqual(
+    pile1.map((b) => b.reward),
+    pile2.map((b) => b.reward),
+    'reward brick positions must vary randomly across matches'
+  );
+  assert.equal(BRICK_REWARDS.length, 7);
+
+  // Multi-shot 2 / 3 / 5 volleys
+  const buffs = createEmptyBuffs();
+  applyBrickReward(buffs, 'multi2', 100);
+  assert.equal(launchPelletVolley(arena, 0, 0, 120, 'v2', 150, getActiveBuffSnapshot(buffs, 150)).length, 2);
+  applyBrickReward(buffs, 'multi3', 150);
+  assert.equal(launchPelletVolley(arena, 0, 0, 120, 'v3', 160, getActiveBuffSnapshot(buffs, 160)).length, 3);
+  applyBrickReward(buffs, 'multi5', 160);
+  assert.equal(launchPelletVolley(arena, 0, 0, 120, 'v5', 170, getActiveBuffSnapshot(buffs, 170)).length, 5);
+
+  // X2 damage breaks a full-HP brick in 1 hit & emits hidden reward
+  const rewardBrick = { id: 'b-1-r', seat: 1, u: 0, d: 0.6, hp: 2, reward: 'x2dmg' };
+  const rw = zoneLocalToWorld(arena, 1, 0, 0.6);
+  const x2Pellet = launchPellet(arena, 0, 0, 120, 'x2', 0, { x2dmg: true });
+  x2Pellet.x = rw.x; x2Pellet.y = rw.y + 25; x2Pellet.vx = 0; x2Pellet.vy = -700;
+  const x2Evs = stepPellets(arena, [x2Pellet], [rewardBrick], 0.08, 80, []);
+  assert.equal(rewardBrick.hp, 0, 'x2dmg must 1-shot break full-HP brick');
+  assert.equal(x2Evs.find((e) => e.type === 'brick_break')?.reward, 'x2dmg');
+
+  // Pierce brick tears through front brick to damage rear brick too
+  const frontB = { id: 'b-1-f', seat: 1, u: 0, d: 0.72, hp: 2, reward: null };
+  const backB = { id: 'b-1-b', seat: 1, u: 0, d: 0.48, hp: 2, reward: null };
+  const fw = zoneLocalToWorld(arena, 1, 0, 0.72);
+  const pPellet = launchPellet(arena, 0, 0, 120, 'pr', 0, { pierce: true });
+  pPellet.x = fw.x; pPellet.y = fw.y + 20; pPellet.vx = 0; pPellet.vy = -800;
+  for (let i = 0; i < 6; i++) stepPellets(arena, [pPellet], [frontB, backB], 0.025, 25 * (i + 1), []);
+  assert.equal(frontB.hp, 1, 'pierce damages front brick');
+  assert.equal(backB.hp, 1, 'pierce continues through to damage rear brick');
+
+  // Destroyer 1-touch shatters multi-layer bricks AND protected items behind them
+  const dBrick = { id: 'b-1-d', seat: 1, u: 0, d: 0.7, hp: 2, reward: null };
+  const dItem = { id: 'o-1-d', seat: 1, type: 'pig', u: 0, d: 0.42, hp: 2 };
+  const dw = zoneLocalToWorld(arena, 1, 0, 0.7);
+  const dPellet = launchPellet(arena, 0, 0, 120, 'ds', 0, { destroyer: true });
+  dPellet.x = dw.x; dPellet.y = dw.y + 20; dPellet.vx = 0; dPellet.vy = -850;
+  for (let i = 0; i < 6; i++) stepPellets(arena, [dPellet], [dBrick], 0.025, 25 * (i + 1), [dItem]);
+  assert.equal(dBrick.hp, 0, 'destroyer shatters brick on touch');
+  assert.equal(dItem.hp, 0, 'destroyer continues through to shatter item on touch');
+
+  // Bomb explodes on hit and damages nearby enemy bricks & items within splash radius
+  const centerB = { id: 'b-1-c', seat: 1, u: 0, d: 0.65, hp: 2, reward: null };
+  const nearB = { id: 'b-1-n', seat: 1, u: 0.14, d: 0.65, hp: 2, reward: null };
+  const nearO = { id: 'o-1-n', seat: 1, type: 'jar', u: -0.1, d: 0.55, hp: 2 };
+  const cw = zoneLocalToWorld(arena, 1, 0, 0.65);
+  const bombP = launchPellet(arena, 0, 0, 120, 'bm', 0, { bomb: true });
+  bombP.x = cw.x; bombP.y = cw.y + 20; bombP.vx = 0; bombP.vy = -700;
+  const bEvs = stepPellets(arena, [bombP], [centerB, nearB], 0.08, 80, [nearO]);
+  assert.ok(bEvs.some((e) => e.type === 'explosion'), 'bomb must trigger explosion event');
+  assert.equal(centerB.hp, 1);
+  assert.equal(nearB.hp, 1, 'bomb splash must damage nearby brick');
+  assert.equal(nearO.hp, 1, 'bomb splash must damage nearby protected item');
 });

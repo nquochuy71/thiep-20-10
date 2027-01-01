@@ -42,7 +42,7 @@ begin
   return v_profile;
 end $$;
 
-create table private.bdv_rooms (
+create table if not exists private.bdv_rooms (
   id uuid primary key default gen_random_uuid(),
   manager uuid not null unique references public.profiles(id) on delete cascade,
   rev int not null default 0,
@@ -56,7 +56,7 @@ create table private.bdv_rooms (
   created_at timestamptz not null default now()
 );
 
-create table private.bdv_seats (
+create table if not exists private.bdv_seats (
   room_id uuid not null references private.bdv_rooms(id) on delete cascade,
   seat int not null check(seat between 0 and 3),
   user_id uuid unique references public.profiles(id) on delete set null,
@@ -69,7 +69,7 @@ create table private.bdv_seats (
 );
 
 -- Minimal replicated signal metadata only (active gameplay runs over Realtime Broadcast).
-create table public.bdv_signal (
+create table if not exists public.bdv_signal (
   id uuid primary key references private.bdv_rooms(id) on delete cascade,
   revision int not null,
   phase text not null
@@ -82,7 +82,7 @@ alter table public.bdv_signal enable row level security;
 revoke all on private.bdv_rooms,private.bdv_seats,public.bdv_signal from public,anon,authenticated;
 grant select on public.bdv_signal to authenticated;
 
-create function private.bdv_my_room() returns uuid
+create or replace function private.bdv_my_room() returns uuid
 language sql stable security definer set search_path='' as $$
   select coalesce(
     (select room_id from private.bdv_seats where user_id=(select auth.uid())),
@@ -92,12 +92,17 @@ $$;
 revoke all on function private.bdv_my_room() from public,anon;
 grant execute on function private.bdv_my_room() to authenticated;
 
+drop policy if exists bdv_members on public.bdv_signal;
 create policy bdv_members on public.bdv_signal for select to authenticated
   using (id=(select private.bdv_my_room()));
 
-alter publication supabase_realtime add table public.bdv_signal;
+do $$
+begin
+  alter publication supabase_realtime add table public.bdv_signal;
+exception when duplicate_object then null;
+end $$;
 
-create function private.bdv_eligible()
+create or replace function private.bdv_eligible()
 returns table(id uuid, name text, busy boolean)
 language sql stable security definer set search_path='' as $$
   select p.id, coalesce(nullif(p.display_name,''),p.username),
@@ -110,7 +115,7 @@ language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function private.bdv_eligible() from public,anon,authenticated;
 
-create function private.bdv_depart(actor uuid) returns void
+create or replace function private.bdv_depart(actor uuid) returns void
 language plpgsql security definer set search_path='' as $$
 declare
   r private.bdv_rooms;
@@ -144,7 +149,7 @@ begin
 end $$;
 revoke all on function private.bdv_depart(uuid) from public,anon,authenticated;
 
-create function private.bdv_withdraw_access() returns trigger
+create or replace function private.bdv_withdraw_access() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
   perform private.bdv_depart(new.id);
@@ -152,6 +157,7 @@ begin
 end $$;
 revoke all on function private.bdv_withdraw_access() from public,anon,authenticated;
 
+drop trigger if exists bdv_withdraw on public.profiles;
 create trigger bdv_withdraw after update of is_active on public.profiles
 for each row when (old.is_active and not new.is_active)
 execute function private.bdv_withdraw_access();
@@ -225,7 +231,7 @@ begin
   else raise exception 'invalid'; end if;
 end $$;
 
-create function private.bdv_table(
+create or replace function private.bdv_table(
   op text,
   table_id uuid,
   expected int,
@@ -395,7 +401,7 @@ begin
   return result;
 end $$;
 
-create function public.bdv_table(
+create or replace function public.bdv_table(
   op text default 'sync',
   table_id uuid default null,
   expected int default null,

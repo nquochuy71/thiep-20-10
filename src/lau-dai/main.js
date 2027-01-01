@@ -20,6 +20,7 @@ import { supabase } from '../../utils/supabase.ts';
 import { celebrate } from '../wheel/art.js';
 import { createCastleAudio } from './audio.js';
 import {
+  applyBrickReward,
   BRICK_COUNT,
   BRICK_HIT_RADIUS,
   BRICK_MAX_HP,
@@ -29,17 +30,20 @@ import {
   countAliveObstaclesBySeat,
   COUNTDOWN_MS,
   createCastleArena,
+  createEmptyBuffs,
   createTruckState,
   findGrabbableBrick,
   FIXED_DT,
   GATHER_MS,
   generateCenterPile,
   generateYardObstacles,
+  getActiveBuffSnapshot,
+  getRewardMeta,
   getSlingshotAnchor,
   getZoneEdge,
   isPointInOwnZone,
   isTruckFullyInOwnZone,
-  launchPellet,
+  launchPelletVolley,
   lerpAngle,
   MAX_PULL,
   OBSTACLE_HIT_RADIUS,
@@ -123,8 +127,11 @@ let obstacles = []; // 5 họa tiết/đồ vật sân nhà cố định cần b
 let pellets = [];
 const seenPelletIds = new Set(); // deduplicates predicted/broadcast shots
 const lastShotBySeat = new Map(); // host per-seat cooldown guard against burst double-shots
+const buffsBySeat = new Map(); // seat -> reward buff timers
 const gatheredBySeat = new Map();
 const brokenBySeat = new Map();
+let lastBuffSig = '';
+let rewardToastTimer = null;
 let brickSeq = 1;
 let pelletSeq = 1;
 let grabTargetId = null;
@@ -234,8 +241,12 @@ function resetMatchState(nowMs = performance.now()) {
   pellets = [];
   seenPelletIds.clear();
   lastShotBySeat.clear();
+  buffsBySeat.clear();
   gatheredBySeat.clear();
   brokenBySeat.clear();
+  lastBuffSig = '';
+  clearTimeout(rewardToastTimer);
+  if ($('rewardToast')) $('rewardToast').hidden = true;
   brickSeq = 1;
   pelletSeq = 1;
   grabTargetId = null;
@@ -257,10 +268,76 @@ function resetMatchState(nowMs = performance.now()) {
   obstacles = generateYardObstacles(arena, room.arenaSeed || 1);
   for (const p of room.players) {
     trucks.set(p.seat, createTruckState(arena, p.seat));
+    buffsBySeat.set(p.seat, createEmptyBuffs());
     gatheredBySeat.set(p.seat, 0);
     brokenBySeat.set(p.seat, 0);
   }
   syncStageUi();
+}
+
+function showRewardToast(meta) {
+  const el = $('rewardToast');
+  if (!el || !meta) return;
+  clearTimeout(rewardToastTimer);
+  el.textContent = `Nhận thưởng: ${meta.name} (${Math.round(meta.durationMs / 1000)}s)!`;
+  el.style.borderColor = meta.color;
+  el.style.background = meta.bg;
+  el.style.color = '#0f172a';
+  el.hidden = false;
+  el.classList.remove('is-pop');
+  void el.offsetWidth;
+  el.classList.add('is-pop');
+  rewardToastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+}
+
+function renderActiveBuffs(nowMs, force = false) {
+  const strip = $('buffStrip');
+  if (!strip || !room || stage !== 'battle' || room.me === null || room.me === undefined) {
+    if (strip && !strip.hidden) strip.hidden = true;
+    return;
+  }
+  const snap = getActiveBuffSnapshot(buffsBySeat.get(room.me), nowMs);
+  const sig = snap.active.map((b) => `${b.id}:${Math.ceil(b.remMs / 1000)}`).join(',');
+  if (!force && sig === lastBuffSig) return;
+  lastBuffSig = sig;
+
+  if (!snap.active.length) {
+    strip.hidden = true;
+    strip.replaceChildren();
+    return;
+  }
+  strip.hidden = false;
+  const chips = snap.active.map((b) => {
+    const span = node('span', `${b.meta.short} · ${Math.max(1, Math.ceil(b.remMs / 1000))}s`, 'buff-chip');
+    span.style.background = b.meta.bg;
+    span.style.borderColor = b.meta.color;
+    span.style.color = '#0f172a';
+    return span;
+  });
+  strip.replaceChildren(...chips);
+}
+
+function grantBrickReward(seat, rewardId, x, y, nowMs, shouldBroadcast = false) {
+  const meta = getRewardMeta(rewardId);
+  if (!meta) return;
+  let buffs = buffsBySeat.get(seat);
+  if (!buffs) {
+    buffs = createEmptyBuffs();
+    buffsBySeat.set(seat, buffs);
+  }
+  applyBrickReward(buffs, rewardId, nowMs);
+  renderer.addRewardBurst(x, y, meta.short, meta.color);
+  if (seat === room?.me) {
+    audio.playReward(Boolean(meta.rare));
+    showRewardToast(meta);
+    try { navigator.vibrate?.(meta.rare ? [22, 30, 26, 30, 32] : [18, 24, 18]); } catch { /* Optional */ }
+    renderActiveBuffs(nowMs, true);
+  } else {
+    audio.playReward(false);
+  }
+  if (shouldBroadcast) {
+    sendBroadcast('reward_grant', { seat, reward: rewardId, x: Math.round(x), y: Math.round(y) });
+  }
 }
 
 function syncStageUi() {
@@ -520,6 +597,7 @@ function dropRemainingCarriedBricks() {
   if (!arena) return;
   for (const t of trucks.values()) {
     if (!t.carrying) continue;
+    const pileItem = pileBricks.find((b) => b.id === t.carrying);
     t.carrying = null;
     gatheredBySeat.set(t.seat, (gatheredBySeat.get(t.seat) ?? 0) + 1);
     const clean = clampAndSeparateBrick(arena, t.seat, 0, 0.72, castleBricks, null, obstacles);
@@ -529,6 +607,7 @@ function dropRemainingCarriedBricks() {
       u: clean.u,
       d: clean.d,
       hp: BRICK_MAX_HP,
+      reward: pileItem?.reward ?? null,
     });
   }
 }
@@ -646,25 +725,30 @@ function connectGameChannel() {
       const prevShotMs = lastShotBySeat.get(seat) ?? -Infinity;
       if (now - prevShotMs < SHOT_COOLDOWN_MS * 0.82) return;
 
-      const pellet = launchPellet(arena, seat, Number(payload.px), Number(payload.py), pid, now);
-      if (pellet) {
-        rememberPelletId(pellet.id);
+      const seatBuffs = getActiveBuffSnapshot(buffsBySeat.get(seat), now);
+      const volley = launchPelletVolley(arena, seat, Number(payload.px), Number(payload.py), pid, now, seatBuffs);
+      if (volley.length > 0) {
+        rememberPelletId(pid);
         lastShotBySeat.set(seat, now);
-        pellets.push(pellet);
         const power = Math.min(1, Math.hypot(Number(payload.px), Number(payload.py)) / MAX_PULL);
         audio.playShoot(power);
         renderer.triggerSlingRecoil(seat);
-        sendBroadcast('pellet_add', {
-          id: pellet.id,
-          seat: pellet.seat,
-          x: Math.round(pellet.x * 10) / 10,
-          y: Math.round(pellet.y * 10) / 10,
-          z: Math.round(pellet.z * 10) / 10,
-          vx: Math.round(pellet.vx * 10) / 10,
-          vy: Math.round(pellet.vy * 10) / 10,
-          vz: Math.round(pellet.vz * 10) / 10,
-          t: Date.now(),
-        });
+        for (const pellet of volley) {
+          rememberPelletId(pellet.id);
+          pellets.push(pellet);
+          sendBroadcast('pellet_add', {
+            id: pellet.id,
+            seat: pellet.seat,
+            x: Math.round(pellet.x * 10) / 10,
+            y: Math.round(pellet.y * 10) / 10,
+            z: Math.round(pellet.z * 10) / 10,
+            vx: Math.round(pellet.vx * 10) / 10,
+            vy: Math.round(pellet.vy * 10) / 10,
+            vz: Math.round(pellet.vz * 10) / 10,
+            m: packPelletMods(pellet),
+            t: Date.now(),
+          });
+        }
       }
     })
     .on('broadcast', { event: 'pellet_add' }, ({ payload }) => {
@@ -695,6 +779,7 @@ function connectGameChannel() {
       const vx = Number(payload.vx) || 0;
       const vy = Number(payload.vy) || 0;
       const vz = Number.isFinite(payload.vz) ? Number(payload.vz) : 220;
+      const mods = unpackPelletMods(payload.m);
       pellets.push({
         id: payload.id,
         seat: payload.seat,
@@ -712,9 +797,20 @@ function connectGameChannel() {
         errX: 0,
         errY: 0,
         trail: [{ x, y, z }],
+        ...mods,
+        hitIds: [],
       });
       renderer.triggerSlingRecoil(payload.seat);
       audio.playShoot(0.75);
+    })
+    .on('broadcast', { event: 'reward_grant' }, ({ payload }) => {
+      if (!room || room.id !== targetId || stage !== 'battle' || room.isHost) return;
+      grantBrickReward(Number(payload?.seat), payload?.reward, Number(payload?.x) || 0, Number(payload?.y) || 0, performance.now(), false);
+    })
+    .on('broadcast', { event: 'explosion' }, ({ payload }) => {
+      if (!room || room.id !== targetId || stage !== 'battle' || room.isHost) return;
+      renderer.addExplosionFx(Number(payload?.x) || 0, Number(payload?.y) || 0, Number(payload?.radius) || 78);
+      audio.playExplosion();
     })
     .on('broadcast', { event: 'brick_hit' }, ({ payload }) => {
       if (!room || room.id !== targetId || stage !== 'battle' || room.isHost) return;
@@ -861,6 +957,27 @@ function rememberPelletId(id) {
   }
 }
 
+function packPelletMods(p) {
+  return (p.pierce ? 1 : 0) | (p.x2dmg ? 2 : 0) | (p.bomb ? 4 : 0) | (p.destroyer ? 8 : 0);
+}
+
+function unpackPelletMods(bits = 0) {
+  const b = Number(bits) || 0;
+  const pierce = Boolean(b & 1);
+  const x2dmg = Boolean(b & 2);
+  const bomb = Boolean(b & 4);
+  const destroyer = Boolean(b & 8);
+  return {
+    pierce,
+    x2dmg,
+    bomb,
+    destroyer,
+    damage: destroyer ? 99 : x2dmg ? 2 : 1,
+    pierceBricks: destroyer ? 99 : pierce ? 3 : 0,
+    pierceItems: destroyer ? 99 : 0,
+  };
+}
+
 const OBSTACLE_COLOR_MAP = new Map(OBSTACLE_TYPES.map((t) => [t.id, t.color]));
 function obstacleBurstColor(type) {
   return OBSTACLE_COLOR_MAP.get(type) ?? '#a8a29e';
@@ -899,6 +1016,7 @@ function tryGrabOrDropBrick() {
       showMessage('Hãy lái xe vào hẳn trong sân mình để thả gạch!');
       return;
     }
+    const carriedPile = pileBricks.find((b) => b.id === myTruck.carrying);
     myTruck.carrying = null;
     const next = (gatheredBySeat.get(mySeat) ?? 0) + 1;
     gatheredBySeat.set(mySeat, next);
@@ -910,6 +1028,7 @@ function tryGrabOrDropBrick() {
       u: clean.u,
       d: clean.d,
       hp: BRICK_MAX_HP,
+      reward: carriedPile?.reward ?? null,
     };
     castleBricks.push(dropped);
     const bw = zoneLocalToWorld(arena, mySeat, dropped.u, dropped.d);
@@ -1152,6 +1271,11 @@ function frame(nowMs) {
             sendBroadcast('obstacle_hit', ev);
             renderScoreboard();
             syncStageUi();
+          } else if (ev.type === 'explosion') {
+            hostHitHappened = true;
+            renderer.addExplosionFx(ev.x, ev.y, ev.radius);
+            audio.playExplosion();
+            sendBroadcast('explosion', { x: Math.round(ev.x), y: Math.round(ev.y), radius: ev.radius });
           } else if (ev.type === 'brick_crack') {
             hostHitHappened = true;
             renderer.addImpactWobble(ev.brickId, ev.vx, ev.vy);
@@ -1164,6 +1288,9 @@ function frame(nowMs) {
             renderer.addShardBurst(ev.x, ev.y, PLAYER_THEMES[ev.victimSeat]?.main ?? '#ea580c', 'VỠ!', 16, ev.vx, ev.vy);
             audio.playBreak();
             sendBroadcast('brick_hit', ev);
+            if (ev.reward) {
+              grantBrickReward(ev.shooterSeat, ev.reward, ev.x, ev.y, nowMs, true);
+            }
           }
         }
       } else {
@@ -1219,6 +1346,7 @@ function frame(nowMs) {
         scheduleFinishSubmission();
       }
     }
+    renderActiveBuffs(nowMs);
   }
 
   const cooldownFrac = Math.min(1, Math.max(0, (nowMs - lastShotAtMs) / SHOT_COOLDOWN_MS));
@@ -1484,34 +1612,41 @@ canvasEl.addEventListener('pointermove', (e) => {
         const now = performance.now();
         if (now - lastShotAtMs < SHOT_COOLDOWN_MS) return;
         const pid = `s-${mySeat}-${++pelletSeq}`;
-        const pellet = launchPellet(arena, mySeat, pullX, pullY, pid, now);
-        if (pellet) {
+        const myBuffs = getActiveBuffSnapshot(buffsBySeat.get(mySeat), now);
+        const volley = launchPelletVolley(arena, mySeat, pullX, pullY, pid, now, myBuffs);
+        if (volley.length > 0) {
           hasFiredOnce = true;
           lastShotAtMs = now;
-          rememberPelletId(pellet.id);
-          // INSTANT local firing on BOTH host and non-host — zero waiting, zero freeze!
-          pellets.push(pellet);
+          rememberPelletId(pid);
+          // INSTANT local firing on BOTH host and non-host (1, 2, 3, or 5 stones!)
+          for (const pellet of volley) {
+            rememberPelletId(pellet.id);
+            pellets.push(pellet);
+          }
           const power = Math.min(1, Math.hypot(pullX, pullY) / MAX_PULL);
           audio.playShoot(power);
           renderer.triggerSlingRecoil(mySeat);
-          try { navigator.vibrate?.(12); } catch { /* Optional */ }
+          try { navigator.vibrate?.(myBuffs.destroyer || myBuffs.bomb ? 22 : 12); } catch { /* Optional */ }
 
           if (room.isHost) {
             lastShotBySeat.set(mySeat, now);
-            sendBroadcast('pellet_add', {
-              id: pellet.id,
-              seat: pellet.seat,
-              x: Math.round(pellet.x * 10) / 10,
-              y: Math.round(pellet.y * 10) / 10,
-              z: Math.round(pellet.z * 10) / 10,
-              vx: Math.round(pellet.vx * 10) / 10,
-              vy: Math.round(pellet.vy * 10) / 10,
-              vz: Math.round(pellet.vz * 10) / 10,
-              t: Date.now(),
-            });
+            for (const pellet of volley) {
+              sendBroadcast('pellet_add', {
+                id: pellet.id,
+                seat: pellet.seat,
+                x: Math.round(pellet.x * 10) / 10,
+                y: Math.round(pellet.y * 10) / 10,
+                z: Math.round(pellet.z * 10) / 10,
+                vx: Math.round(pellet.vx * 10) / 10,
+                vy: Math.round(pellet.vy * 10) / 10,
+                vz: Math.round(pellet.vz * 10) / 10,
+                m: packPelletMods(pellet),
+                t: Date.now(),
+              });
+            }
           } else {
             sendBroadcast('shoot', {
-              id: pellet.id,
+              id: pid,
               seat: mySeat,
               px: Math.round(pullX * 10) / 10,
               py: Math.round(pullY * 10) / 10,

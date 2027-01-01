@@ -77,6 +77,14 @@ export function createCastleAudio() {
       tone('sawtooth', 190, 62, 0.16, 0.095);
       tone('triangle', 420, 140, 0.1, 0.06, 0.02);
     },
+    playExplosion: () => {
+      tone('sawtooth', 135, 36, 0.28, 0.14);
+      tone('triangle', 260, 72, 0.22, 0.09, 0.02);
+    },
+    playReward: (rare = false) => {
+      const notes = rare ? [587.33, 783.99, 987.77, 1318.5] : [523.25, 659.25, 880];
+      notes.forEach((f, idx) => tone('triangle', f, f * 1.04, 0.15, 0.11, idx * 0.055));
+    },
     playFinish: () => {
       [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
         tone('triangle', freq, freq, 0.42, 0.1, idx * 0.11);

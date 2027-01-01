@@ -114,6 +114,7 @@
         <div class="arena-layout">
           <div class="arena-wrap">
             <canvas id="arenaCanvas" class="arena-canvas" aria-label="Sân chơi Xây lâu đài bắn ná"></canvas>
+            <div id="rewardToast" class="reward-toast" role="status" aria-live="polite" hidden></div>
             <div id="countdownOverlay" class="countdown-overlay" role="status" aria-live="assertive" hidden>5</div>
             <div id="elimBanner" class="elim-banner" hidden>Cả 5 đồ vật sân nhà đã bị phá · Đang xem trực tiếp</div>
           </div>
@@ -139,6 +140,7 @@
 
             <!-- Điều khiển Giai đoạn 2: Bắn ná -->
             <div id="battleDeck" class="battle-deck" hidden>
+              <div id="buffStrip" class="buff-strip" aria-label="Phần thưởng đang kích hoạt" hidden></div>
               <p id="battleHint" class="battle-hint">Kéo ngược trên sân để bắn phá tường &amp; 5 đồ vật đối thủ!</p>
               <button id="viewModeBtn" class="btn mini full" type="button">Góc nhìn: Toàn cảnh</button>
             </div>
@@ -172,6 +174,7 @@
       <li><strong>5 đồ vật miền Tây cần bảo vệ</strong>: mỗi người có ngẫu nhiên <strong>5 đồ vật khác nhau hoàn toàn</strong> (heo, gà, vịt, chó, mèo, xe máy, xe hơi, nhà, cột điện, cây xanh, chậu hoa, máy tính, bàn, ghế, võng, nồi, tủ lạnh, lu nước, xuồng ba lá…) cố định trong sân — <strong>không thể dời vị trí</strong>.</li>
       <li><strong>Giai đoạn 1 — Lấy gạch &amp; Xây tường (2 phút)</strong>: lái xe ra đống <strong>50 viên gạch</strong> ở giữa sân, bấm <strong>Lấy gạch</strong> (hoặc <code>Space</code>) — viên gạch hiện rõ trên xe. Chạy hẳn vào sân mình rồi bấm <strong>Thả gạch</strong> (gạch trên xe biến mất và thành tường màu của bạn), đồng thời có thể <strong>kéo thả gạch ngay trong 2 phút này</strong> để xây tường che chắn cho 5 đồ vật!</li>
       <li><strong>Giai đoạn 2 — Đếm ngược 5 giây &amp; Bắn ná</strong>: hết 2 phút sẽ đếm ngược <strong>5–4–3–2–1</strong> rồi vào trận chiến. Kéo ngược trên sân để tự nhắm bắn phá tường gạch và tiêu diệt <strong>5 đồ vật</strong> của đối phương (2 phát trúng vỡ 1 gạch hoặc 1 đồ vật). <strong>Ai mất hết 5 đồ vật trước sẽ bị loại</strong> — người trụ lại cuối cùng chiến thắng!</li>
+      <li><strong>Phần thưởng bí ẩn trong 50 viên gạch</strong>: ai bắn vỡ gạch chứa thưởng sẽ nhận sức mạnh ngay: <strong>X2 sát thương</strong> (10), <strong>Bắn 2 viên</strong> (8), <strong>Đạn nổ lan</strong> (4), <strong>Đạn xuyên gạch</strong> (2), <strong>Bắn 3 viên</strong> (2), <strong>Bắn 5 viên</strong> (1) và <strong>Siêu đạn hủy diệt</strong> (1 — xuyên nhiều tầng, đụng là vỡ!).</li>
     </ul>
     <form method="dialog"><button class="btn primary full">Đã hiểu</button></form>
   </dialog>

@@ -117,12 +117,12 @@ export function setupSafariTable(supabase, act, showMessage) {
       $('searchInput').value = '';
       renderDirectory();
     } catch (error) {
-      const missingRpc = error?.code === 'PGRST202' || error?.code === '42883' || /bdv_table/.test(error?.message ?? '');
+      const missingRpc = error?.code === 'PGRST202' || error?.code === '42883';
       showMessage(
         missingRpc
-          ? 'Chưa chạy migration trên Supabase (thiếu hàm bdv_table). Hãy chạy file supabase/migrations/20270101124500_bat_dong_vat_game.sql trong SQL Editor.'
-          : 'Không tải được danh sách người chơi. Hãy thử lại.',
-        missingRpc
+          ? 'Chưa có hàm bdv_table trên Supabase (hoặc chưa reload schema). Hãy chạy lại file supabase/migrations/20270101124500_bat_dong_vat_game.sql trong SQL Editor.'
+          : `Không tải được danh sách người chơi (${error?.code || error?.message || 'lỗi mạng'}). Hãy thử lại.`,
+        true
       );
     } finally {
       loading = false;

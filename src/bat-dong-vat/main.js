@@ -893,13 +893,14 @@ async function request(args = { op: 'sync' }) {
       return;
     }
     if (error?.message === 'roster_changed') void configure(userId);
-    const missingRpc = error?.code === 'PGRST202' || error?.code === '42883' || /bdv_table/.test(error?.message ?? '');
+    const missingRpc = error?.code === 'PGRST202' || error?.code === '42883';
     if (missingRpc) {
-      showMessage('Chưa chạy migration trên Supabase (thiếu hàm bdv_table). Hãy chạy file supabase/migrations/20270101124500_bat_dong_vat_game.sql trong SQL Editor.', true);
+      showMessage('Chưa có hàm bdv_table trên Supabase (hoặc chưa reload schema). Hãy chạy lại file supabase/migrations/20270101124500_bat_dong_vat_game.sql trong SQL Editor.', true);
     } else if (MESSAGES[error?.message]) {
       showMessage(MESSAGES[error.message]);
     } else {
-      showMessage('Chưa kết nối được tới bàn. Đang thử lại…', true);
+      console.error('bdv_table error:', error);
+      showMessage(`Chưa kết nối được tới bàn (${error?.code || error?.message || 'lỗi mạng'}). Đang thử lại…`, true);
     }
     if (write) pendingRead = true;
   } finally {

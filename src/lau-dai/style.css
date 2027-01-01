@@ -538,6 +538,46 @@ dialog:not([open]) { display: none; }
 }
 .battle-hint { font-size: 0.8rem; font-weight: 700; color: #92400e; text-align: center; line-height: 1.35; }
 
+.reward-toast {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 2px solid #d97706;
+  background: #fef3c7;
+  color: #0f172a;
+  font-size: 0.82rem;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.24);
+  pointer-events: none;
+}
+.reward-toast.is-pop {
+  animation: rewardPop 0.32s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+@keyframes rewardPop {
+  from { opacity: 0; transform: translate(-50%, -10px) scale(0.84); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+.buff-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+}
+.buff-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1.8px solid #d97706;
+  font-size: 0.74rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
 dialog {
   width: min(460px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px - env(safe-area-inset-bottom));
