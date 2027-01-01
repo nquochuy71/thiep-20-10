@@ -254,15 +254,17 @@ function setActionBusy(op, isBusy) {
   const startBtn = $('startBtn');
   const rematchBtn = $('rematchBtn');
   const createBtn = $('createBtn');
+  const notReady = room?.phase === 'waiting' ? room.players.filter((p) => !p.ready).length : 0;
+  const hasLeft = room?.players?.some((p) => p.left) ?? false;
+  if (readyBtn) readyBtn.disabled = isBusy;
+  if (startBtn) startBtn.disabled = isBusy || notReady > 0 || (room?.players?.length ?? 0) < 2;
+  if (rematchBtn) rematchBtn.disabled = isBusy || hasLeft;
+
   if (op === 'ready' && readyBtn) {
     readyBtn.textContent = isBusy ? 'Đang gửi…' : 'Sẵn sàng';
-    readyBtn.disabled = isBusy;
   } else if (op === 'start' && startBtn && rematchBtn) {
     startBtn.textContent = isBusy ? 'Đang bắt đầu…' : 'Bắt đầu trận (2 phút)';
     rematchBtn.textContent = isBusy ? 'Đang mở ván…' : 'Chơi ván mới (2 phút)';
-    const notReady = room?.phase === 'waiting' ? room.players.filter((p) => !p.ready).length : 0;
-    startBtn.disabled = isBusy || notReady > 0 || (room?.players?.length ?? 0) < 2;
-    rematchBtn.disabled = isBusy || (room?.players?.some((p) => p.left) ?? false);
   } else if (op === 'create' && createBtn) {
     createBtn.textContent = isBusy ? 'Đang tạo bàn…' : 'Tạo bàn & mời vào trận';
     const picked = document.querySelectorAll('#peopleList input[type="checkbox"]:checked').length;

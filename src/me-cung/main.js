@@ -21,21 +21,23 @@ import { createMazeAudio } from './audio.js';
 import {
   applyGiftToTank,
   ARENA_SIZE,
+  BASE_DAMAGE,
+  BUFF_GIFT_INTERVAL_MS,
   BULLET_RADIUS,
   checkMatchWinner,
   createTankState,
   generateMaze,
   getFireIntervalMs,
   getSpawnForSeat,
-  GIFT_INTERVAL_MS,
   GIFT_RADIUS,
   giftMeta,
+  HP_GIFT_INTERVAL_MS,
   lerpAngle,
   MAX_HP,
   pickRandomGift,
   PLAYER_THEMES,
   resolveCircleMazeWalls,
-  spawnBulletFromTank,
+  spawnBulletsFromTank,
   stepBullets,
   stepTankInMaze,
   TANK_RADIUS,
@@ -94,7 +96,8 @@ let bullets = []; // array of active bullets
 let gifts = []; // array of { id, type, x, y }
 let bulletSeq = 0;
 let giftSeq = 0;
-let nextGiftAtMs = 0;
+let nextBuffGiftAtMs = 0;
+let nextHpGiftAtMs = 0;
 let lastGiftSecShown = -1;
 let matchOverLocal = false;
 
@@ -153,7 +156,8 @@ function resetArenaState(nowMs = performance.now()) {
   gifts = [];
   bulletSeq = 0;
   giftSeq = 0;
-  nextGiftAtMs = nowMs + GIFT_INTERVAL_MS;
+  nextBuffGiftAtMs = nowMs + BUFF_GIFT_INTERVAL_MS;
+  nextHpGiftAtMs = nowMs + HP_GIFT_INTERVAL_MS;
   lastGiftSecShown = -1;
   matchOverLocal = false;
   lastTankBroadcastMs = 0;
@@ -244,11 +248,15 @@ function renderBuffChips(simNowMs) {
   }
   if (myTank.rapidUntilMs > simNowMs) {
     const s = Math.ceil((myTank.rapidUntilMs - simNowMs) / 1000);
-    chips.push(node('span', `1s ${s}s`, 'buff-chip buff-rapid'));
+    chips.push(node('span', `0.75s ${s}s`, 'buff-chip buff-rapid'));
   }
   if (myTank.dmgUntilMs > simNowMs) {
     const s = Math.ceil((myTank.dmgUntilMs - simNowMs) / 1000);
     chips.push(node('span', `x2 ${s}s`, 'buff-chip buff-dmg'));
+  }
+  if (myTank.doubleUntilMs > simNowMs) {
+    const s = Math.ceil((myTank.doubleUntilMs - simNowMs) / 1000);
+    chips.push(node('span', `2 đạn ${s}s`, 'buff-chip buff-double'));
   }
   el.replaceChildren(...chips);
 }
@@ -349,15 +357,17 @@ function setActionBusy(op, isBusy) {
   const startBtn = $('startBtn');
   const rematchBtn = $('rematchBtn');
   const createBtn = $('createBtn');
+  const notReady = room?.phase === 'waiting' ? room.players.filter((p) => !p.ready).length : 0;
+  const hasLeft = room?.players?.some((p) => p.left) ?? false;
+  if (readyBtn) readyBtn.disabled = isBusy;
+  if (startBtn) startBtn.disabled = isBusy || notReady > 0 || (room?.players?.length ?? 0) < 2;
+  if (rematchBtn) rematchBtn.disabled = isBusy || hasLeft;
+
   if (op === 'ready' && readyBtn) {
     readyBtn.textContent = isBusy ? 'Đang gửi…' : 'Sẵn sàng';
-    readyBtn.disabled = isBusy;
   } else if (op === 'start' && startBtn && rematchBtn) {
     startBtn.textContent = isBusy ? 'Đang bắt đầu…' : 'Bắt đầu trận đấu';
     rematchBtn.textContent = isBusy ? 'Đang mở ván…' : 'Chơi ván mới (mê cung mới)';
-    const notReady = room?.phase === 'waiting' ? room.players.filter((p) => !p.ready).length : 0;
-    startBtn.disabled = isBusy || notReady > 0 || (room?.players?.length ?? 0) < 2;
-    rematchBtn.disabled = isBusy || (room?.players?.some((p) => p.left) ?? false);
   } else if (op === 'create' && createBtn) {
     createBtn.textContent = isBusy ? 'Đang tạo bàn…' : 'Tạo bàn & mời vào trận';
     const picked = document.querySelectorAll('#peopleList input[type="checkbox"]:checked').length;
@@ -539,6 +549,7 @@ function broadcastHostSnapshot(simNowMs) {
       Math.max(0, Math.round(t.rapidUntilMs - simNowMs)),
       Math.max(0, Math.round(t.dmgUntilMs - simNowMs)),
       Math.max(0, Math.round(simNowMs - t.lastFireMs)),
+      Math.max(0, Math.round(t.doubleUntilMs - simNowMs)),
     ]);
   }
   const bulletRows = bullets.slice(0, 120).map((b) => [
@@ -557,7 +568,8 @@ function broadcastHostSnapshot(simNowMs) {
     t: tankRows,
     b: bulletRows,
     g: gifts,
-    ng: Math.max(0, Math.round(nextGiftAtMs - simNowMs)),
+    ng: Math.max(0, Math.round(nextBuffGiftAtMs - simNowMs)),
+    nh: Math.max(0, Math.round(nextHpGiftAtMs - simNowMs)),
   });
 }
 
@@ -594,7 +606,7 @@ function connectGameChannel() {
 
       if (Array.isArray(payload.t)) {
         for (const row of payload.t) {
-          const [seat, x, y, a, hp, alive, hits, gCount, shRem, rpRem, dmRem, frElapsed] = row;
+          const [seat, x, y, a, hp, alive, hits, gCount, shRem, rpRem, dmRem, frElapsed, dbRem] = row;
           const tank = tanks.get(seat);
           if (!tank) continue;
           const prevHp = tank.hp;
@@ -605,6 +617,7 @@ function connectGameChannel() {
           tank.shieldUntilMs = shRem > 0 ? nowMs + shRem : 0;
           tank.rapidUntilMs = rpRem > 0 ? nowMs + rpRem : 0;
           tank.dmgUntilMs = dmRem > 0 ? nowMs + dmRem : 0;
+          tank.doubleUntilMs = dbRem > 0 ? nowMs + dbRem : 0;
           tank.lastFireMs = nowMs - Math.max(0, Number(frElapsed) || 0);
           if (tank.hp < prevHp) tank.hitFlash = 1;
           // Never snap local player's own driving position back to host delay
@@ -634,7 +647,10 @@ function connectGameChannel() {
         gifts = payload.g;
       }
       if (Number.isFinite(payload.ng)) {
-        nextGiftAtMs = nowMs + Math.max(0, payload.ng);
+        nextBuffGiftAtMs = nowMs + Math.max(0, payload.ng);
+      }
+      if (Number.isFinite(payload.nh)) {
+        nextHpGiftAtMs = nowMs + Math.max(0, payload.nh);
       }
 
       if (nowMs - lastScoreboardPaintMs > 160) {
@@ -652,11 +668,12 @@ function connectGameChannel() {
     .on('broadcast', { event: 'hit' }, ({ payload }) => {
       if (!room || room.id !== targetId || room.phase !== 'playing' || room.isHost) return;
       const isMeVictim = payload.victimSeat === room.me;
-      const color = payload.dmg > 2 ? '#be123c' : (PLAYER_THEMES[payload.shooterSeat]?.bullet ?? '#e11d48');
-      renderer.addSpark(payload.x, payload.y, color, `-${payload.dmg}`, payload.dmg > 2 ? 1.2 : 0.9);
+      const isCrit = payload.dmg > BASE_DAMAGE;
+      const color = isCrit ? '#be123c' : (PLAYER_THEMES[payload.shooterSeat]?.bullet ?? '#e11d48');
+      renderer.addSpark(payload.x, payload.y, color, `-${payload.dmg}`, isCrit ? 1.25 : 0.9);
       audio.playHit(isMeVictim);
       if (isMeVictim) {
-        try { navigator.vibrate?.(payload.dmg > 2 ? 32 : 16); } catch { /* Optional */ }
+        try { navigator.vibrate?.(isCrit ? 32 : 16); } catch { /* Optional */ }
       }
       renderScoreboard();
     })
@@ -787,24 +804,36 @@ function frame(nowMs) {
 
   // 3. Authoritative simulation (host) or smooth visual prediction (guest)
   if (room.isHost && !matchOverLocal) {
-    // Auto-fire every 2s (or 1s with rapid buff)
+    // Auto-fire every 1.5s (or 0.75s with rapid buff; 2 bullets with x2 đạn buff)
     for (const t of tanks.values()) {
       if (!t.alive) continue;
       if (nowMs - t.lastFireMs >= getFireIntervalMs(t, nowMs) && bullets.length < 120) {
         t.lastFireMs = nowMs;
-        const b = spawnBulletFromTank(t, ++bulletSeq, nowMs, maze.walls);
-        bullets.push(b);
+        const burst = spawnBulletsFromTank(t, bulletSeq, nowMs, maze.walls);
+        bulletSeq += burst.length;
+        for (const b of burst) bullets.push(b);
         renderer.addRecoil(t.seat);
         audio.playShot(t.seat === mySeat);
         sendBroadcast('fire', { seat: t.seat });
       }
     }
 
-    // Spawn random gift every 20s (cap 5 active on arena)
-    if (nowMs >= nextGiftAtMs) {
-      nextGiftAtMs = nowMs + GIFT_INTERVAL_MS;
-      if (gifts.length < 5) {
-        const gift = pickRandomGift(tanks, ++giftSeq);
+    // Spawn random combat buff every 10s (shield, x2 DMG, x2 đạn, rapid 1s)
+    if (nowMs >= nextBuffGiftAtMs) {
+      nextBuffGiftAtMs = nowMs + BUFF_GIFT_INTERVAL_MS;
+      if (gifts.length < 8) {
+        const gift = pickRandomGift(tanks, ++giftSeq, Math.random, 'buff');
+        gifts.push(gift);
+        renderer.addRing(gift.x, gift.y, giftMeta(gift.type).color, 52);
+        sendBroadcast('gift_add', gift);
+      }
+    }
+
+    // Spawn random HP gift (+5 / +10 HP) less often — every 20s
+    if (nowMs >= nextHpGiftAtMs) {
+      nextHpGiftAtMs = nowMs + HP_GIFT_INTERVAL_MS;
+      if (gifts.length < 8) {
+        const gift = pickRandomGift(tanks, ++giftSeq, Math.random, 'hp');
         gifts.push(gift);
         renderer.addRing(gift.x, gift.y, giftMeta(gift.type).color, 52);
         sendBroadcast('gift_add', gift);
@@ -845,11 +874,12 @@ function frame(nowMs) {
         sendBroadcast('blocked', ev);
       } else if (ev.type === 'hit') {
         const isMeVictim = ev.victimSeat === mySeat;
-        const color = ev.dmg > 2 ? '#be123c' : (PLAYER_THEMES[ev.shooterSeat]?.bullet ?? '#e11d48');
-        renderer.addSpark(ev.x, ev.y, color, `-${ev.dmg}`, ev.dmg > 2 ? 1.2 : 0.9);
+        const isCrit = ev.dmg > BASE_DAMAGE;
+        const color = isCrit ? '#be123c' : (PLAYER_THEMES[ev.shooterSeat]?.bullet ?? '#e11d48');
+        renderer.addSpark(ev.x, ev.y, color, `-${ev.dmg}`, isCrit ? 1.25 : 0.9);
         audio.playHit(isMeVictim);
         if (isMeVictim) {
-          try { navigator.vibrate?.(ev.dmg > 2 ? 32 : 16); } catch { /* Optional */ }
+          try { navigator.vibrate?.(isCrit ? 32 : 16); } catch { /* Optional */ }
         }
         sendBroadcast('hit', ev);
         renderScoreboard();
@@ -881,8 +911,8 @@ function frame(nowMs) {
     stepBulletKinematics(dtSec, nowMs);
   }
 
-  // Update gift countdown pill & active buff chips
-  const giftSec = Math.max(0, Math.ceil((nextGiftAtMs - nowMs) / 1000));
+  // Update gift countdown pill (10s buff cycle) & active buff chips
+  const giftSec = Math.max(0, Math.ceil((nextBuffGiftAtMs - nowMs) / 1000));
   if (giftSec !== lastGiftSecShown) {
     lastGiftSecShown = giftSec;
     $('giftTimerText').textContent = `${giftSec}s`;

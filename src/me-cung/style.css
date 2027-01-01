@@ -306,6 +306,7 @@ dialog:not([open]) {
 .buff-shield { background: #e0f2fe; color: #0369a1; }
 .buff-rapid { background: #ffedd5; color: #c2410c; }
 .buff-dmg { background: #ffe4e6; color: #be123c; }
+.buff-double { background: #ede9fe; color: #6d28d9; }
 
 .hud-right {
   display: inline-flex;

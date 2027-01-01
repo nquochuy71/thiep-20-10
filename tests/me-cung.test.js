@@ -4,6 +4,7 @@ import {
   applyGiftToTank,
   ARENA_SIZE,
   BASE_DAMAGE,
+  BUFF_GIFT_INTERVAL_MS,
   BULLET_RADIUS,
   BULLET_SPEED,
   BULLET_TTL_MS,
@@ -14,10 +15,13 @@ import {
   getFireIntervalMs,
   GIFT_TYPES,
   GRID_SIZE,
+  HP_GIFT_INTERVAL_MS,
   MAX_HP,
+  pickRandomGift,
   RAPID_FIRE_INTERVAL_MS,
   resolveCircleMazeWalls,
   spawnBulletFromTank,
+  spawnBulletsFromTank,
   stepBullets,
   stepTankInMaze,
   TANK_RADIUS,
@@ -114,7 +118,8 @@ test('bullets ricochet off maze walls and vanish strictly after 10s TTL', () => 
   assert.equal(bullets.length, 0);
 });
 
-test('bullets ignore own tank, deal -2/-4 HP to enemies, and are blocked by shield', () => {
+test('bullets ignore own tank, deal -5/-10 HP to enemies, and are blocked by shield', () => {
+  assert.equal(BASE_DAMAGE, 5);
   const owner = createTankState(0, 2, 0);
   owner.x = 150;
   owner.y = 150;
@@ -134,7 +139,7 @@ test('bullets ignore own tank, deal -2/-4 HP to enemies, and are blocked by shie
     y: 150,
     vx: 100,
     vy: 0,
-    dmg: 2,
+    dmg: BASE_DAMAGE,
     doubled: false,
     expiresAtMs: 10_000,
   };
@@ -142,7 +147,7 @@ test('bullets ignore own tank, deal -2/-4 HP to enemies, and are blocked by shie
   assert.equal(events.length, 0);
   assert.equal(owner.hp, MAX_HP);
 
-  // Normal enemy hit: -2 HP
+  // Normal enemy hit: -5 HP
   const normalHit = {
     id: '0-hit1',
     seat: 0,
@@ -150,26 +155,26 @@ test('bullets ignore own tank, deal -2/-4 HP to enemies, and are blocked by shie
     y: 150,
     vx: 200,
     vy: 0,
-    dmg: 2,
+    dmg: BASE_DAMAGE,
     doubled: false,
     expiresAtMs: 10_000,
   };
   events = stepBullets([normalHit], tanks, [], 0.016, 100);
   assert.equal(events[0]?.type, 'hit');
-  assert.equal(enemy.hp, 98);
-  assert.equal(owner.hits, 2);
+  assert.equal(enemy.hp, 95);
+  assert.equal(owner.hits, 5);
 
-  // Doubled damage hit via x2 gift: -4 HP
+  // Doubled damage hit via x2 gift: -10 HP
   applyGiftToTank(owner, 'dmg10', 200);
   const dblBullet = spawnBulletFromTank(owner, 9, 250, []);
   assert.equal(dblBullet.doubled, true);
-  assert.equal(dblBullet.dmg, 4);
+  assert.equal(dblBullet.dmg, 10);
   dblBullet.x = 218;
   dblBullet.y = 150;
   events = stepBullets([dblBullet], tanks, [], 0.016, 260);
   assert.equal(events[0]?.type, 'hit');
-  assert.equal(enemy.hp, 94);
-  assert.equal(owner.hits, 6);
+  assert.equal(enemy.hp, 85);
+  assert.equal(owner.hits, 15);
 
   // Shield completely blocks damage
   applyGiftToTank(enemy, 'shield5', 300);
@@ -180,17 +185,20 @@ test('bullets ignore own tank, deal -2/-4 HP to enemies, and are blocked by shie
     y: 150,
     vx: 200,
     vy: 0,
-    dmg: 4,
+    dmg: 10,
     doubled: true,
     expiresAtMs: 10_000,
   };
   events = stepBullets([blockedBullet], tanks, [], 0.016, 500);
   assert.equal(events[0]?.type, 'blocked');
-  assert.equal(enemy.hp, 94);
+  assert.equal(enemy.hp, 85);
 });
 
-test('all 7 gifts apply expected effects and cap HP at 100', () => {
-  assert.equal(GIFT_TYPES.length, 7);
+test('all 10 gifts apply expected effects, double-bullet spawns 2 shots, and categories split 10s/20s', () => {
+  assert.equal(GIFT_TYPES.length, 10);
+  assert.equal(BUFF_GIFT_INTERVAL_MS, 10_000);
+  assert.equal(HP_GIFT_INTERVAL_MS, 20_000);
+
   const tank = createTankState(0, 2, 0);
   tank.hp = 96;
 
@@ -201,6 +209,8 @@ test('all 7 gifts apply expected effects and cap HP at 100', () => {
   applyGiftToTank(tank, 'hp10', 1000);
   assert.equal(tank.hp, 90);
 
+  assert.equal(FIRE_INTERVAL_MS, 1_500);
+  assert.equal(RAPID_FIRE_INTERVAL_MS, 750);
   assert.equal(getFireIntervalMs(tank, 1000), FIRE_INTERVAL_MS);
   applyGiftToTank(tank, 'rapid5', 1000);
   assert.equal(getFireIntervalMs(tank, 4000), RAPID_FIRE_INTERVAL_MS);
@@ -215,8 +225,24 @@ test('all 7 gifts apply expected effects and cap HP at 100', () => {
   applyGiftToTank(tank, 'shield10', 2000);
   assert.equal(tank.shieldUntilMs, 16000);
 
+  applyGiftToTank(tank, 'dmg5', 2000);
+  assert.equal(tank.dmgUntilMs, 7000);
   applyGiftToTank(tank, 'dmg10', 2000);
-  assert.equal(tank.dmgUntilMs, 12000);
+  assert.equal(tank.dmgUntilMs, 17000);
+
+  assert.equal(spawnBulletsFromTank(tank, 0, 1000, []).length, 1);
+  applyGiftToTank(tank, 'double5', 1000);
+  assert.equal(spawnBulletsFromTank(tank, 1, 2000, []).length, 2);
+  applyGiftToTank(tank, 'double10', 2000);
+  assert.equal(tank.doubleUntilMs, 16000);
+
+  const tanks = new Map([[0, tank]]);
+  for (let i = 0; i < 12; i++) {
+    const buff = pickRandomGift(tanks, i, Math.random, 'buff');
+    assert.ok(!buff.type.startsWith('hp'), `expected buff gift, got ${buff.type}`);
+    const hp = pickRandomGift(tanks, i, Math.random, 'hp');
+    assert.ok(hp.type === 'hp5' || hp.type === 'hp10', `expected hp gift, got ${hp.type}`);
+  }
 });
 
 test('checkMatchWinner detects ongoing match, single survivor, and simultaneous tie', () => {

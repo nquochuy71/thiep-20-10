@@ -36,7 +36,7 @@
       <div class="festival-hero mc-hero">
         <span class="eyebrow">2–4 người · 100 HP · Đạn nảy 10s</span>
         <h1>Xe tăng<br>mê cung</h1>
-        <p>Tự động bắn đạn nảy mỗi 2 giây, nhặt quà ngẫu nhiên và sống sót cuối cùng!</p>
+        <p>Tự động bắn đạn nảy mỗi 1,5 giây, nhặt quà ngẫu nhiên và sống sót cuối cùng!</p>
         <img src="/src/me-cung/maze-hero.svg" alt="">
       </div>
 
@@ -85,7 +85,7 @@
       <section id="waitingPanel" class="panel center-panel" hidden>
         <img src="/src/me-cung/maze-hero.svg" width="150" height="121" alt="">
         <h1 id="waitingTitle">Chờ vào trận</h1>
-        <p>Mỗi xe <strong>100 HP</strong>, tự bắn đạn nảy mỗi <strong>2 giây</strong> (đạn tồn tại 10s, trúng đạn mình không sao). Nhặt quà xuất hiện mỗi <strong>20 giây</strong>!</p>
+        <p>Mỗi xe <strong>100 HP</strong>, tự bắn đạn nảy mỗi <strong>1,5 giây</strong> (trúng địch <strong>-5 HP</strong>, đạn tồn tại 10s, trúng đạn mình không sao). Buff xuất hiện mỗi <strong>10s</strong>, quà máu mỗi <strong>20s</strong>!</p>
         <ul id="waitingRoster" class="roster"></ul>
         <button id="readyBtn" class="btn primary" type="button">Sẵn sàng</button>
         <button id="startBtn" class="btn primary" type="button">Bắt đầu trận đấu</button>
@@ -101,9 +101,9 @@
           </div>
           <div class="hud-right">
             <span id="connDot" class="conn-dot" role="img" aria-label="Đang kết nối" title="Trạng thái kết nối"></span>
-            <div id="giftTimer" class="gift-timer" aria-live="off" aria-label="Đếm ngược phần quà kế tiếp">
+            <div id="giftTimer" class="gift-timer" aria-live="off" aria-label="Đếm ngược phần quà buff kế tiếp">
               <i data-lucide="gift" aria-hidden="true"></i>
-              <span id="giftTimerText">20s</span>
+              <span id="giftTimerText">10s</span>
             </div>
             <button id="hudLeaveBtn" class="hud-leave-btn" type="button" aria-label="Rời hoặc đóng bàn" title="Rời hoặc đóng bàn">
               <i data-lucide="log-out" aria-hidden="true"></i>
@@ -132,8 +132,8 @@
                 <div class="joy-ring"></div>
                 <div id="joyKnob" class="joy-knob"></div>
               </div>
-              <p class="controls-tip controls-tip-kbd">Phím <strong>W A S D</strong> / <strong>mũi tên</strong> hoặc kéo cần lái. Xe tự bắn mỗi <strong>2s</strong>.</p>
-              <p class="controls-tip controls-tip-touch">Chạm kéo để lái · Xe tự bắn mỗi <strong>2s</strong></p>
+              <p class="controls-tip controls-tip-kbd">Phím <strong>W A S D</strong> / <strong>mũi tên</strong> hoặc kéo cần lái. Xe tự bắn mỗi <strong>1,5s</strong>.</p>
+              <p class="controls-tip controls-tip-touch">Chạm kéo để lái · Xe tự bắn mỗi <strong>1,5s</strong></p>
             </div>
           </div>
         </div>
@@ -162,10 +162,11 @@
     </form>
     <ul>
       <li><strong>2–4 người chơi</strong>: mỗi người xuất phát tại một góc của mê cung 9×9 ngẫu nhiên.</li>
-      <li><strong>Tự động bắn</strong>: mỗi <strong>2 giây</strong> xe bắn ra 1 viên đạn cùng màu nảy qua lại trên tường mê cung trong <strong>10 giây</strong> rồi tự mất.</li>
-      <li><strong>Máu (100 HP)</strong>: trúng đạn địch bị <strong>-2 HP</strong> (<strong>-4 HP</strong> nếu địch đang có x2 sát thương). Trúng đạn của chính mình <strong>không sao</strong>.</li>
+      <li><strong>Tự động bắn</strong>: mỗi <strong>1,5 giây</strong> xe bắn ra 1 viên đạn cùng màu nảy qua lại trên tường mê cung trong <strong>10 giây</strong> rồi tự mất.</li>
+      <li><strong>Máu (100 HP)</strong>: trúng đạn địch bị <strong>-5 HP</strong> (<strong>-10 HP</strong> nếu địch đang có x2 sát thương). Trúng đạn của chính mình <strong>không sao</strong>.</li>
       <li><strong>Sống sót cuối cùng</strong>: ai còn máu cuối cùng sẽ thắng (nếu hai xe cuối cùng hết máu cùng lúc sẽ hòa).</li>
-      <li><strong>Quà ngẫu nhiên (mỗi 20 giây)</strong>: lái xe cán qua hộp quà trên sân để nhận ngẫu nhiên: <code>+5 HP</code>, <code>+10 HP</code>, bắn <code>1s/viên</code> (5s / 10s), <code>Bảo vệ</code> miễn sát thương (5s / 10s), hoặc <code>x2 sát thương</code> (10s).</li>
+      <li><strong>Quà buff (mỗi 10 giây)</strong>: lái xe cán qua hộp quà để nhận ngẫu nhiên: bắn <code>0,75s/viên</code> (5s / 10s), <code>x2 đạn</code> bắn 2 viên/lượt (5s / 10s), <code>Bảo vệ</code> miễn sát thương (5s / 10s), hoặc <code>x2 sát thương</code> (5s / 10s).</li>
+      <li><strong>Quà hồi máu (mỗi 20 giây)</strong>: xuất hiện ngẫu nhiên <code>+5 HP</code> hoặc <code>+10 HP</code> trên sân.</li>
       <li><strong>Điều khiển</strong>: phím <code>W A S D</code> / phím mũi tên trên máy tính; chạm giữ và kéo trong ô cần lái trên điện thoại.</li>
     </ul>
     <form method="dialog"><button class="btn primary full">Đã hiểu</button></form>

@@ -141,15 +141,17 @@ function syncConnIndicator() {
 
 function setActionBusy(op, isBusy) {
   writing = isBusy;
+  const notReady = room?.phase === 'waiting' ? room.players.filter((p) => !p.ready).length : 0;
+  const hasLeft = room?.players?.some((p) => p.left) ?? false;
+  if ($('readyBtn')) $('readyBtn').disabled = isBusy;
+  if ($('startBtn')) $('startBtn').disabled = isBusy || notReady > 0 || (room?.players?.length ?? 0) < 2;
+  if ($('rematchBtn')) $('rematchBtn').disabled = isBusy || hasLeft;
+
   if (op === 'ready') {
     $('readyBtn').textContent = isBusy ? 'Đang gửi…' : 'Sẵn sàng';
-    $('readyBtn').disabled = isBusy;
   } else if (op === 'start') {
     $('startBtn').textContent = isBusy ? 'Đang bắt đầu…' : 'Bắt đầu trận';
     $('rematchBtn').textContent = isBusy ? 'Đang mở ván…' : 'Chơi ván mới';
-    const notReady = room?.phase === 'waiting' ? room.players.filter((p) => !p.ready).length : 0;
-    $('startBtn').disabled = isBusy || notReady > 0 || (room?.players?.length ?? 0) < 2;
-    $('rematchBtn').disabled = isBusy || (room?.players?.some((p) => p.left) ?? false);
   } else if (op === 'create') {
     $('createBtn').textContent = isBusy ? 'Đang tạo bàn…' : 'Tạo bàn & mời vào trận';
     const picked = document.querySelectorAll('#peopleList input[type="checkbox"]:checked').length;
@@ -512,7 +514,6 @@ function connectGameChannel() {
       const p = paddles.get(seat);
       if (p) {
         p.hitFlash = 1;
-        p.recoil = 1;
       }
       if (Number.isFinite(payload.x) && Number.isFinite(payload.y)) {
         renderer.addHitFx(payload.x, payload.y, seat);
@@ -684,99 +685,103 @@ function frame(nowMs) {
   // Physics simulation (host authoritative) or smooth extrapolation (non-host)
   if (room.isHost) {
     const roundKey = `${room.id}:${room.round}`;
-    if (goalPauseUntilMs > 0 && nowMs >= goalPauseUntilMs) {
-      goalPauseUntilMs = 0;
-      autoServeDeadlineMs = nowMs + 5000;
-      const serverP = paddles.get(ballState.serveSeat);
-      if (serverP) snapBallToServe(arena, ballState, serverP);
-      renderServeUi();
-    }
-
-    if (goalPauseUntilMs === 0) {
-      if (ballState.waitingServe && nowMs >= autoServeDeadlineMs) {
-        doLaunchServe(ballState.serveSeat);
+    if (finishSubmittedForRound === roundKey) {
+      // Match already reached targetScore; freeze ball so no extra goals fire while finish RPC completes
+      ballState.waitingServe = true;
+      ballState.vx = 0;
+      ballState.vy = 0;
+    } else {
+      if (goalPauseUntilMs > 0 && nowMs >= goalPauseUntilMs) {
+        goalPauseUntilMs = 0;
+        autoServeDeadlineMs = nowMs + 5000;
+        const serverP = paddles.get(ballState.serveSeat);
+        if (serverP) snapBallToServe(arena, ballState, serverP);
+        renderServeUi();
       }
 
-      const events = stepBallPhysics(arena, ballState, paddles, dtSec);
-      let forceBallSync = false;
-      for (const ev of events) {
-        if (ev.type === 'hit') {
-          forceBallSync = true;
-          const p = paddles.get(ev.seat);
-          if (p) {
-            p.hitFlash = 1;
-            p.recoil = 1;
-          }
-          renderer.addHitFx(ev.x, ev.y, ev.seat);
-          audio.playHit();
-          if (ev.seat === mySeat) {
-            try { navigator.vibrate?.(10); } catch { /* Optional */ }
-          }
-          sendBroadcast('hit', { seat: ev.seat, x: Math.round(ev.x), y: Math.round(ev.y) });
-        } else if (ev.type === 'wall') {
-          forceBallSync = true;
-          renderer.addWallFx(ev.x, ev.y);
-          audio.playWall();
-          sendBroadcast('wall', { x: Math.round(ev.x), y: Math.round(ev.y) });
-        } else if (ev.type === 'goal') {
-          const { scores: nextScores, winnerSeat } = applyGoalScore(
-            scoresMap,
-            ev.concededSeat,
-            ev.scorerSeat,
-            room.targetScore
-          );
-          scoresMap.clear();
-          for (const [k, v] of nextScores.entries()) scoresMap.set(k, v);
-
-          renderer.addGoalFireworks(ev.x, ev.y, ev.scorerSeat, ev.concededSeat);
-          audio.playGoal(ev.scorerSeat === mySeat);
-          try { navigator.vibrate?.(ev.scorerSeat === mySeat ? [20, 40, 20] : 30); } catch { /* Optional */ }
-          renderScoreboard();
-
-          sendBroadcast('goal', {
-            concededSeat: ev.concededSeat,
-            scorerSeat: ev.scorerSeat,
-            x: Math.round(ev.x),
-            y: Math.round(ev.y),
-            scores: serializeScores(),
-          });
-
-          if (winnerSeat !== null && finishSubmittedForRound !== roundKey) {
-            finishSubmittedForRound = roundKey;
-            ballState.waitingServe = true;
-            ballState.vx = 0;
-            ballState.vy = 0;
-            setTimeout(() => {
-              if (room?.phase === 'playing' && `${room.id}:${room.round}` === roundKey) {
-                act('finish', { scores: buildFinalScoresArray() });
-              }
-            }, 900);
-          } else {
-            goalPauseUntilMs = nowMs + 1350;
-            autoServeDeadlineMs = nowMs + 6350;
-            ballState.waitingServe = true;
-            ballState.serveSeat = ev.concededSeat;
-            ballState.colorSeat = ev.concededSeat;
-            ballState.vx = 0;
-            ballState.vy = 0;
-          }
-          break;
+      if (goalPauseUntilMs === 0) {
+        if (ballState.waitingServe && nowMs >= autoServeDeadlineMs) {
+          doLaunchServe(ballState.serveSeat);
         }
-      }
 
-      if (forceBallSync || nowMs - lastBallSendMs >= 32) {
-        lastBallSendMs = nowMs;
-        sendBroadcast('ball', {
-          q: ballState.seq,
-          x: Math.round(ballState.x * 10) / 10,
-          y: Math.round(ballState.y * 10) / 10,
-          vx: Math.round(ballState.vx * 10) / 10,
-          vy: Math.round(ballState.vy * 10) / 10,
-          c: ballState.colorSeat,
-          w: ballState.waitingServe,
-          sv: ballState.serveSeat,
-          sc: serializeScores(),
-        });
+        const events = stepBallPhysics(arena, ballState, paddles, dtSec);
+        let forceBallSync = false;
+        for (const ev of events) {
+          if (ev.type === 'hit') {
+            forceBallSync = true;
+            const p = paddles.get(ev.seat);
+            if (p) p.hitFlash = 1;
+            renderer.addHitFx(ev.x, ev.y, ev.seat);
+            audio.playHit();
+            if (ev.seat === mySeat) {
+              try { navigator.vibrate?.(10); } catch { /* Optional */ }
+            }
+            sendBroadcast('hit', { seat: ev.seat, x: Math.round(ev.x), y: Math.round(ev.y) });
+          } else if (ev.type === 'wall') {
+            forceBallSync = true;
+            renderer.addWallFx(ev.x, ev.y);
+            audio.playWall();
+            sendBroadcast('wall', { x: Math.round(ev.x), y: Math.round(ev.y) });
+          } else if (ev.type === 'goal') {
+            const { scores: nextScores, winnerSeat } = applyGoalScore(
+              scoresMap,
+              ev.concededSeat,
+              ev.scorerSeat,
+              room.targetScore
+            );
+            scoresMap.clear();
+            for (const [k, v] of nextScores.entries()) scoresMap.set(k, v);
+
+            renderer.addGoalFireworks(ev.x, ev.y, ev.scorerSeat, ev.concededSeat);
+            audio.playGoal(ev.scorerSeat === mySeat);
+            try { navigator.vibrate?.(ev.scorerSeat === mySeat ? [20, 40, 20] : 30); } catch { /* Optional */ }
+            renderScoreboard();
+
+            sendBroadcast('goal', {
+              concededSeat: ev.concededSeat,
+              scorerSeat: ev.scorerSeat,
+              x: Math.round(ev.x),
+              y: Math.round(ev.y),
+              scores: serializeScores(),
+            });
+
+            if (winnerSeat !== null && finishSubmittedForRound !== roundKey) {
+              finishSubmittedForRound = roundKey;
+              ballState.waitingServe = true;
+              ballState.vx = 0;
+              ballState.vy = 0;
+              setTimeout(() => {
+                if (room?.phase === 'playing' && `${room.id}:${room.round}` === roundKey) {
+                  act('finish', { scores: buildFinalScoresArray() });
+                }
+              }, 900);
+            } else {
+              goalPauseUntilMs = nowMs + 1350;
+              autoServeDeadlineMs = nowMs + 6350;
+              ballState.waitingServe = true;
+              ballState.serveSeat = ev.concededSeat;
+              ballState.colorSeat = ev.concededSeat;
+              ballState.vx = 0;
+              ballState.vy = 0;
+            }
+            break;
+          }
+        }
+
+        if (forceBallSync || nowMs - lastBallSendMs >= 32) {
+          lastBallSendMs = nowMs;
+          sendBroadcast('ball', {
+            q: ballState.seq,
+            x: Math.round(ballState.x * 10) / 10,
+            y: Math.round(ballState.y * 10) / 10,
+            vx: Math.round(ballState.vx * 10) / 10,
+            vy: Math.round(ballState.vy * 10) / 10,
+            c: ballState.colorSeat,
+            w: ballState.waitingServe,
+            sv: ballState.serveSeat,
+            sc: serializeScores(),
+          });
+        }
       }
     }
   } else if (!ballState.waitingServe) {
@@ -788,10 +793,7 @@ function frame(nowMs) {
     for (const ev of predEvents) {
       if (ev.type === 'hit' && ev.seat === mySeat) {
         const p = paddles.get(ev.seat);
-        if (p) {
-          p.hitFlash = 1;
-          p.recoil = 1;
-        }
+        if (p) p.hitFlash = 1;
         renderer.addHitFx(ev.x, ev.y, ev.seat);
         audio.playHit();
         try { navigator.vibrate?.(8); } catch { /* Optional */ }

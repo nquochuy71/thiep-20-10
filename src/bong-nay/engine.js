@@ -333,7 +333,8 @@ export function stepBallPhysics(arena, ball, paddlesMap, dtSec, options = {}) {
     ball.x += ball.vx * dt;
     ball.y += ball.vy * dt;
 
-    // 1. Swept paddle capsule collisions (prevents tunneling during fast drags & high speeds)
+    // 1. Swept paddle collisions with full endcap protection (no tunneling on tips or fast drags)
+    const tipBlockHalf = arena.paddleHalfWidth + BALL_RADIUS * 0.98;
     for (const { paddle, pU0, pD0 } of paddleSweeps) {
       const interpU = pU0 + (paddle.u - pU0) * frac;
       const interpD = pD0 + (paddle.d - pD0) * frac;
@@ -341,6 +342,7 @@ export function stepBallPhysics(arena, ball, paddlesMap, dtSec, options = {}) {
 
       const prevRelX = prevBallX - pose.x;
       const prevRelY = prevBallY - pose.y;
+      const prevLt = prevRelX * pose.edge.tangent.x + prevRelY * pose.edge.tangent.y;
       const prevLn = prevRelX * pose.edge.inward.x + prevRelY * pose.edge.inward.y;
 
       const relX = ball.x - pose.x;
@@ -353,22 +355,28 @@ export function stepBallPhysics(arena, ball, paddlesMap, dtSec, options = {}) {
       const diffN = ln;
       const dist = Math.hypot(diffT, diffN);
 
-      // Swept crossing catches balls that stepped across the paddle face inside one substep
-      const sweptCross =
-        prevLn >= -PADDLE_HALF_THICK * 0.35 &&
-        ln < PADDLE_HALF_THICK + BALL_RADIUS &&
-        Math.abs(lt) <= arena.paddleHalfWidth + BALL_RADIUS * 0.65 &&
-        ln <= prevLn;
+      // Continuous crossing check across the full visual width + ball radius at both ends
+      const insideBlockWidth =
+        Math.abs(lt) <= tipBlockHalf || Math.abs(prevLt) <= tipBlockHalf;
+      const crossedFace =
+        prevLn >= -PADDLE_HALF_THICK * 0.8 &&
+        ln < minDist &&
+        insideBlockWidth &&
+        ln <= prevLn + 0.5;
+      const cornerBoxHit =
+        Math.abs(lt) <= tipBlockHalf &&
+        ln >= -PADDLE_HALF_THICK - BALL_RADIUS * 0.35 &&
+        ln <= minDist;
 
-      if (dist < minDist || (sweptCross && ln < minDist)) {
-        const cameFromFront = prevLn >= -PADDLE_HALF_THICK * 0.4;
+      if (dist < minDist || crossedFace || cornerBoxHit) {
+        const cameFromFront = prevLn >= -PADDLE_HALF_THICK * 0.9 && insideBlockWidth;
         const ballInward = ball.vx * pose.edge.inward.x + ball.vy * pose.edge.inward.y;
 
         let localNx = 0;
         let localNy = 1;
-        if (cameFromFront && Math.abs(lt) <= arena.paddleHalfWidth + BALL_RADIUS * 0.72) {
-          // Force front-face / inward bounce so ball can NEVER get pushed through the back into the goal
-          const sideBias = Math.max(-0.55, Math.min(0.55, (lt - clampedT) / Math.max(1, minDist)));
+        if (cameFromFront) {
+          // Strict inward reflection across entire body AND both tips so ball NEVER slips behind paddle
+          const sideBias = Math.max(-0.52, Math.min(0.52, (lt - clampedT) / Math.max(1, minDist)));
           const mag = Math.hypot(sideBias, 1) || 1;
           localNx = sideBias / mag;
           localNy = 1 / mag;
@@ -382,8 +390,8 @@ export function stepBallPhysics(arena, ball, paddlesMap, dtSec, options = {}) {
         const nx = pose.edge.tangent.x * localNx + pose.edge.inward.x * localNy;
         const ny = pose.edge.tangent.y * localNx + pose.edge.inward.y * localNy;
 
-        // Place ball cleanly outside the paddle surface along resolved normal
-        if (cameFromFront && Math.abs(lt) <= arena.paddleHalfWidth + BALL_RADIUS * 0.72) {
+        // Place ball cleanly outside the paddle front/tips without moving the paddle itself
+        if (cameFromFront) {
           const minFrontLn = PADDLE_HALF_THICK + BALL_RADIUS + 1.5;
           if (ln < minFrontLn) {
             const lift = minFrontLn - ln;
@@ -416,16 +424,16 @@ export function stepBallPhysics(arena, ball, paddlesMap, dtSec, options = {}) {
           }
 
           // Controlled spin/angle from contact offset along paddle width
-          const offsetRatio = clampedT / arena.paddleHalfWidth; // -1..+1
+          const offsetRatio = Math.max(-1, Math.min(1, lt / arena.paddleHalfWidth));
           const spinKick = offsetRatio * 145;
           nvx += pose.edge.tangent.x * spinKick + pVel.x * 0.22;
           nvy += pose.edge.tangent.y * spinKick + pVel.y * 0.22;
 
-          // Guarantee strictly inward velocity when bouncing off front face
+          // Guarantee strictly inward velocity when bouncing off front face or tips
           if (cameFromFront) {
             const outInward = nvx * pose.edge.inward.x + nvy * pose.edge.inward.y;
-            if (outInward < 190) {
-              const boost = 190 - outInward;
+            if (outInward < 210) {
+              const boost = 210 - outInward;
               nvx += pose.edge.inward.x * boost;
               nvy += pose.edge.inward.y * boost;
             }

@@ -177,3 +177,31 @@ test('retreating paddle and guest ignoreGoals prediction never let ball ghost in
   assert.equal(ball.seq, origSeq, 'guest prediction must not bump host seq');
   assert.ok(ball.vy < 0, 'ball must bounce back inward even if paddle retreats slightly');
 });
+
+test('ball hitting either outer tip of paddle always bounces inward without slipping through', () => {
+  for (const side of [-1, 1]) {
+    const arena = createArena(2);
+    const p0 = createPaddleState(0);
+    p0.u = 0;
+    p0.d = 0.25;
+    p0.prevU = 0;
+    p0.prevD = 0.25;
+    const pose = getPaddleWorldPose(arena, p0);
+
+    const ball = createBallState(arena, 1);
+    ball.waitingServe = false;
+    // Aim diagonally straight at the outer end corner of the paddle
+    ball.x = pose.x + side * (arena.paddleHalfWidth + 12);
+    ball.y = pose.y - 24;
+    ball.vx = side * -120;
+    ball.vy = 620;
+
+    const events = stepBallPhysics(arena, ball, new Map([[0, p0]]), 0.04);
+    assert.ok(
+      events.some((e) => e.type === 'hit' && e.seat === 0),
+      `side ${side} tip must catch the ball`
+    );
+    assert.ok(!events.some((e) => e.type === 'goal'), `side ${side} tip must not let ball pass to goal`);
+    assert.ok(ball.vy < 0, `side ${side} tip must bounce ball upward (got vy=${ball.vy})`);
+  }
+});

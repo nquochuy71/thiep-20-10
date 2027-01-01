@@ -215,8 +215,8 @@ export function createMazeRenderer(canvas) {
     ctx.fillStyle = meta.color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const isLong = meta.short.length > 5;
-    ctx.font = `800 ${isLong ? 10 : 12.5}px ${FONT_STACK}`;
+    const fontSize = meta.short.length > 7 ? 8.8 : meta.short.length > 5 ? 9.8 : 12;
+    ctx.font = `800 ${fontSize}px ${FONT_STACK}`;
     ctx.fillText(meta.short, 0, 1);
 
     ctx.restore();
@@ -298,6 +298,7 @@ export function createMazeRenderer(canvas) {
     const hasShield = tank.shieldUntilMs > simNowMs;
     const hasRapid = tank.rapidUntilMs > simNowMs;
     const hasDmg = tank.dmgUntilMs > simNowMs;
+    const hasDouble = tank.doubleUntilMs > simNowMs;
 
     ctx.save();
     ctx.translate(tank.x, tank.y);
@@ -344,6 +345,15 @@ export function createMazeRenderer(canvas) {
       ctx.setLineDash([4, 6]);
       ctx.beginPath();
       ctx.arc(0, 0, TANK_RADIUS + 11.5, -nowSec * 3.1, -nowSec * 3.1 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (hasDouble) {
+      ctx.strokeStyle = 'rgba(124, 58, 237, 0.78)';
+      ctx.lineWidth = 2.8;
+      ctx.setLineDash([8, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, TANK_RADIUS + 16.5, nowSec * 1.9, nowSec * 1.9 + Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
     }

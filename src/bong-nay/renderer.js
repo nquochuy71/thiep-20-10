@@ -240,34 +240,31 @@ export function createBounceRenderer(canvas) {
     }
     ctx.restore();
 
-    // Draw player paddles
+    // Draw player paddles — strictly fixed at player's controlled position (no recoil jump on hit)
     for (const paddle of paddles.values()) {
       const pose = getPaddleWorldPose(arena, paddle);
       const theme = PLAYER_THEMES[paddle.seat] ?? PLAYER_THEMES[0];
       const isSelf = paddle.seat === mySeat;
       const angle = Math.atan2(pose.edge.tangent.y, pose.edge.tangent.x);
       const flash = Math.max(0, paddle.hitFlash ?? 0);
-      const recoil = (paddle.recoil ?? 0) * 8;
+      const cornerR = Math.min(7, PADDLE_HALF_THICK);
 
       ctx.save();
-      ctx.translate(
-        pose.x - pose.edge.inward.x * recoil,
-        pose.y - pose.edge.inward.y * recoil
-      );
+      ctx.translate(pose.x, pose.y);
       ctx.rotate(angle);
 
-      // Highlight bloom on collision!
+      // Highlight bloom on collision (paddle itself stays steady)
       if (flash > 0.01) {
         ctx.save();
         ctx.globalAlpha = flash * 0.72;
         ctx.fillStyle = theme.light;
         roundRect(
           ctx,
-          -arena.paddleHalfWidth - 10 * flash,
-          -PADDLE_HALF_THICK - 10 * flash,
-          (arena.paddleHalfWidth + 10 * flash) * 2,
-          (PADDLE_HALF_THICK + 10 * flash) * 2,
-          20
+          -arena.paddleHalfWidth - 8 * flash,
+          -PADDLE_HALF_THICK - 8 * flash,
+          (arena.paddleHalfWidth + 8 * flash) * 2,
+          (PADDLE_HALF_THICK + 8 * flash) * 2,
+          cornerR + 6
         );
         ctx.fill();
         ctx.restore();
@@ -281,11 +278,11 @@ export function createBounceRenderer(canvas) {
         -PADDLE_HALF_THICK + 5,
         arena.paddleHalfWidth * 2,
         PADDLE_HALF_THICK * 2,
-        PADDLE_HALF_THICK
+        cornerR
       );
       ctx.fill();
 
-      // Main paddle body
+      // Main paddle body (crisp flat-capped corners matching exact collision ends)
       ctx.fillStyle = flash > 0.35 ? '#ffffff' : theme.main;
       ctx.strokeStyle = isSelf ? '#0f172a' : theme.dark;
       ctx.lineWidth = isSelf ? 4.5 : 3;
@@ -295,7 +292,7 @@ export function createBounceRenderer(canvas) {
         -PADDLE_HALF_THICK,
         arena.paddleHalfWidth * 2,
         PADDLE_HALF_THICK * 2,
-        PADDLE_HALF_THICK
+        cornerR
       );
       ctx.fill();
       ctx.stroke();
@@ -304,9 +301,9 @@ export function createBounceRenderer(canvas) {
       ctx.fillStyle = flash > 0.2 ? theme.light : 'rgba(255, 255, 255, 0.52)';
       roundRect(
         ctx,
-        -arena.paddleHalfWidth + 12,
+        -arena.paddleHalfWidth + 10,
         -5,
-        (arena.paddleHalfWidth - 12) * 2,
+        (arena.paddleHalfWidth - 10) * 2,
         6,
         3
       );

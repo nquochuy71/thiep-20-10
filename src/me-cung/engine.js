@@ -11,12 +11,14 @@ export const BARREL_LENGTH = 30;
 export const BULLET_RADIUS = 7.5;
 export const BULLET_SPEED = 320;
 export const BULLET_TTL_MS = 10_000;
-export const FIRE_INTERVAL_MS = 2_000;
-export const RAPID_FIRE_INTERVAL_MS = 1_000;
-export const GIFT_INTERVAL_MS = 20_000;
+export const FIRE_INTERVAL_MS = 1_500;
+export const RAPID_FIRE_INTERVAL_MS = 750;
+export const GIFT_INTERVAL_MS = 10_000;
+export const BUFF_GIFT_INTERVAL_MS = 10_000;
+export const HP_GIFT_INTERVAL_MS = 20_000;
 export const GIFT_RADIUS = 20;
 export const MAX_HP = 100;
-export const BASE_DAMAGE = 2;
+export const BASE_DAMAGE = 5;
 
 export const PLAYER_THEMES = [
   {
@@ -62,13 +64,16 @@ export const PLAYER_THEMES = [
 ];
 
 export const GIFT_TYPES = [
-  { type: 'hp5', label: '+5 HP', short: '+5', color: '#16a34a', bg: '#dcfce7' },
-  { type: 'hp10', label: '+10 HP', short: '+10', color: '#15803d', bg: '#bbf7d0' },
-  { type: 'rapid5', label: 'Bắn 1s/viên (5s)', short: '1s·5s', color: '#ea580c', bg: '#ffedd5' },
-  { type: 'rapid10', label: 'Bắn 1s/viên (10s)', short: '1s·10s', color: '#c2410c', bg: '#fed7aa' },
-  { type: 'shield5', label: 'Bảo vệ (5s)', short: 'Khiên 5s', color: '#0284c7', bg: '#e0f2fe' },
-  { type: 'shield10', label: 'Bảo vệ (10s)', short: 'Khiên 10s', color: '#0369a1', bg: '#bae6fd' },
-  { type: 'dmg10', label: 'x2 sát thương (10s)', short: 'x2 DMG', color: '#be123c', bg: '#ffe4e6' },
+  { type: 'hp5', category: 'hp', label: '+5 HP', short: '+5 HP', color: '#16a34a', bg: '#dcfce7' },
+  { type: 'hp10', category: 'hp', label: '+10 HP', short: '+10 HP', color: '#15803d', bg: '#bbf7d0' },
+  { type: 'rapid5', category: 'buff', label: 'Bắn 0.75s/viên (5s)', short: '.75s·5s', color: '#ea580c', bg: '#ffedd5' },
+  { type: 'rapid10', category: 'buff', label: 'Bắn 0.75s/viên (10s)', short: '.75s·10s', color: '#c2410c', bg: '#fed7aa' },
+  { type: 'double5', category: 'buff', label: 'x2 đạn (5s)', short: '2đ·5s', color: '#7c3aed', bg: '#ede9fe' },
+  { type: 'double10', category: 'buff', label: 'x2 đạn (10s)', short: '2đ·10s', color: '#6d28d9', bg: '#ddd6fe' },
+  { type: 'shield5', category: 'buff', label: 'Bảo vệ (5s)', short: 'Khiên 5s', color: '#0284c7', bg: '#e0f2fe' },
+  { type: 'shield10', category: 'buff', label: 'Bảo vệ (10s)', short: 'Khiên 10s', color: '#0369a1', bg: '#bae6fd' },
+  { type: 'dmg5', category: 'buff', label: 'x2 sát thương (5s)', short: 'x2·5s', color: '#e11d48', bg: '#ffe4e6' },
+  { type: 'dmg10', category: 'buff', label: 'x2 sát thương (10s)', short: 'x2·10s', color: '#be123c', bg: '#fecdd3' },
 ];
 
 export function giftMeta(type) {
@@ -221,6 +226,7 @@ export function createTankState(seat, capacity, nowMs = 0) {
     shieldUntilMs: 0,
     rapidUntilMs: 0,
     dmgUntilMs: 0,
+    doubleUntilMs: 0,
     hitFlash: 0,
   };
 }
@@ -296,9 +302,9 @@ export function getFireIntervalMs(tank, nowMs) {
   return tank.rapidUntilMs > nowMs ? RAPID_FIRE_INTERVAL_MS : FIRE_INTERVAL_MS;
 }
 
-export function spawnBulletFromTank(tank, seq, nowMs, walls) {
-  const rawX = tank.x + Math.cos(tank.angle) * BARREL_LENGTH;
-  const rawY = tank.y + Math.sin(tank.angle) * BARREL_LENGTH;
+function buildBulletAtAngle(tank, angle, seq, nowMs, walls) {
+  const rawX = tank.x + Math.cos(angle) * BARREL_LENGTH;
+  const rawY = tank.y + Math.sin(angle) * BARREL_LENGTH;
   // Pull muzzle inside corridor if tank nose is pressed flush against a wall
   const safe = resolveCircleMazeWalls(rawX, rawY, BULLET_RADIUS + 1, walls);
   const doubled = tank.dmgUntilMs > nowMs;
@@ -307,12 +313,29 @@ export function spawnBulletFromTank(tank, seq, nowMs, walls) {
     seat: tank.seat,
     x: safe.x,
     y: safe.y,
-    vx: Math.cos(tank.angle) * BULLET_SPEED,
-    vy: Math.sin(tank.angle) * BULLET_SPEED,
+    vx: Math.cos(angle) * BULLET_SPEED,
+    vy: Math.sin(angle) * BULLET_SPEED,
     dmg: doubled ? BASE_DAMAGE * 2 : BASE_DAMAGE,
     doubled,
     expiresAtMs: nowMs + BULLET_TTL_MS,
   };
+}
+
+export function spawnBulletFromTank(tank, seq, nowMs, walls) {
+  return buildBulletAtAngle(tank, tank.angle, seq, nowMs, walls);
+}
+
+/**
+ * Returns 1 bullet normally, or 2 spread bullets when the "x2 đạn" buff is active.
+ */
+export function spawnBulletsFromTank(tank, startSeq, nowMs, walls) {
+  if (tank.doubleUntilMs > nowMs) {
+    return [
+      buildBulletAtAngle(tank, tank.angle - 0.14, startSeq + 1, nowMs, walls),
+      buildBulletAtAngle(tank, tank.angle + 0.14, startSeq + 2, nowMs, walls),
+    ];
+  }
+  return [buildBulletAtAngle(tank, tank.angle, startSeq + 1, nowMs, walls)];
 }
 
 /**
@@ -414,8 +437,9 @@ export function stepBullets(bullets, tanksMap, walls, dtSec, nowMs) {
   return events;
 }
 
-export function pickRandomGift(tanksMap, seq, rng = Math.random) {
-  const giftDef = GIFT_TYPES[Math.floor(rng() * GIFT_TYPES.length)];
+export function pickRandomGift(tanksMap, seq, rng = Math.random, category = null) {
+  const pool = category ? GIFT_TYPES.filter((g) => g.category === category) : GIFT_TYPES;
+  const giftDef = pool[Math.floor(rng() * pool.length)] ?? GIFT_TYPES[0];
   const aliveTanks = [...tanksMap.values()].filter((t) => t.alive);
   let best = { x: CELL_SIZE * 4.5, y: CELL_SIZE * 4.5, dist: -1 };
   for (let i = 0; i < 20; i++) {
@@ -445,16 +469,25 @@ export function applyGiftToTank(tank, giftType, nowMs) {
       return '+10 HP';
     case 'rapid5':
       tank.rapidUntilMs = Math.max(tank.rapidUntilMs, nowMs) + 5_000;
-      return 'Bắn 1s (5s)';
+      return 'Bắn 0.75s (5s)';
     case 'rapid10':
       tank.rapidUntilMs = Math.max(tank.rapidUntilMs, nowMs) + 10_000;
-      return 'Bắn 1s (10s)';
+      return 'Bắn 0.75s (10s)';
+    case 'double5':
+      tank.doubleUntilMs = Math.max(tank.doubleUntilMs, nowMs) + 5_000;
+      return 'x2 đạn (5s)';
+    case 'double10':
+      tank.doubleUntilMs = Math.max(tank.doubleUntilMs, nowMs) + 10_000;
+      return 'x2 đạn (10s)';
     case 'shield5':
       tank.shieldUntilMs = Math.max(tank.shieldUntilMs, nowMs) + 5_000;
       return 'Bảo vệ 5s';
     case 'shield10':
       tank.shieldUntilMs = Math.max(tank.shieldUntilMs, nowMs) + 10_000;
       return 'Bảo vệ 10s';
+    case 'dmg5':
+      tank.dmgUntilMs = Math.max(tank.dmgUntilMs, nowMs) + 5_000;
+      return 'x2 DMG (5s)';
     case 'dmg10':
       tank.dmgUntilMs = Math.max(tank.dmgUntilMs, nowMs) + 10_000;
       return 'x2 DMG (10s)';
