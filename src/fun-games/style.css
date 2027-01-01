@@ -120,6 +120,17 @@ body {
   background: #7c3aed;
 }
 
+.fun-card-castle {
+  border-color: #fde68a;
+  background: linear-gradient(135deg, #fffbeb, #ffffff 72%);
+}
+.fun-card-castle:hover {
+  border-color: #d97706;
+}
+.fun-card-castle .fun-cta {
+  background: #d97706;
+}
+
 .fun-card:focus-visible {
   outline: 3px solid #0284c7;
   outline-offset: 3px;

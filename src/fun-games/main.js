@@ -28,18 +28,25 @@ async function checkInvite() {
     const canTank = isAdmin || data?.xe_tang === true;
     const canBounce = isAdmin || data?.bong_nay === true;
     const canMaze = isAdmin || data?.me_cung === true;
-    if (!canTank && !canBounce && !canMaze) {
+    const canCastle = isAdmin || data?.lau_dai === true;
+    if (!canTank && !canBounce && !canMaze && !canCastle) {
       location.replace('/');
       return;
     }
     const tankCard = document.querySelector('[data-game="xe_tang"]');
     const bounceCard = document.querySelector('[data-game="bong_nay"]');
     const mazeCard = document.querySelector('[data-game="me_cung"]');
+    const castleCard = document.querySelector('[data-game="lau_dai"]');
     if (tankCard) tankCard.hidden = !canTank;
     if (bounceCard) bounceCard.hidden = !canBounce;
     if (mazeCard) mazeCard.hidden = !canMaze;
+    if (castleCard) castleCard.hidden = !canCastle;
 
-    if (data?.has_mc_table && canMaze) {
+    if (data?.has_ld_table && canCastle) {
+      inviteBadge.href = '/lau-dai';
+      inviteBadge.querySelector('span').textContent = 'Vào bàn Lâu đài';
+      inviteBadge.hidden = false;
+    } else if (data?.has_mc_table && canMaze) {
       inviteBadge.href = '/me-cung';
       inviteBadge.querySelector('span').textContent = 'Vào bàn Mê cung';
       inviteBadge.hidden = false;

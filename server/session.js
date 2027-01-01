@@ -92,7 +92,7 @@ function presentation(session, profile) {
       clock: isAdmin || profile.can_clock !== false,
       wheel: isAdmin || profile.can_wheel !== false,
     };
-    data.fun = isAdmin || profile.can_xe_tang === true || profile.can_bong_nay === true || profile.can_me_cung === true;
+    data.fun = isAdmin || profile.can_xe_tang === true || profile.can_bong_nay === true || profile.can_me_cung === true || profile.can_lau_dai === true;
   }
   return data;
 }
@@ -196,12 +196,12 @@ export async function protectRequest(request, env) {
         '/dong-ho': 'can_clock', '/dem-nguoc-tet': 'can_tet', '/api/time': 'can_tet',
         '/tro-choi-tet': 'can_loto', '/quay-so': 'can_wheel', '/bau-cua': 'can_bau',
         '/rut-tham': 'can_draw', '/tien-len': 'can_tien_len',
-        '/xe-tang': 'can_xe_tang', '/bong-nay': 'can_bong_nay', '/me-cung': 'can_me_cung',
+        '/xe-tang': 'can_xe_tang', '/bong-nay': 'can_bong_nay', '/me-cung': 'can_me_cung', '/lau-dai': 'can_lau_dai',
       }[route];
       const otherGames = result.profile.can_bau || result.profile.can_draw || result.profile.can_tien_len;
-      const canFun = result.profile.can_xe_tang === true || result.profile.can_bong_nay === true || result.profile.can_me_cung === true;
+      const canFun = result.profile.can_xe_tang === true || result.profile.can_bong_nay === true || result.profile.can_me_cung === true || result.profile.can_lau_dai === true;
       const denied = route === '/tro-choi-vui-ve' ? !canFun
-        : ['/bau-cua','/rut-tham','/tien-len','/xe-tang','/bong-nay','/me-cung'].includes(route) ? result.profile[permission] !== true
+        : ['/bau-cua','/rut-tham','/tien-len','/xe-tang','/bong-nay','/me-cung','/lau-dai'].includes(route) ? result.profile[permission] !== true
         : result.profile[permission] === false && !(route === '/tro-choi-tet' && otherGames);
       if (result.profile.role !== 'admin' && (route === '/tai-khoan' || denied)) {
         if (route === '/api/time') return { response: json(403, { error: 'forbidden' }, result.cookie) };
