@@ -21,6 +21,7 @@ import {
   launchPellet,
   OBSTACLE_MAX_HP,
   OBSTACLE_TYPES,
+  PROTECTED_ITEM_COUNT,
   SLING_HEIGHT,
   screenInputToWorld,
   stepPellets,
@@ -68,44 +69,63 @@ test('autoPlaceBricks places all remaining bricks safely inside player zone', ()
   }
 });
 
-test('slingshot pellets ignore own bricks, take 2 hits to break 1 enemy brick, and declare winner', () => {
+test('bricks shield protected items behind them, take 2 hits to break, and losing all 5 items decides winner', () => {
   const arena = createCastleArena(2);
   const edge0 = getZoneEdge(arena, 0);
   const edge1 = getZoneEdge(arena, 1);
 
-  const ownBrick = { id: 'b-0-1', seat: 0, u: 0, d: 0.5, hp: 2 };
-  const enemyBrick = { id: 'b-1-1', seat: 1, u: 0, d: 0.5, hp: 2 };
-  const bricks = [ownBrick, enemyBrick];
+  const ownItem = { id: 'o-0-0', seat: 0, type: 'hammock', u: 0, d: 0.3, hp: 2 };
+  const enemyItem = { id: 'o-1-0', seat: 1, type: 'pig', u: 0, d: 0.3, hp: 2 };
+  const items = [ownItem, enemyItem];
 
-  const ew = zoneLocalToWorld(arena, 1, 0, 0.5);
-  // First shot aimed upward toward enemy brick
+  // Place enemy protective brick wall directly in front of enemy's pig!
+  const ownBrick = { id: 'b-0-1', seat: 0, u: 0, d: 0.72, hp: 2 };
+  const shieldBrick = { id: 'b-1-1', seat: 1, u: 0, d: 0.52, hp: 2 };
+  const bricks = [ownBrick, shieldBrick];
+
+  const sw = zoneLocalToWorld(arena, 1, 0, 0.52);
+  // First shot hits protective brick in front — pig behind stays at full 2 HP!
   const p1 = launchPellet(arena, 0, 0, 120, 1, 0);
   assert.ok(p1 && p1.vy < 0);
-  p1.x = ew.x;
-  p1.y = ew.y + 45;
+  p1.x = sw.x;
+  p1.y = sw.y + 40;
   p1.vx = 0;
   p1.vy = -650;
 
-  let events = stepPellets(arena, [p1], bricks, 0.1, 100);
+  let events = stepPellets(arena, [p1], bricks, 0.1, 100, items);
   assert.equal(ownBrick.hp, 2, 'own brick must stay untouched');
-  assert.equal(enemyBrick.hp, 1, 'first hit cracks enemy brick to 1 HP');
+  assert.equal(shieldBrick.hp, 1, 'first hit cracks enemy shield brick');
+  assert.equal(enemyItem.hp, 2, 'protected item behind brick must remain safe!');
   assert.equal(events[0]?.type, 'brick_crack');
-  assert.equal(checkBattleWinner(bricks, 2).over, false);
+  assert.equal(checkBattleWinner(items, 2).over, false);
 
-  // Second hit destroys enemy brick
-  const p2 = { id: 's-0-2', seat: 0, x: ew.x, y: ew.y + 45, vx: 0, vy: -650, expiresAtMs: 3000 };
-  events = stepPellets(arena, [p2], bricks, 0.1, 200);
-  assert.equal(enemyBrick.hp, 0, 'second hit destroys enemy brick');
+  // Second hit destroys shield brick — match STILL ongoing because enemy item still alive!
+  const p2 = { id: 's-0-2', seat: 0, x: sw.x, y: sw.y + 40, vx: 0, vy: -650, expiresAtMs: 3000 };
+  events = stepPellets(arena, [p2], bricks, 0.1, 200, items);
+  assert.equal(shieldBrick.hp, 0, 'second hit breaks shield brick');
   assert.equal(events[0]?.type, 'brick_break');
-  assert.deepEqual(checkBattleWinner(bricks, 2).winnerSeat, 0);
-  assert.equal(checkBattleWinner(bricks, 2).over, true);
+  assert.equal(checkBattleWinner(items, 2).over, false, 'breaking bricks alone must not end match while items survive');
+
+  // Now 2 hits directly on enemy protected item destroy it and win the match!
+  const iw = zoneLocalToWorld(arena, 1, 0, 0.3);
+  const p3 = { id: 's-0-3', seat: 0, x: iw.x, y: iw.y + 35, vx: 0, vy: -650, expiresAtMs: 3000 };
+  events = stepPellets(arena, [p3], bricks, 0.1, 300, items);
+  assert.equal(enemyItem.hp, 1);
+  assert.equal(events[0]?.type, 'obstacle_crack');
+
+  const p4 = { id: 's-0-4', seat: 0, x: iw.x, y: iw.y + 35, vx: 0, vy: -650, expiresAtMs: 3000 };
+  events = stepPellets(arena, [p4], bricks, 0.1, 400, items);
+  assert.equal(enemyItem.hp, 0);
+  assert.equal(events[0]?.type, 'obstacle_break');
+  assert.equal(checkBattleWinner(items, 2).winnerSeat, 0);
+  assert.equal(checkBattleWinner(items, 2).over, true);
   assert.ok(edge0.seat === 0 && edge1.seat === 1);
 });
 
-test('gather phase is 90s, build is 30s, countdown is 3-2-1, and rotated steering drives UP inward', () => {
-  assert.equal(GATHER_MS, 90_000);
-  assert.equal(BUILD_MS, 30_000);
-  assert.ok(COUNTDOWN_MS >= 3_000);
+test('gather phase is 2m (no separate build phase), countdown is 5s, and rotated steering drives UP inward', () => {
+  assert.equal(GATHER_MS, 120_000);
+  assert.equal(BUILD_MS, 0);
+  assert.ok(COUNTDOWN_MS >= 5_000);
   for (const cap of [2, 3, 4]) {
     const arena = createCastleArena(cap);
     for (let seat = 0; seat < cap; seat++) {
@@ -122,38 +142,40 @@ test('gather phase is 90s, build is 30s, countdown is 3-2-1, and rotated steerin
   }
 });
 
-test('yard obstacles vary per player and per seed, and break after 2 enemy hits', () => {
-  assert.equal(OBSTACLE_TYPES.length, 6);
-  const arena = createCastleArena(4);
-  const oA = generateYardObstacles(arena, 1001);
-  const oB = generateYardObstacles(arena, 2002);
-  assert.notDeepEqual(oA, oB, 'different matches must generate different obstacle layouts');
+test('every player receives 5 unique protected Mekong Delta items across 2P/3P/4P with distinct types and positions', () => {
+  assert.ok(OBSTACLE_TYPES.length >= 24, `expected rich item pool (>=24), got ${OBSTACLE_TYPES.length}`);
+  assert.equal(PROTECTED_ITEM_COUNT, 5);
 
-  const seatSigs = new Set();
-  const seatCounts = new Set();
-  for (let s = 0; s < 4; s++) {
-    const mine = oA.filter((o) => o.seat === s);
-    seatCounts.add(mine.length);
-    for (const o of mine) {
-      assert.equal(o.hp, OBSTACLE_MAX_HP);
-      const w = zoneLocalToWorld(arena, s, o.u, o.d);
-      assert.equal(isPointInOwnZone(arena, s, w.x, w.y), true);
+  for (const cap of [2, 3, 4]) {
+    const arena = createCastleArena(cap);
+    const oA = generateYardObstacles(arena, 1001);
+    const oB = generateYardObstacles(arena, 2002);
+    assert.notDeepEqual(oA, oB, `cap=${cap}: different matches must generate completely different layouts`);
+
+    const allTypesInMatch = new Set();
+    const seatSigs = new Set();
+    for (let s = 0; s < cap; s++) {
+      const mine = oA.filter((o) => o.seat === s);
+      assert.equal(mine.length, 5, `cap=${cap} seat=${s} must have strictly 5 protected items`);
+      for (const o of mine) {
+        assert.equal(o.hp, OBSTACLE_MAX_HP);
+        allTypesInMatch.add(o.type);
+        const w = zoneLocalToWorld(arena, s, o.u, o.d);
+        assert.equal(isPointInOwnZone(arena, s, w.x, w.y), true);
+      }
+      seatSigs.add(mine.map((o) => `${o.type}:${o.u}:${o.d}`).join('|'));
     }
-    seatSigs.add(mine.map((o) => `${o.type}:${o.u}:${o.d}`).join('|'));
+    assert.equal(seatSigs.size, cap, `cap=${cap}: every player in same match must have unique item layout`);
+    assert.equal(allTypesInMatch.size, cap * 5, `cap=${cap}: every player gets 5 completely distinct items in the same match`);
   }
-  assert.equal(seatCounts.size, 1, 'all players in the same match must get the exact same number of obstacles');
-  assert.equal(seatSigs.size, 4, 'every player in same match must have unique obstacle layout');
 
-  // Player-repositioned obstacle stays strictly inside own yard
-  const moved = clampAndSeparateObstacle(arena, 0, 1.5, 0.05, oA, [], 'o-0-0');
-  assert.ok(moved.u <= 0.88 && moved.d >= 0.18);
-
-  // Test obstacle absorbs 2 enemy hits while ignoring own pellet
-  const obs = { id: 'o-1-0', seat: 1, type: 'cow', u: 0, d: 0.6, hp: 2 };
-  const ow = zoneLocalToWorld(arena, 1, 0, 0.6);
+  // Test protected item absorbs 2 enemy hits while ignoring own pellet
+  const arena = createCastleArena(4);
+  const obs = { id: 'o-1-0', seat: 1, type: 'hammock', u: 0, d: 0.4, hp: 2 };
+  const ow = zoneLocalToWorld(arena, 1, 0, 0.4);
   const ownPellet = { id: 's-1-1', seat: 1, x: ow.x, y: ow.y + 10, vx: 0, vy: -300, expiresAtMs: 2000 };
   stepPellets(arena, [ownPellet], [], 0.05, 50, [obs]);
-  assert.equal(obs.hp, 2, 'own pellet must pass own obstacle');
+  assert.equal(obs.hp, 2, 'own pellet must pass own protected item');
 
   const enemy1 = { id: 's-0-1', seat: 0, x: ow.x, y: ow.y + 20, vx: 0, vy: -500, expiresAtMs: 2000 };
   let ev = stepPellets(arena, [enemy1], [], 0.08, 60, [obs]);

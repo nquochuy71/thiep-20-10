@@ -794,30 +794,43 @@ export function createCastleRenderer(canvas) {
     ctx.roundRect(9, -9, 5, 18, 2);
     ctx.fill();
 
-    // Carried brick perched prominently on the truck bed / forks
+    // Carried brick perched prominently on the front lifting forks (distinct terracotta + crisp highlight so it NEVER blends into truck color!)
     if (truck.carrying) {
-      drawBrickShape(-9, 0, Math.PI / 2, theme.main, theme.dark, theme.light, 2, isSelf, false);
+      ctx.save();
+      ctx.translate(21, 0);
+      ctx.rotate(Math.PI / 2);
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(-BRICK_W / 2 - 3, -BRICK_H / 2 - 3, BRICK_W + 6, BRICK_H + 6, 6);
+      ctx.stroke();
+      ctx.restore();
+      drawBrickShape(21, 0, Math.PI / 2, '#ea580c', '#7c2d12', '#fed7aa', 2, false, false);
     }
 
     ctx.restore();
   }
 
   function drawObstacleSprite(obs) {
-    // Ground shadow
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+    const ownerTheme = PLAYER_THEMES[obs.seat] ?? PLAYER_THEMES[0];
+    // Protective pedestal halo marking each of the 5 valuable items to defend!
+    ctx.fillStyle = ownerTheme.soft;
     ctx.beginPath();
-    ctx.ellipse(0, 14, 24, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 14, 24, 10, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = obs.hp === 1 ? '#e11d48' : '#f59e0b';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(0, 14, 23, 9.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
 
     if (obs.hp === 1) {
       ctx.globalAlpha = 0.88;
     }
 
     if (obs.type === 'tree') {
-      // Trunk
       ctx.fillStyle = '#78350f';
       ctx.fillRect(-5, -2, 10, 18);
-      // Layered emerald foliage
       ctx.fillStyle = '#15803d';
       ctx.beginPath();
       ctx.arc(0, -6, 20, 0, Math.PI * 2);
@@ -833,7 +846,6 @@ export function createCastleRenderer(canvas) {
       ctx.arc(-5, -18, 5, 0, Math.PI * 2);
       ctx.fill();
     } else if (obs.type === 'hay') {
-      // Golden haystack (đống rơm)
       ctx.fillStyle = '#ca8a04';
       ctx.beginPath();
       ctx.moveTo(-24, 14);
@@ -856,7 +868,6 @@ export function createCastleRenderer(canvas) {
       ctx.moveTo(12, -2); ctx.lineTo(16, 12);
       ctx.stroke();
     } else if (obs.type === 'jar') {
-      // Classic terracotta water jar (lu nước)
       ctx.fillStyle = '#7c2d12';
       ctx.beginPath();
       ctx.ellipse(0, 2, 18, 16, 0, 0, Math.PI * 2);
@@ -865,7 +876,6 @@ export function createCastleRenderer(canvas) {
       ctx.beginPath();
       ctx.ellipse(-4, 0, 10, 12, -0.2, 0, Math.PI * 2);
       ctx.fill();
-      // Mouth & shimmering blue water
       ctx.fillStyle = '#451a03';
       ctx.beginPath();
       ctx.ellipse(0, -11, 14, 6, 0, 0, Math.PI * 2);
@@ -879,7 +889,6 @@ export function createCastleRenderer(canvas) {
       ctx.ellipse(-3, -12, 4, 1.5, 0, 0, Math.PI * 2);
       ctx.fill();
     } else if (obs.type === 'cow') {
-      // Adorable spotted village cow (con bò)
       ctx.fillStyle = '#451a03';
       ctx.fillRect(-13, 6, 5, 10);
       ctx.fillRect(6, 6, 5, 10);
@@ -890,13 +899,11 @@ export function createCastleRenderer(canvas) {
       ctx.roundRect(-18, -8, 34, 20, 9);
       ctx.fill();
       ctx.stroke();
-      // Brown spots
       ctx.fillStyle = '#92400e';
       ctx.beginPath();
       ctx.ellipse(-5, -1, 7, 5, 0.4, 0, Math.PI * 2);
       ctx.ellipse(8, 3, 5, 4, -0.2, 0, Math.PI * 2);
       ctx.fill();
-      // Head & horns
       ctx.fillStyle = '#fffbeb';
       ctx.strokeStyle = '#78350f';
       ctx.beginPath();
@@ -917,7 +924,6 @@ export function createCastleRenderer(canvas) {
       ctx.arc(18, -8, 1.5, 0, Math.PI * 2);
       ctx.fill();
     } else if (obs.type === 'buffalo') {
-      // Sturdy Vietnamese water buffalo (con trâu)
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(-14, 7, 5, 10);
       ctx.fillRect(6, 7, 5, 10);
@@ -928,7 +934,6 @@ export function createCastleRenderer(canvas) {
       ctx.roundRect(-20, -9, 36, 21, 9);
       ctx.fill();
       ctx.stroke();
-      // Head + iconic curved horns
       ctx.fillStyle = '#334155';
       ctx.beginPath();
       ctx.arc(16, -5, 9.5, 0, Math.PI * 2);
@@ -947,7 +952,6 @@ export function createCastleRenderer(canvas) {
       ctx.arc(19, -6, 1.5, 0, Math.PI * 2);
       ctx.fill();
     } else if (obs.type === 'bike') {
-      // Classic village bicycle (xe đạp)
       ctx.strokeStyle = '#1e293b';
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -956,7 +960,6 @@ export function createCastleRenderer(canvas) {
       ctx.beginPath();
       ctx.arc(13, 6, 9, 0, Math.PI * 2);
       ctx.stroke();
-      // Teal frame
       ctx.strokeStyle = '#0d9488';
       ctx.lineWidth = 3.2;
       ctx.lineJoin = 'round';
@@ -965,12 +968,496 @@ export function createCastleRenderer(canvas) {
       ctx.moveTo(-2, -6); ctx.lineTo(-1, 6); ctx.lineTo(-13, 6);
       ctx.moveTo(10, -6); ctx.lineTo(8, -13); ctx.lineTo(15, -13);
       ctx.stroke();
-      // Seat
       ctx.strokeStyle = '#78350f';
       ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.moveTo(-7, -9); ctx.lineTo(2, -9);
       ctx.stroke();
+    } else if (obs.type === 'pig') {
+      // Con heo hồng mũm mĩm
+      ctx.fillStyle = '#db2777';
+      ctx.fillRect(-12, 7, 5, 8);
+      ctx.fillRect(6, 7, 5, 8);
+      ctx.fillStyle = '#f9a8d4';
+      ctx.strokeStyle = '#be185d';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(-2, 0, 17, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(13, -3, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Snout
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.ellipse(20, -1, 5, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#831843';
+      ctx.beginPath();
+      ctx.arc(18.5, -1, 1.1, 0, Math.PI * 2);
+      ctx.arc(21.5, -1, 1.1, 0, Math.PI * 2);
+      ctx.arc(15, -6, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Ears
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.ellipse(9, -11, 4, 5, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obs.type === 'chicken') {
+      // Con gà mào đỏ
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-4, 8); ctx.lineTo(-4, 15);
+      ctx.moveTo(4, 8); ctx.lineTo(4, 15);
+      ctx.stroke();
+      ctx.fillStyle = '#fef3c7';
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(-2, 1, 15, 11, -0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Tail feathers
+      ctx.fillStyle = '#d97706';
+      ctx.beginPath();
+      ctx.moveTo(-14, -2); ctx.quadraticCurveTo(-24, -14, -14, -16); ctx.quadraticCurveTo(-11, -8, -11, 2); ctx.fill();
+      // Head + comb + beak
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.arc(11, -8, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(9, -16, 3.5, 0, Math.PI * 2);
+      ctx.arc(13, -15, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.moveTo(17, -9); ctx.lineTo(24, -7); ctx.lineTo(17, -4); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(13, -9, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obs.type === 'duck') {
+      // Con vịt đồng mỏ cam
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(-6, 10, 6, 4);
+      ctx.fillRect(3, 10, 6, 4);
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = '#ca8a04';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(-2, 2, 16, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(11, -9, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ea580c';
+      ctx.beginPath();
+      ctx.ellipse(20, -8, 6, 3, 0.08, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(13, -11, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obs.type === 'ball') {
+      // Trái banh đá
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, -1, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#1e293b';
+      const spots = [[0, -1, 5.5], [-10, -8, 4], [10, -8, 4], [-10, 8, 4], [10, 8, 4]];
+      for (const [sx, sy, sr] of spots) {
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (obs.type === 'dog') {
+      // Con chó vàng giữ nhà
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(-13, 6, 5, 9);
+      ctx.fillRect(6, 6, 5, 9);
+      ctx.fillStyle = '#f59e0b';
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-16, -6, 29, 16, 8);
+      ctx.fill();
+      ctx.stroke();
+      // Wagging tail
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-15, -2); ctx.quadraticCurveTo(-24, -10, -18, -16);
+      ctx.stroke();
+      // Red collar
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(8, -6); ctx.lineTo(14, 2);
+      ctx.stroke();
+      // Head + floppy ear + nose
+      ctx.fillStyle = '#f59e0b';
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(14, -8, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#92400e';
+      ctx.beginPath();
+      ctx.ellipse(9, -8, 3.5, 6, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(21, -7, 2.2, 0, Math.PI * 2);
+      ctx.arc(16, -10, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obs.type === 'cat') {
+      // Con mèo mướp dễ thương
+      ctx.strokeStyle = '#ea580c';
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-12, 4); ctx.quadraticCurveTo(-23, -8, -14, -16);
+      ctx.stroke();
+      ctx.fillStyle = '#fdba74';
+      ctx.strokeStyle = '#c2410c';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 13, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(4, -9, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Pointy ears
+      ctx.beginPath();
+      ctx.moveTo(-3, -15); ctx.lineTo(-5, -24); ctx.lineTo(2, -18); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(6, -18); ctx.lineTo(13, -24); ctx.lineTo(12, -15); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(1, -10, 1.6, 0, Math.PI * 2);
+      ctx.arc(8, -10, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fb7185';
+      ctx.beginPath();
+      ctx.arc(4.5, -7, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obs.type === 'motorbike') {
+      // Xe máy miền Tây
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.arc(-14, 7, 8, 0, Math.PI * 2);
+      ctx.arc(14, 7, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.arc(-14, 7, 3.5, 0, Math.PI * 2);
+      ctx.arc(14, 7, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Red body + white leg shield + black seat
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.roundRect(-16, -5, 28, 10, 4);
+      ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(4, -12); ctx.lineTo(12, -12); ctx.lineTo(15, 5); ctx.lineTo(6, 5); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.roundRect(-13, -9, 16, 5, 2.5);
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(14, -11, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obs.type === 'car') {
+      // Xe hơi con
+      ctx.fillStyle = '#2563eb';
+      ctx.strokeStyle = '#1e3a8a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-22, -4, 44, 14, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#3b82f6';
+      ctx.beginPath();
+      ctx.moveTo(-13, -4); ctx.lineTo(-7, -15); ctx.lineTo(9, -15); ctx.lineTo(15, -4); ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#bae6fd';
+      ctx.beginPath();
+      ctx.moveTo(-9, -5); ctx.lineTo(-5, -12); ctx.lineTo(7, -12); ctx.lineTo(11, -5); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(-13, 10, 6, 0, Math.PI * 2);
+      ctx.arc(13, 10, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath();
+      ctx.arc(-13, 10, 2.5, 0, Math.PI * 2);
+      ctx.arc(13, 10, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obs.type === 'house') {
+      // Ngôi nhà mái ngói đỏ miền Tây
+      ctx.fillStyle = '#fef3c7';
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-16, -4, 32, 19);
+      ctx.strokeRect(-16, -4, 32, 19);
+      // Roof
+      ctx.fillStyle = '#dc2626';
+      ctx.strokeStyle = '#7f1d1d';
+      ctx.beginPath();
+      ctx.moveTo(-22, -3); ctx.lineTo(0, -21); ctx.lineTo(22, -3); ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Door & window
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(-5, 3, 10, 12);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(7, 0, 6, 6);
+    } else if (obs.type === 'pole') {
+      // Cột điện bê tông có sứ cách điện
+      ctx.fillStyle = '#94a3b8';
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-4, 15); ctx.lineTo(-2.5, -21); ctx.lineTo(2.5, -21); ctx.lineTo(4, 15); ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(-16, -17, 32, 4);
+      ctx.fillRect(-12, -10, 24, 3);
+      ctx.fillStyle = '#0284c7';
+      for (const ix of [-13, 0, 13]) {
+        ctx.beginPath();
+        ctx.arc(ix, -19, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (obs.type === 'flowerpot') {
+      // Chậu hoa mai / cúc vàng
+      ctx.fillStyle = '#b45309';
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-12, 15); ctx.lineTo(-15, 0); ctx.lineTo(15, 0); ctx.lineTo(12, 15); ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#16a34a';
+      ctx.beginPath();
+      ctx.arc(-7, -6, 8, 0, Math.PI * 2);
+      ctx.arc(7, -6, 8, 0, Math.PI * 2);
+      ctx.arc(0, -12, 9, 0, Math.PI * 2);
+      ctx.fill();
+      // Yellow blossoms
+      ctx.fillStyle = '#facc15';
+      for (const [fx, fy] of [[-7, -11], [7, -10], [0, -17], [0, -6]]) {
+        ctx.beginPath();
+        ctx.arc(fx, fy, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#ea580c';
+      ctx.beginPath();
+      ctx.arc(0, -17, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obs.type === 'computer') {
+      // Máy tính để bàn
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.roundRect(-17, -19, 34, 23, 4);
+      ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(-14, -16, 28, 17);
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(-11, -13, 10, 4);
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(-4, 4, 8, 5);
+      ctx.fillRect(-12, 9, 24, 4);
+      // Keyboard
+      ctx.fillStyle = '#cbd5e1';
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-16, 11, 32, 6, 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (obs.type === 'table') {
+      // Cái bàn gỗ
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(-17, -4, 4.5, 19);
+      ctx.fillRect(12.5, -4, 4.5, 19);
+      ctx.fillRect(-11, 0, 3.5, 12);
+      ctx.fillRect(7.5, 0, 3.5, 12);
+      ctx.fillStyle = '#b45309';
+      ctx.strokeStyle = '#451a03';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-21, -10, 42, 9, 3);
+      ctx.fill();
+      ctx.stroke();
+    } else if (obs.type === 'chair') {
+      // Cái ghế gỗ tựa lưng
+      ctx.fillStyle = '#92400e';
+      ctx.strokeStyle = '#451a03';
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(-11, -20, 4, 35);
+      ctx.fillRect(7, 1, 4, 14);
+      ctx.fillRect(-11, -18, 18, 9);
+      ctx.strokeRect(-11, -18, 18, 9);
+      ctx.fillStyle = '#b45309';
+      ctx.beginPath();
+      ctx.roundRect(-13, -3, 26, 6, 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (obs.type === 'hammock') {
+      // Cái võng miền Tây căng trên khung
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-22, 13); ctx.lineTo(-17, -11);
+      ctx.moveTo(22, 13); ctx.lineTo(17, -11);
+      ctx.moveTo(-20, 13); ctx.lineTo(20, 13);
+      ctx.stroke();
+      ctx.fillStyle = '#10b981';
+      ctx.strokeStyle = '#047857';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-17, -10);
+      ctx.quadraticCurveTo(0, 14, 17, -10);
+      ctx.quadraticCurveTo(0, 2, -17, -10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (obs.type === 'pot') {
+      // Cái nồi có nắp & 2 quai
+      ctx.strokeStyle = '#57534e';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(-15, 0, 4.5, Math.PI * 0.5, Math.PI * 1.5);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(15, 0, 4.5, -Math.PI * 0.5, Math.PI * 0.5);
+      ctx.stroke();
+      ctx.fillStyle = '#a8a29e';
+      ctx.strokeStyle = '#44403c';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-14, -5, 28, 19, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#d6d3d1';
+      ctx.beginPath();
+      ctx.ellipse(0, -6, 15, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#1c1917';
+      ctx.beginPath();
+      ctx.arc(0, -12, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obs.type === 'fridge') {
+      // Cái tủ lạnh 2 cánh
+      ctx.fillStyle = '#e0f2fe';
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(-12, -21, 24, 36, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-12, -7); ctx.lineTo(12, -7);
+      ctx.stroke();
+      ctx.strokeStyle = '#0369a1';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(7, -16); ctx.lineTo(7, -11);
+      ctx.moveTo(7, -2); ctx.lineTo(7, 8);
+      ctx.stroke();
+    } else if (obs.type === 'boat') {
+      // Xuồng ba lá miền Tây
+      ctx.fillStyle = '#92400e';
+      ctx.strokeStyle = '#451a03';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-24, -1);
+      ctx.quadraticCurveTo(0, 18, 24, -1);
+      ctx.quadraticCurveTo(0, 6, -24, -1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Wooden oar
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-8, -14); ctx.lineTo(10, 8);
+      ctx.stroke();
+    } else if (obs.type === 'fan') {
+      // Quạt máy
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(-3, 2, 6, 11);
+      ctx.beginPath();
+      ctx.ellipse(0, 13, 11, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.strokeStyle = '#0369a1';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, -8, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#38bdf8';
+      for (let k = 0; k < 3; k++) {
+        const a = (k * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.ellipse(Math.cos(a) * 5.5, -8 + Math.sin(a) * 5.5, 5, 2.5, a, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(0, -8, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obs.type === 'tv') {
+      // Tivi cổ có ăng-ten
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -14); ctx.lineTo(-9, -23);
+      ctx.moveTo(0, -14); ctx.lineTo(9, -23);
+      ctx.stroke();
+      ctx.fillStyle = '#92400e';
+      ctx.strokeStyle = '#451a03';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-17, -14, 34, 26, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#7dd3fc';
+      ctx.beginPath();
+      ctx.roundRect(-14, -10, 21, 18, 3);
+      ctx.fill();
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(12, -5, 2.2, 0, Math.PI * 2);
+      ctx.arc(12, 2, 2.2, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // Cracked/half-broken visual indicator (1 hit left!)

@@ -1,5 +1,5 @@
 // Pure geometry, deterministic 50-brick pile generator & physics for Xây lâu đài bắn ná.
-// Phases: 'gather' (30s) -> 'build' (60s) -> 'battle' (slingshot until <=1 castle has bricks).
+// Phases: 'gather' (2m gather bricks & build walls around 5 protected items) -> 'countdown' (5s) -> 'battle' (slingshot until <=1 player has protected items left).
 
 export const WORLD_HALF = 500;
 export const BRICK_COUNT = 50;
@@ -28,20 +28,41 @@ export const GROUND_RESTITUTION = 0.5;
 export const GROUND_FRICTION = 0.78;
 export const MAX_GROUND_BOUNCES = 2;
 
-export const GATHER_MS = 90_000;
-export const BUILD_MS = 30_000;
-export const COUNTDOWN_MS = 3_200;
+export const GATHER_MS = 120_000; // 2 phút lấy gạch & xếp tường bảo vệ 5 họa tiết
+export const BUILD_MS = 0; // Không còn giai đoạn xếp gạch riêng
+export const COUNTDOWN_MS = 5_200; // Đếm ngược 5-4-3-2-1-CHIẾN!
 
+export const PROTECTED_ITEM_COUNT = 5;
 export const OBSTACLE_HIT_RADIUS = 19;
 export const OBSTACLE_MAX_HP = 2;
 
 export const OBSTACLE_TYPES = [
-  { id: 'tree', name: 'Cây', color: '#16a34a' },
-  { id: 'hay', name: 'Đống rơm', color: '#eab308' },
-  { id: 'jar', name: 'Lu nước', color: '#0284c7' },
-  { id: 'cow', name: 'Con bò', color: '#92400e' },
+  { id: 'pig', name: 'Con heo', color: '#f472b6' },
+  { id: 'chicken', name: 'Con gà', color: '#ef4444' },
+  { id: 'duck', name: 'Con vịt', color: '#f59e0b' },
+  { id: 'ball', name: 'Trái banh', color: '#334155' },
+  { id: 'dog', name: 'Con chó', color: '#d97706' },
+  { id: 'cat', name: 'Con mèo', color: '#fb923c' },
+  { id: 'motorbike', name: 'Xe máy', color: '#dc2626' },
+  { id: 'car', name: 'Xe hơi', color: '#2563eb' },
+  { id: 'house', name: 'Ngôi nhà', color: '#b91c1c' },
+  { id: 'pole', name: 'Cột điện', color: '#64748b' },
+  { id: 'tree', name: 'Cây xanh', color: '#16a34a' },
+  { id: 'flowerpot', name: 'Chậu hoa', color: '#eab308' },
+  { id: 'computer', name: 'Máy tính', color: '#0284c7' },
+  { id: 'table', name: 'Cái bàn', color: '#92400e' },
+  { id: 'chair', name: 'Cái ghế', color: '#a16207' },
+  { id: 'hammock', name: 'Cái võng', color: '#059669' },
+  { id: 'pot', name: 'Cái nồi', color: '#78716c' },
+  { id: 'fridge', name: 'Tủ lạnh', color: '#38bdf8' },
+  { id: 'jar', name: 'Lu nước', color: '#9a3412' },
+  { id: 'cow', name: 'Con bò', color: '#78350f' },
   { id: 'buffalo', name: 'Con trâu', color: '#475569' },
   { id: 'bike', name: 'Xe đạp', color: '#0d9488' },
+  { id: 'hay', name: 'Đống rơm', color: '#ca8a04' },
+  { id: 'boat', name: 'Xuồng ba lá', color: '#854d0e' },
+  { id: 'fan', name: 'Quạt máy', color: '#0ea5e9' },
+  { id: 'tv', name: 'Tivi cổ', color: '#7c2d12' },
 ];
 
 export const PLAYER_THEMES = [
@@ -484,60 +505,80 @@ export function screenInputToWorld(inputX, inputY, cameraAngle = 0) {
 }
 
 /**
- * Generate unique destructible countryside obstacles (cây, đống rơm, lu nước, con bò, con trâu, xe đạp)
- * for each player's yard. Guaranteed different layouts across matches and across seats in the same match.
- * Covers only part of the yard so players can hide bricks behind them.
+ * Generate 5 unique, immovable protected Mekong Delta / Vietnamese household items per player.
+ * Guaranteed completely different items AND positions across players in the same match
+ * and across different matches. Placed in the back/mid yard so players can build
+ * protective brick walls in front of them!
  */
 export function generateYardObstacles(arena, seed = 1) {
   const result = [];
   const usedSignatures = new Set();
+  const count = PROTECTED_ITEM_COUNT;
+
+  // Shuffle the 26-item pool once per match so all 2-4 players receive disjoint sets (4*5 = 20 <= 26!)
+  const matchRng = createSeededRng(((seed ^ 0x51f15e5) >>> 0) || 1);
+  const deck = [...OBSTACLE_TYPES];
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(matchRng() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
 
   for (let seat = 0; seat < arena.capacity; seat++) {
-    // Strictly equal obstacle count for every player in the same match (3 for 3P, 4 for 2P/4P)
-    const count = arena.capacity === 3 ? 3 : 4;
+    const picked = deck.slice(seat * count, seat * count + count);
     let seatItems = [];
 
-    for (let attempt = 0; attempt < 8; attempt++) {
+    for (let attempt = 0; attempt < 10; attempt++) {
       const mixed = ((seed ^ Math.imul(seat + 1, 0x9e3779b1) ^ Math.imul(attempt + 1, 0x85ebca6b)) >>> 0) || 1;
       const rng = createSeededRng(mixed);
-      const pool = [...OBSTACLE_TYPES];
-      // Fisher-Yates shuffle so each player gets a distinct random mix
-      for (let i = pool.length - 1; i > 0; i--) {
-        const j = Math.floor(rng() * (i + 1));
-        [pool[i], pool[j]] = [pool[j], pool[i]];
-      }
-      const picked = pool.slice(0, count);
       const placed = [];
+      const baseMinGap = arena.capacity === 3 ? 56 : 70;
 
       for (let k = 0; k < picked.length; k++) {
-        // Place obstacles in mid/front yard leaving space behind (d < 0.45) to tuck bricks
         let chosen = null;
-        for (let tries = 0; tries < 28; tries++) {
-          const u = -0.78 + rng() * 1.56;
-          const d = 0.46 + rng() * 0.34;
-          const candW = zoneLocalToWorld(arena, seat, u, d);
-          const tooClose = placed.some((o) => {
-            const ow = zoneLocalToWorld(arena, seat, o.u, o.d);
-            return Math.hypot(ow.x - candW.x, ow.y - candW.y) < 88;
-          });
-          if (!tooClose) {
-            chosen = {
-              id: `o-${seat}-${k}`,
-              seat,
-              type: picked[k].id,
-              u: Math.round(u * 1000) / 1000,
-              d: Math.round(d * 1000) / 1000,
-              hp: OBSTACLE_MAX_HP,
-            };
-            break;
+        // Try progressively softer spacing if tight on triangle corners, always guaranteeing 5 items
+        for (const minGap of [baseMinGap, baseMinGap * 0.78, 42]) {
+          for (let tries = 0; tries < 36; tries++) {
+            // Back & mid yard (d: 0.16..0.56) leaves front band open for building brick walls!
+            const u = -0.84 + rng() * 1.68;
+            const d = 0.16 + rng() * 0.4;
+            const candW = zoneLocalToWorld(arena, seat, u, d);
+            const tooClose = placed.some((o) => {
+              const ow = zoneLocalToWorld(arena, seat, o.u, o.d);
+              return Math.hypot(ow.x - candW.x, ow.y - candW.y) < minGap;
+            });
+            if (!tooClose) {
+              chosen = {
+                id: `o-${seat}-${k}`,
+                seat,
+                type: picked[k].id,
+                u: Math.round(u * 1000) / 1000,
+                d: Math.round(d * 1000) / 1000,
+                hp: OBSTACLE_MAX_HP,
+              };
+              break;
+            }
           }
+          if (chosen) break;
         }
-        if (chosen) placed.push(chosen);
+        if (!chosen) {
+          // Guaranteed deterministic fallback slot inside own yard
+          const u = -0.76 + (k / Math.max(1, count - 1)) * 1.52;
+          const d = 0.22 + (k % 2) * 0.22;
+          chosen = {
+            id: `o-${seat}-${k}`,
+            seat,
+            type: picked[k].id,
+            u: Math.round(u * 1000) / 1000,
+            d: Math.round(d * 1000) / 1000,
+            hp: OBSTACLE_MAX_HP,
+          };
+        }
+        placed.push(chosen);
       }
 
-      const sig = placed.map((o) => `${o.type}:${Math.round(o.u * 10)}`).sort().join('|');
+      const sig = placed.map((o) => `${o.type}:${Math.round(o.u * 10)}:${Math.round(o.d * 10)}`).sort().join('|');
       seatItems = placed;
-      if (!usedSignatures.has(sig) && placed.length >= 2) {
+      if (!usedSignatures.has(sig) && placed.length === count) {
         usedSignatures.add(sig);
         break;
       }
@@ -813,7 +854,38 @@ export function stepPellets(arena, pellets, castleBricks, dtSec, nowMs, obstacle
       }
       if (consumed) break;
 
-      // Check collision against enemy yard obstacles (own obstacles pass-through; 2 hits destroy)
+      // Check collision against enemy protective BRICK WALLS FIRST so bricks shield the 5 items behind!
+      const hitDistSq = (BRICK_HIT_RADIUS + PELLET_RADIUS) ** 2;
+      for (const b of castleBricks) {
+        if (b.hp <= 0 || b.seat === p.seat) continue;
+        const bw = zoneLocalToWorld(arena, b.seat, b.u, b.d);
+        const dx = p.x - bw.x;
+        const dy = p.y - bw.y;
+        if (dx * dx + dy * dy <= hitDistSq) {
+          if (authoritative) {
+            b.hp = Math.max(0, b.hp - 1);
+            events.push({
+              type: b.hp === 0 ? 'brick_break' : 'brick_crack',
+              pelletId: p.id,
+              brickId: b.id,
+              shooterSeat: p.seat,
+              victimSeat: b.seat,
+              hpLeft: b.hp,
+              x: bw.x,
+              y: bw.y,
+              vx: p.vx,
+              vy: p.vy,
+            });
+          } else {
+            events.push({ type: 'predicted_hit', pelletId: p.id, x: bw.x, y: bw.y });
+          }
+          consumed = true;
+          break;
+        }
+      }
+      if (consumed) break;
+
+      // Check collision against enemy protected yard items (own items pass-through; 2 hits destroy)
       const obsHitDistSq = (OBSTACLE_HIT_RADIUS + PELLET_RADIUS) ** 2;
       for (const o of obstacles) {
         if (o.hp <= 0 || o.seat === p.seat) continue;
@@ -843,37 +915,6 @@ export function stepPellets(arena, pellets, castleBricks, dtSec, nowMs, obstacle
           break;
         }
       }
-      if (consumed) break;
-
-      // Check collision against enemy alive bricks (own bricks immune)
-      const hitDistSq = (BRICK_HIT_RADIUS + PELLET_RADIUS) ** 2;
-      for (const b of castleBricks) {
-        if (b.hp <= 0 || b.seat === p.seat) continue;
-        const bw = zoneLocalToWorld(arena, b.seat, b.u, b.d);
-        const dx = p.x - bw.x;
-        const dy = p.y - bw.y;
-        if (dx * dx + dy * dy <= hitDistSq) {
-          if (authoritative) {
-            b.hp = Math.max(0, b.hp - 1);
-            events.push({
-              type: b.hp === 0 ? 'brick_break' : 'brick_crack',
-              pelletId: p.id,
-              brickId: b.id,
-              shooterSeat: p.seat,
-              victimSeat: b.seat,
-              hpLeft: b.hp,
-              x: bw.x,
-              y: bw.y,
-              vx: p.vx,
-              vy: p.vy,
-            });
-          } else {
-            events.push({ type: 'predicted_hit', pelletId: p.id, x: bw.x, y: bw.y });
-          }
-          consumed = true;
-          break;
-        }
-      }
     }
 
     if (consumed) {
@@ -898,8 +939,21 @@ export function countAliveBricksBySeat(castleBricks, capacity) {
   return counts;
 }
 
-export function checkBattleWinner(castleBricks, capacity) {
-  const counts = countAliveBricksBySeat(castleBricks, capacity);
+export function countAliveObstaclesBySeat(obstacles, capacity) {
+  const counts = new Map();
+  for (let s = 0; s < capacity; s++) counts.set(s, 0);
+  for (const o of obstacles) {
+    if (o.hp > 0) counts.set(o.seat, (counts.get(o.seat) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/**
+ * Winner check: each player protects their 5 village items behind brick walls.
+ * Losing all 5 protected items eliminates that player; last player standing wins!
+ */
+export function checkBattleWinner(obstacles, capacity) {
+  const counts = countAliveObstaclesBySeat(obstacles, capacity);
   const aliveSeats = [];
   for (let s = 0; s < capacity; s++) {
     if ((counts.get(s) ?? 0) > 0) aliveSeats.push(s);

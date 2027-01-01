@@ -34,9 +34,9 @@
     <!-- Sảnh chờ / Quản trị tạo bàn -->
     <section id="lobby" hidden>
       <div class="festival-hero ld-hero">
-        <span class="eyebrow">2–4 người · 50 gạch · 3 giai đoạn</span>
+        <span class="eyebrow">2–4 người · 50 gạch · 5 đồ vật</span>
         <h1>Xây lâu đài<br>bắn ná</h1>
-        <p>1p30s lấy gạch · 30s xếp gạch &amp; vật cản · Kéo ná phá đối thủ!</p>
+        <p>2 phút lấy gạch xây tường bảo vệ 5 đồ vật miền Tây · Đếm ngược 5s rồi kéo ná phá đối thủ!</p>
         <img src="/src/lau-dai/castle-hero.svg" alt="">
       </div>
 
@@ -85,7 +85,7 @@
       <section id="waitingPanel" class="panel center-panel" hidden>
         <img src="/src/lau-dai/castle-hero.svg" width="150" height="121" alt="">
         <h1 id="waitingTitle">Chờ vào trận</h1>
-        <p><strong>1 phút 30 giây</strong> lấy gạch (50 viên) → <strong>30 giây</strong> xếp gạch &amp; vật cản → <strong>3–2–1</strong> vào trận kéo ná (2 phát vỡ 1 viên gạch/vật cản)!</p>
+        <p><strong>2 phút</strong> lấy gạch &amp; xếp tường bảo vệ <strong>5 đồ vật miền Tây</strong> trong sân → đếm ngược <strong>5 giây</strong> → kéo ná phá tường &amp; 5 đồ vật đối thủ!</p>
         <ul id="waitingRoster" class="roster"></ul>
         <button id="readyBtn" class="btn primary" type="button">Sẵn sàng</button>
         <button id="startBtn" class="btn primary" type="button">Bắt đầu trận đấu</button>
@@ -96,14 +96,14 @@
       <section id="arenaSection" hidden>
         <div class="hud-top">
           <div class="hud-left">
-            <div id="phaseBadge" class="phase-badge">Lấy gạch</div>
+            <div id="phaseBadge" class="phase-badge">Xây tường</div>
             <div id="myBadge" class="my-badge" role="status"></div>
           </div>
           <div class="hud-right">
             <span id="connDot" class="conn-dot" role="img" aria-label="Đang kết nối" title="Trạng thái kết nối"></span>
             <div id="stageTimer" class="stage-timer" aria-live="off" aria-label="Thời gian còn lại">
               <i data-lucide="timer" aria-hidden="true"></i>
-              <span id="timerText">01:30</span>
+              <span id="timerText">02:00</span>
             </div>
             <button id="hudLeaveBtn" class="hud-leave-btn" type="button" aria-label="Rời hoặc đóng bàn" title="Rời hoặc đóng bàn">
               <i data-lucide="log-out" aria-hidden="true"></i>
@@ -114,14 +114,14 @@
         <div class="arena-layout">
           <div class="arena-wrap">
             <canvas id="arenaCanvas" class="arena-canvas" aria-label="Sân chơi Xây lâu đài bắn ná"></canvas>
-            <div id="countdownOverlay" class="countdown-overlay" role="status" aria-live="assertive" hidden>3</div>
-            <div id="elimBanner" class="elim-banner" hidden>Lâu đài của bạn đã sụp đổ · Đang xem trực tiếp</div>
+            <div id="countdownOverlay" class="countdown-overlay" role="status" aria-live="assertive" hidden>5</div>
+            <div id="elimBanner" class="elim-banner" hidden>Cả 5 đồ vật sân nhà đã bị phá · Đang xem trực tiếp</div>
           </div>
 
           <div class="side-panel">
-            <ul id="scoreboard" class="scoreboard" aria-label="Số gạch của từng người chơi"></ul>
+            <ul id="scoreboard" class="scoreboard" aria-label="Trạng thái bảo vệ sân của từng người chơi"></ul>
 
-            <!-- Điều khiển Giai đoạn 1: Lấy gạch (1 phút) -->
+            <!-- Điều khiển Giai đoạn 1: Lấy gạch & Xây tường (2 phút) -->
             <div id="gatherDeck" class="gather-deck" hidden>
               <span id="pileChip" class="pile-chip">Giữa sân: 50/50</span>
               <div id="controlsBox" class="controls-box">
@@ -134,23 +134,12 @@
                 <i data-lucide="package-plus" aria-hidden="true"></i>
                 <span id="grabLabel">Lấy gạch</span>
               </button>
+              <small class="hint-text" style="text-align:center">Kéo gạch trong sân để xếp tường che 5 đồ vật!</small>
             </div>
 
-            <!-- Điều khiển Giai đoạn 2: Xếp gạch (30s) -->
-            <div id="buildDeck" class="build-deck" hidden>
-              <div class="tray-head">
-                <span>Kho gạch chờ xếp: <strong id="trayCount">0</strong></span>
-                <small>Kéo gạch &amp; vật cản để bố trí phòng thủ</small>
-              </div>
-              <div class="build-actions">
-                <button id="autoPlaceBtn" class="btn mini" type="button">Xếp nhanh</button>
-                <button id="doneBuildBtn" class="btn primary mini" type="button">Sẵn sàng chiến</button>
-              </div>
-            </div>
-
-            <!-- Điều khiển Giai đoạn 3: Bắn ná -->
+            <!-- Điều khiển Giai đoạn 2: Bắn ná -->
             <div id="battleDeck" class="battle-deck" hidden>
-              <p id="battleHint" class="battle-hint">Kéo ngược trên sân để tự nhắm &amp; thả tay bắn!</p>
+              <p id="battleHint" class="battle-hint">Kéo ngược trên sân để bắn phá tường &amp; 5 đồ vật đối thủ!</p>
               <button id="viewModeBtn" class="btn mini full" type="button">Góc nhìn: Toàn cảnh</button>
             </div>
           </div>
@@ -180,9 +169,9 @@
     </form>
     <ul>
       <li><strong>Chia khu theo số người</strong>: 2 người (chữ nhật), 3 người (tam giác), 4 người (hình vuông). Sân của bạn <strong>luôn nằm ở phía dưới</strong>.</li>
-      <li><strong>Giai đoạn 1 — Lấy gạch (1 phút 30 giây)</strong>: lái xe ra đống <strong>50 viên gạch</strong> ở giữa sân (xe không cán đè lên gạch). Bấm <strong>Lấy gạch</strong> (hoặc <code>Space</code>), chạy hẳn vào sân mình rồi bấm <strong>Thả gạch</strong> đúng chỗ bạn muốn!</li>
-      <li><strong>Giai đoạn 2 — Xếp gạch &amp; vật cản (30 giây)</strong>: số lượng vật cản (cây, đống rơm, lu nước, bò, trâu, xe đạp) mỗi người <strong>bằng nhau</strong>. Bạn có thể kéo thả cả <strong>gạch lẫn vật cản</strong> để sắp xếp phòng thủ! Hết 30s sẽ đếm ngược <strong>3–2–1</strong> rồi tự động vào trận.</li>
-      <li><strong>Giai đoạn 3 — Bắn ná</strong>: kéo ngược trên sân để <strong>tự nhắm</strong> (có thể bấm đổi giữa <strong>Toàn cảnh / Góc nhìn thứ nhất / Tự động</strong>) rồi thả tay bắn đá theo <strong>quỹ đạo parabol nảy sân</strong> để phá vật cản &amp; gạch đối thủ. <strong>2 phát ná trúng</strong> làm vỡ <strong>1 vật cản</strong> hoặc <strong>1 viên gạch</strong>.</li>
+      <li><strong>5 đồ vật miền Tây cần bảo vệ</strong>: mỗi người có ngẫu nhiên <strong>5 đồ vật khác nhau hoàn toàn</strong> (heo, gà, vịt, chó, mèo, xe máy, xe hơi, nhà, cột điện, cây xanh, chậu hoa, máy tính, bàn, ghế, võng, nồi, tủ lạnh, lu nước, xuồng ba lá…) cố định trong sân — <strong>không thể dời vị trí</strong>.</li>
+      <li><strong>Giai đoạn 1 — Lấy gạch &amp; Xây tường (2 phút)</strong>: lái xe ra đống <strong>50 viên gạch</strong> ở giữa sân, bấm <strong>Lấy gạch</strong> (hoặc <code>Space</code>) — viên gạch hiện rõ trên xe. Chạy hẳn vào sân mình rồi bấm <strong>Thả gạch</strong> (gạch trên xe biến mất và thành tường màu của bạn), đồng thời có thể <strong>kéo thả gạch ngay trong 2 phút này</strong> để xây tường che chắn cho 5 đồ vật!</li>
+      <li><strong>Giai đoạn 2 — Đếm ngược 5 giây &amp; Bắn ná</strong>: hết 2 phút sẽ đếm ngược <strong>5–4–3–2–1</strong> rồi vào trận chiến. Kéo ngược trên sân để tự nhắm bắn phá tường gạch và tiêu diệt <strong>5 đồ vật</strong> của đối phương (2 phát trúng vỡ 1 gạch hoặc 1 đồ vật). <strong>Ai mất hết 5 đồ vật trước sẽ bị loại</strong> — người trụ lại cuối cùng chiến thắng!</li>
     </ul>
     <form method="dialog"><button class="btn primary full">Đã hiểu</button></form>
   </dialog>
