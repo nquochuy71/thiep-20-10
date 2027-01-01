@@ -8,11 +8,18 @@ import {
   createCastleArena,
   createTruckState,
   findGrabbableBrick,
+  GATHER_MS,
   generateCenterPile,
+  generateYardObstacles,
   getZoneEdge,
   isPointInOwnZone,
+  isTruckFullyInOwnZone,
   launchPellet,
+  OBSTACLE_MAX_HP,
+  OBSTACLE_TYPES,
+  screenInputToWorld,
   stepPellets,
+  stepTruck,
   zoneLocalToWorld,
 } from '../src/lau-dai/engine.js';
 
@@ -88,4 +95,78 @@ test('slingshot pellets ignore own bricks, take 2 hits to break 1 enemy brick, a
   assert.deepEqual(checkBattleWinner(bricks, 2).winnerSeat, 0);
   assert.equal(checkBattleWinner(bricks, 2).over, true);
   assert.ok(edge0.seat === 0 && edge1.seat === 1);
+});
+
+test('gather phase is 60s and rotated steering always drives UP inward for every player seat', () => {
+  assert.equal(GATHER_MS, 60_000);
+  for (const cap of [2, 3, 4]) {
+    const arena = createCastleArena(cap);
+    for (let seat = 0; seat < cap; seat++) {
+      const edge = getZoneEdge(arena, seat);
+      // Pressing screen UP (0, -1) must drive strictly inward toward arena center
+      const upWorld = screenInputToWorld(0, -1, edge.cameraAngle);
+      const inwardDot = upWorld.x * edge.inward.x + upWorld.y * edge.inward.y;
+      assert.ok(inwardDot > 0.999, `cap=${cap} seat=${seat} UP must drive inward (got ${inwardDot})`);
+      // Pressing screen RIGHT (+1, 0) must drive strictly along edge tangent
+      const rightWorld = screenInputToWorld(1, 0, edge.cameraAngle);
+      const tangentDot = rightWorld.x * edge.tangent.x + rightWorld.y * edge.tangent.y;
+      assert.ok(tangentDot > 0.999, `cap=${cap} seat=${seat} RIGHT must drive tangent (got ${tangentDot})`);
+    }
+  }
+});
+
+test('yard obstacles vary per player and per seed, and break after 2 enemy hits', () => {
+  assert.equal(OBSTACLE_TYPES.length, 6);
+  const arena = createCastleArena(4);
+  const oA = generateYardObstacles(arena, 1001);
+  const oB = generateYardObstacles(arena, 2002);
+  assert.notDeepEqual(oA, oB, 'different matches must generate different obstacle layouts');
+
+  const seatSigs = new Set();
+  for (let s = 0; s < 4; s++) {
+    const mine = oA.filter((o) => o.seat === s);
+    assert.ok(mine.length >= 2 && mine.length <= 4);
+    for (const o of mine) {
+      assert.equal(o.hp, OBSTACLE_MAX_HP);
+      const w = zoneLocalToWorld(arena, s, o.u, o.d);
+      assert.equal(isPointInOwnZone(arena, s, w.x, w.y), true);
+    }
+    seatSigs.add(mine.map((o) => `${o.type}:${o.u}:${o.d}`).join('|'));
+  }
+  assert.equal(seatSigs.size, 4, 'every player in same match must have unique obstacle layout');
+
+  // Test obstacle absorbs 2 enemy hits while ignoring own pellet
+  const obs = { id: 'o-1-0', seat: 1, type: 'cow', u: 0, d: 0.6, hp: 2 };
+  const ow = zoneLocalToWorld(arena, 1, 0, 0.6);
+  const ownPellet = { id: 's-1-1', seat: 1, x: ow.x, y: ow.y + 10, vx: 0, vy: -300, expiresAtMs: 2000 };
+  stepPellets(arena, [ownPellet], [], 0.05, 50, [obs]);
+  assert.equal(obs.hp, 2, 'own pellet must pass own obstacle');
+
+  const enemy1 = { id: 's-0-1', seat: 0, x: ow.x, y: ow.y + 20, vx: 0, vy: -500, expiresAtMs: 2000 };
+  let ev = stepPellets(arena, [enemy1], [], 0.08, 60, [obs]);
+  assert.equal(ev[0]?.type, 'obstacle_crack');
+  assert.equal(obs.hp, 1);
+
+  const enemy2 = { id: 's-0-2', seat: 0, x: ow.x, y: ow.y + 20, vx: 0, vy: -500, expiresAtMs: 2000 };
+  ev = stepPellets(arena, [enemy2], [], 0.08, 70, [obs]);
+  assert.equal(ev[0]?.type, 'obstacle_break');
+  assert.equal(obs.hp, 0);
+});
+
+test('truck must sit fully inside own zone to drop and cannot drive over solid bricks', () => {
+  const arena = createCastleArena(2);
+  const truck = createTruckState(arena, 0);
+  // Right inside yard => fully inside
+  assert.equal(isTruckFullyInOwnZone(arena, 0, truck.x, truck.y), true);
+  // Sitting straddling the front border line => NOT fully inside yet
+  const border = zoneLocalToWorld(arena, 0, 0, 0.96);
+  assert.equal(isTruckFullyInOwnZone(arena, 0, border.x, border.y), false);
+
+  // Place solid brick directly ahead of truck and drive straight into it
+  const brick = { x: truck.x, y: truck.y - 36, r: 16 };
+  for (let i = 0; i < 12; i++) {
+    stepTruck(arena, truck, 0, -1, 0.03, [brick]);
+  }
+  const dist = Math.hypot(truck.x - brick.x, truck.y - brick.y);
+  assert.ok(dist >= 34, `truck must stop before driving onto brick (dist=${dist})`);
 });

@@ -3,25 +3,37 @@
 
 export const WORLD_HALF = 500;
 export const BRICK_COUNT = 50;
-export const BRICK_W = 42;
-export const BRICK_H = 24;
-export const BRICK_HIT_RADIUS = 20;
+export const BRICK_W = 32;
+export const BRICK_H = 18;
+export const BRICK_HIT_RADIUS = 16;
 export const BRICK_MAX_HP = 2;
 
-export const TRUCK_RADIUS = 22;
+export const TRUCK_RADIUS = 19;
 export const TRUCK_SPEED = 325;
 export const GRAB_RANGE = 78;
 
-export const PELLET_RADIUS = 10;
+export const PELLET_RADIUS = 7.5;
 export const MAX_PULL = 140;
-export const MIN_PULL_RATIO = 0.2;
-export const MIN_SHOT_SPEED = 450;
-export const MAX_SHOT_SPEED = 980;
+export const MIN_PULL_RATIO = 0.16;
+export const MIN_SHOT_SPEED = 460;
+export const MAX_SHOT_SPEED = 1020;
 export const SHOT_COOLDOWN_MS = 750;
 export const PELLET_TTL_MS = 2_800;
 
-export const GATHER_MS = 30_000;
+export const GATHER_MS = 60_000;
 export const BUILD_MS = 60_000;
+
+export const OBSTACLE_HIT_RADIUS = 19;
+export const OBSTACLE_MAX_HP = 2;
+
+export const OBSTACLE_TYPES = [
+  { id: 'tree', name: 'Cây', color: '#16a34a' },
+  { id: 'hay', name: 'Đống rơm', color: '#eab308' },
+  { id: 'jar', name: 'Lu nước', color: '#0284c7' },
+  { id: 'cow', name: 'Con bò', color: '#92400e' },
+  { id: 'buffalo', name: 'Con trâu', color: '#475569' },
+  { id: 'bike', name: 'Xe đạp', color: '#0d9488' },
+];
 
 export const PLAYER_THEMES = [
   {
@@ -235,6 +247,21 @@ export function isPointInOwnZone(arena, seat, wx, wy) {
   return Math.abs(lat) <= hw;
 }
 
+/**
+ * Strict check requiring the entire truck body to sit cleanly INSIDE the player's own yard
+ * before unloading a carried brick.
+ */
+export function isTruckFullyInOwnZone(arena, seat, wx, wy, radius = TRUCK_RADIUS) {
+  const edge = getZoneEdge(arena, seat);
+  const relX = wx - edge.mid.x;
+  const relY = wy - edge.mid.y;
+  const depth = relX * edge.inward.x + relY * edge.inward.y;
+  const lat = relX * edge.tangent.x + relY * edge.tangent.y;
+  if (depth < radius * 0.9 || depth > arena.zoneDepth - radius * 0.85) return false;
+  const hw = zoneHalfWidthAtDepth(arena, edge, depth);
+  return Math.abs(lat) <= hw - radius * 0.45;
+}
+
 export function getSlingshotAnchor(arena, seat) {
   const edge = getZoneEdge(arena, seat);
   return {
@@ -327,7 +354,7 @@ export function clampPointInsideArena(arena, wx, wy, pad = TRUCK_RADIUS) {
   return { x, y };
 }
 
-export function stepTruck(arena, truck, inputX, inputY, dtSec) {
+export function stepTruck(arena, truck, inputX, inputY, dtSec, solidCircles = []) {
   const dt = Math.min(Math.max(dtSec, 0), 0.05);
   const mag = Math.hypot(inputX, inputY);
   if (mag <= 0.08) return 0;
@@ -337,14 +364,34 @@ export function stepTruck(arena, truck, inputX, inputY, dtSec) {
   truck.angle = lerpAngle(truck.angle, Math.atan2(ny, nx), dt * 16);
   const prevX = truck.x;
   const prevY = truck.y;
-  const clamped = clampPointInsideArena(
-    arena,
-    truck.x + nx * TRUCK_SPEED * scale * dt,
-    truck.y + ny * TRUCK_SPEED * scale * dt,
-    TRUCK_RADIUS + 4
-  );
-  truck.x = clamped.x;
-  truck.y = clamped.y;
+  let cx = truck.x + nx * TRUCK_SPEED * scale * dt;
+  let cy = truck.y + ny * TRUCK_SPEED * scale * dt;
+
+  // Solid collision so truck can NEVER drive over bricks or yard obstacles
+  for (let pass = 0; pass < 2; pass++) {
+    for (const s of solidCircles) {
+      const dx = cx - s.x;
+      const dy = cy - s.y;
+      const minDist = TRUCK_RADIUS + s.r;
+      const distSq = dx * dx + dy * dy;
+      if (distSq < minDist * minDist) {
+        const dist = Math.sqrt(distSq);
+        if (dist > 0.001) {
+          const push = minDist - dist;
+          cx += (dx / dist) * push;
+          cy += (dy / dist) * push;
+        } else {
+          cx += minDist;
+        }
+      }
+    }
+    const clamped = clampPointInsideArena(arena, cx, cy, TRUCK_RADIUS + 4);
+    cx = clamped.x;
+    cy = clamped.y;
+  }
+
+  truck.x = cx;
+  truck.y = cy;
   const moved = Math.hypot(truck.x - prevX, truck.y - prevY);
   truck.treadPhase = (truck.treadPhase + moved * 0.16) % 1000;
   return moved;
@@ -379,9 +426,88 @@ export function findGrabbableBrick(truck, pileBricks) {
 }
 
 /**
- * Place a new brick into a player's castle zone while preventing heavy overlap.
+ * Rotate screen-space joystick/WASD input into world space according to cameraAngle
+ * so UP always drives toward center of the player's screen regardless of seat (2P/3P/4P).
  */
-export function clampAndSeparateBrick(arena, seat, u, d, existingBricks, ignoreId = null) {
+export function screenInputToWorld(inputX, inputY, cameraAngle = 0) {
+  const c = Math.cos(-cameraAngle);
+  const s = Math.sin(-cameraAngle);
+  return {
+    x: inputX * c - inputY * s,
+    y: inputX * s + inputY * c,
+  };
+}
+
+/**
+ * Generate unique destructible countryside obstacles (cây, đống rơm, lu nước, con bò, con trâu, xe đạp)
+ * for each player's yard. Guaranteed different layouts across matches and across seats in the same match.
+ * Covers only part of the yard so players can hide bricks behind them.
+ */
+export function generateYardObstacles(arena, seed = 1) {
+  const result = [];
+  const usedSignatures = new Set();
+
+  for (let seat = 0; seat < arena.capacity; seat++) {
+    const count = arena.capacity === 3 ? 3 : 3 + (((seed + seat * 17) >>> 0) % 2); // 3 for 3P, 3-4 for 2P/4P
+    let seatItems = [];
+
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const mixed = ((seed ^ Math.imul(seat + 1, 0x9e3779b1) ^ Math.imul(attempt + 1, 0x85ebca6b)) >>> 0) || 1;
+      const rng = createSeededRng(mixed);
+      const pool = [...OBSTACLE_TYPES];
+      // Fisher-Yates shuffle so each player gets a distinct random mix
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      const picked = pool.slice(0, count);
+      const placed = [];
+
+      for (let k = 0; k < picked.length; k++) {
+        // Place obstacles in mid/front yard leaving space behind (d < 0.45) to tuck bricks
+        let chosen = null;
+        for (let tries = 0; tries < 28; tries++) {
+          const u = -0.78 + rng() * 1.56;
+          const d = 0.46 + rng() * 0.34;
+          const candW = zoneLocalToWorld(arena, seat, u, d);
+          const tooClose = placed.some((o) => {
+            const ow = zoneLocalToWorld(arena, seat, o.u, o.d);
+            return Math.hypot(ow.x - candW.x, ow.y - candW.y) < 88;
+          });
+          if (!tooClose) {
+            chosen = {
+              id: `o-${seat}-${k}`,
+              seat,
+              type: picked[k].id,
+              u: Math.round(u * 1000) / 1000,
+              d: Math.round(d * 1000) / 1000,
+              hp: OBSTACLE_MAX_HP,
+            };
+            break;
+          }
+        }
+        if (chosen) placed.push(chosen);
+      }
+
+      const sig = placed.map((o) => `${o.type}:${Math.round(o.u * 10)}`).sort().join('|');
+      seatItems = placed;
+      if (!usedSignatures.has(sig) && placed.length >= 2) {
+        usedSignatures.add(sig);
+        break;
+      }
+    }
+
+    result.push(...seatItems);
+  }
+
+  return result;
+}
+
+/**
+ * Place a new brick into a player's castle zone while preventing heavy overlap
+ * with existing bricks OR intact yard obstacles.
+ */
+export function clampAndSeparateBrick(arena, seat, u, d, existingBricks, ignoreId = null, obstacles = []) {
   let cu = Math.max(-0.92, Math.min(0.92, u));
   let cd = Math.max(0.14, Math.min(0.88, d));
   for (let pass = 0; pass < 3; pass++) {
@@ -392,7 +518,7 @@ export function clampAndSeparateBrick(arena, seat, u, d, existingBricks, ignoreI
       const dx = curW.x - bw.x;
       const dy = curW.y - bw.y;
       const dist = Math.hypot(dx, dy);
-      const minGap = 32;
+      const minGap = 26;
       if (dist < minGap) {
         const push = minGap - dist;
         const ang = dist > 0.1 ? Math.atan2(dy, dx) : (pass * 1.1 + 0.4);
@@ -406,18 +532,36 @@ export function clampAndSeparateBrick(arena, seat, u, d, existingBricks, ignoreI
         cd = Math.max(0.14, Math.min(0.88, nextLocal.d));
       }
     }
+    for (const o of obstacles) {
+      if (o.seat !== seat || o.hp <= 0) continue;
+      const ow = zoneLocalToWorld(arena, seat, o.u, o.d);
+      const dx = curW.x - ow.x;
+      const dy = curW.y - ow.y;
+      const dist = Math.hypot(dx, dy);
+      const minGap = 36;
+      if (dist < minGap) {
+        // Prefer tucking behind obstacle (smaller d) for natural defensive cover
+        const push = minGap - dist;
+        const nx = dist > 0.1 ? dx / dist : 0;
+        const ny = dist > 0.1 ? dy / dist : 0;
+        const nextLocal = worldToZoneLocal(arena, seat, curW.x + nx * push, curW.y + ny * push);
+        cu = Math.max(-0.92, Math.min(0.92, nextLocal.u));
+        cd = Math.max(0.14, Math.min(0.88, nextLocal.d));
+      }
+    }
   }
   return { u: Math.round(cu * 1000) / 1000, d: Math.round(cd * 1000) / 1000 };
 }
 
 /**
- * Auto-arrange `count` remaining bricks neatly into rows inside the player's castle zone.
+ * Auto-arrange `count` remaining bricks neatly into rows inside the player's castle zone
+ * (preferring rows tucked behind yard obstacles for cover).
  */
-export function autoPlaceBricks(arena, existingForSeat, count, seat, startSeq = 1) {
+export function autoPlaceBricks(arena, existingForSeat, count, seat, startSeq = 1, obstacles = []) {
   const placed = [...existingForSeat];
   let seq = startSeq;
   const cols = arena.capacity === 3 ? 5 : 6;
-  const rows = [0.78, 0.56, 0.34, 0.18];
+  const rows = [0.24, 0.38, 0.56, 0.76];
 
   for (let i = 0; i < count; i++) {
     let chosen = null;
@@ -427,11 +571,16 @@ export function autoPlaceBricks(arena, existingForSeat, count, seat, startSeq = 
         const u = -0.82 + (c / Math.max(1, cols - 1)) * 1.64 + (stagger - 0.06);
         const d = rows[r];
         const testW = zoneLocalToWorld(arena, seat, u, d);
-        const busy = placed.some((b) => {
+        const busyBrick = placed.some((b) => {
           const bw = zoneLocalToWorld(arena, seat, b.u, b.d);
           return Math.hypot(bw.x - testW.x, bw.y - testW.y) < 30;
         });
-        if (!busy) {
+        const busyObs = obstacles.some((o) => {
+          if (o.seat !== seat || o.hp <= 0) return false;
+          const ow = zoneLocalToWorld(arena, seat, o.u, o.d);
+          return Math.hypot(ow.x - testW.x, ow.y - testW.y) < 42;
+        });
+        if (!busyBrick && !busyObs) {
           chosen = { u: Math.max(-0.9, Math.min(0.9, u)), d };
           break outer;
         }
@@ -441,10 +590,10 @@ export function autoPlaceBricks(arena, existingForSeat, count, seat, startSeq = 
       const idx = placed.length;
       chosen = {
         u: ((idx % 7) - 3) * 0.25,
-        d: 0.2 + ((Math.floor(idx / 7) % 4) * 0.2),
+        d: 0.18 + ((Math.floor(idx / 7) % 4) * 0.18),
       };
     }
-    const clean = clampAndSeparateBrick(arena, seat, chosen.u, chosen.d, placed);
+    const clean = clampAndSeparateBrick(arena, seat, chosen.u, chosen.d, placed, null, obstacles);
     placed.push({
       id: `b-${seat}-${seq++}`,
       seat,
@@ -480,7 +629,7 @@ export function launchPellet(arena, seat, pullX, pullY, seq, nowMs) {
  * Step slingshot pellets with substeps; bounces off 2P hard side walls,
  * ignores own bricks, deals 1 HP damage to enemy bricks (2 hits destroy 1 brick).
  */
-export function stepPellets(arena, pellets, castleBricks, dtSec, nowMs) {
+export function stepPellets(arena, pellets, castleBricks, dtSec, nowMs, obstacles = []) {
   const events = [];
   const totalDt = Math.min(Math.max(dtSec, 0), 0.05);
   const substeps = Math.max(3, Math.ceil((MAX_SHOT_SPEED * totalDt) / 9));
@@ -518,6 +667,31 @@ export function stepPellets(arena, pellets, castleBricks, dtSec, nowMs) {
       for (const goal of arena.goalEdges) {
         const distOut = (p.x - goal.mid.x) * goal.normal.x + (p.y - goal.mid.y) * goal.normal.y;
         if (distOut > 56) {
+          consumed = true;
+          break;
+        }
+      }
+      if (consumed) break;
+
+      // Check collision against enemy yard obstacles (own obstacles pass-through; 2 hits destroy)
+      const obsHitDistSq = (OBSTACLE_HIT_RADIUS + PELLET_RADIUS) ** 2;
+      for (const o of obstacles) {
+        if (o.hp <= 0 || o.seat === p.seat) continue;
+        const ow = zoneLocalToWorld(arena, o.seat, o.u, o.d);
+        const dx = p.x - ow.x;
+        const dy = p.y - ow.y;
+        if (dx * dx + dy * dy <= obsHitDistSq) {
+          o.hp = Math.max(0, o.hp - 1);
+          events.push({
+            type: o.hp === 0 ? 'obstacle_break' : 'obstacle_crack',
+            obstacleId: o.id,
+            obstacleType: o.type,
+            shooterSeat: p.seat,
+            victimSeat: o.seat,
+            hpLeft: o.hp,
+            x: ow.x,
+            y: ow.y,
+          });
           consumed = true;
           break;
         }
