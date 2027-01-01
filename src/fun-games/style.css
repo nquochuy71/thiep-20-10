@@ -131,6 +131,17 @@ body {
   background: #d97706;
 }
 
+.fun-card-safari {
+  border-color: #bbf7d0;
+  background: linear-gradient(135deg, #ecfdf5, #ffffff 72%);
+}
+.fun-card-safari:hover {
+  border-color: #15803d;
+}
+.fun-card-safari .fun-cta {
+  background: #15803d;
+}
+
 .fun-card:focus-visible {
   outline: 3px solid #0284c7;
   outline-offset: 3px;

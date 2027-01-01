@@ -16,7 +16,7 @@ export function setupCastleTable(supabase, act, showMessage) {
     if (n < 2) {
       $('setupSummary').textContent = 'Chọn tối thiểu 2 người chơi (tối đa 4 người).';
     } else {
-      const shape = n === 2 ? 'Hình chữ nhật' : n === 3 ? 'Tam giác' : 'Hình vuông';
+      const shape = n === 2 ? 'Hình chữ nhật' : n === 3 ? 'Hình tròn (3 cung)' : 'Hình vuông rộng';
       const roleText = pickedOrder.includes(selfId) ? 'Bạn cùng chơi' : 'Bạn chỉ điều hành / xem trực tiếp';
       $('setupSummary').textContent = `${roleText} · ${shape} · 50 gạch`;
     }

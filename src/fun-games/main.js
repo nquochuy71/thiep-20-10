@@ -29,7 +29,8 @@ async function checkInvite() {
     const canBounce = isAdmin || data?.bong_nay === true;
     const canMaze = isAdmin || data?.me_cung === true;
     const canCastle = isAdmin || data?.lau_dai === true;
-    if (!canTank && !canBounce && !canMaze && !canCastle) {
+    const canSafari = isAdmin || data?.bat_dong_vat === true;
+    if (!canTank && !canBounce && !canMaze && !canCastle && !canSafari) {
       location.replace('/');
       return;
     }
@@ -37,12 +38,18 @@ async function checkInvite() {
     const bounceCard = document.querySelector('[data-game="bong_nay"]');
     const mazeCard = document.querySelector('[data-game="me_cung"]');
     const castleCard = document.querySelector('[data-game="lau_dai"]');
+    const safariCard = document.querySelector('[data-game="bat_dong_vat"]');
     if (tankCard) tankCard.hidden = !canTank;
     if (bounceCard) bounceCard.hidden = !canBounce;
     if (mazeCard) mazeCard.hidden = !canMaze;
     if (castleCard) castleCard.hidden = !canCastle;
+    if (safariCard) safariCard.hidden = !canSafari;
 
-    if (data?.has_ld_table && canCastle) {
+    if (data?.has_bdv_table && canSafari) {
+      inviteBadge.href = '/bat-dong-vat';
+      inviteBadge.querySelector('span').textContent = 'Vào bàn Bắt động vật';
+      inviteBadge.hidden = false;
+    } else if (data?.has_ld_table && canCastle) {
       inviteBadge.href = '/lau-dai';
       inviteBadge.querySelector('span').textContent = 'Vào bàn Lâu đài';
       inviteBadge.hidden = false;

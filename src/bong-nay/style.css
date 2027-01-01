@@ -569,16 +569,16 @@ dialog code { background: #eff6ff; padding: 1px 5px; border-radius: 6px; font-we
   .arena-wrap {
     order: 2;
     flex: 0 0 auto;
-    width: min(100%, calc(100dvh - 294px));
-    max-width: 480px;
+    width: min(100%, calc(100dvh - 252px));
+    max-width: 520px;
     border-radius: 16px;
   }
   #arenaSection[data-players='2'] .arena-wrap {
-    width: min(100%, calc(100dvh - 258px));
+    width: min(100%, calc(100dvh - 236px));
   }
   #arenaSection:has(#touchPad[hidden]) .arena-wrap {
-    width: min(100%, calc(100dvh - 188px));
-    max-width: 560px;
+    width: min(100%, calc(100dvh - 178px));
+    max-width: 580px;
   }
   .side-panel { display: contents; }
   .scoreboard {

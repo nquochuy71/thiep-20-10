@@ -641,8 +641,12 @@ export function createCastleRenderer(canvas) {
   function drawArenaBase(tctx, arena, mySeat, phase) {
     tctx.save();
     tctx.beginPath();
-    arena.vertices.forEach((v, i) => (i === 0 ? tctx.moveTo(v.x, v.y) : tctx.lineTo(v.x, v.y)));
-    tctx.closePath();
+    if (arena.isCircle) {
+      tctx.arc(0, 0, arena.circleRadius, 0, Math.PI * 2);
+    } else {
+      arena.vertices.forEach((v, i) => (i === 0 ? tctx.moveTo(v.x, v.y) : tctx.lineTo(v.x, v.y)));
+      tctx.closePath();
+    }
     tctx.fillStyle = '#fefbf2';
     tctx.fill();
     tctx.clip();
@@ -660,30 +664,61 @@ export function createCastleRenderer(canvas) {
     tctx.stroke();
     tctx.setLineDash([]);
 
-    // Player territory zones
+    // Player territory zones (3 equal 120° curved wedges on 3P circle, wide bands on 2P/4P)
     for (const edge of arena.goalEdges) {
       const theme = PLAYER_THEMES[edge.seat] ?? PLAYER_THEMES[0];
       const isSelf = edge.seat === mySeat;
       tctx.save();
       tctx.fillStyle = theme.soft;
-      tctx.globalAlpha = phase === 'build' && isSelf ? 1.15 : isSelf ? 0.95 : 0.62;
-      tctx.beginPath();
-      tctx.moveTo(edge.a.x, edge.a.y);
-      tctx.lineTo(edge.b.x, edge.b.y);
-      tctx.lineTo(edge.b.x + edge.inward.x * arena.zoneDepth, edge.b.y + edge.inward.y * arena.zoneDepth);
-      tctx.lineTo(edge.a.x + edge.inward.x * arena.zoneDepth, edge.a.y + edge.inward.y * arena.zoneDepth);
-      tctx.closePath();
-      tctx.fill();
+      tctx.globalAlpha = isSelf ? 0.95 : 0.62;
+      if (arena.isCircle) {
+        const innerR = arena.circleRadius - arena.zoneDepth;
+        tctx.beginPath();
+        tctx.arc(0, 0, arena.circleRadius, edge.arcStart, edge.arcEnd);
+        tctx.arc(0, 0, innerR, edge.arcEnd, edge.arcStart, true);
+        tctx.closePath();
+        tctx.fill();
 
-      tctx.strokeStyle = theme.main;
-      tctx.globalAlpha = isSelf ? 0.72 : 0.3;
-      tctx.lineWidth = isSelf ? 4.5 : 2.5;
-      tctx.setLineDash([14, 10]);
-      tctx.beginPath();
-      tctx.moveTo(edge.a.x + edge.inward.x * arena.zoneDepth, edge.a.y + edge.inward.y * arena.zoneDepth);
-      tctx.lineTo(edge.b.x + edge.inward.x * arena.zoneDepth, edge.b.y + edge.inward.y * arena.zoneDepth);
-      tctx.stroke();
+        tctx.strokeStyle = theme.main;
+        tctx.globalAlpha = isSelf ? 0.76 : 0.34;
+        tctx.lineWidth = isSelf ? 4.5 : 2.5;
+        tctx.setLineDash([14, 10]);
+        tctx.beginPath();
+        tctx.arc(0, 0, innerR, edge.arcStart, edge.arcEnd);
+        tctx.stroke();
+      } else {
+        tctx.beginPath();
+        tctx.moveTo(edge.a.x, edge.a.y);
+        tctx.lineTo(edge.b.x, edge.b.y);
+        tctx.lineTo(edge.b.x + edge.inward.x * arena.zoneDepth, edge.b.y + edge.inward.y * arena.zoneDepth);
+        tctx.lineTo(edge.a.x + edge.inward.x * arena.zoneDepth, edge.a.y + edge.inward.y * arena.zoneDepth);
+        tctx.closePath();
+        tctx.fill();
+
+        tctx.strokeStyle = theme.main;
+        tctx.globalAlpha = isSelf ? 0.72 : 0.3;
+        tctx.lineWidth = isSelf ? 4.5 : 2.5;
+        tctx.setLineDash([14, 10]);
+        tctx.beginPath();
+        tctx.moveTo(edge.a.x + edge.inward.x * arena.zoneDepth, edge.a.y + edge.inward.y * arena.zoneDepth);
+        tctx.lineTo(edge.b.x + edge.inward.x * arena.zoneDepth, edge.b.y + edge.inward.y * arena.zoneDepth);
+        tctx.stroke();
+      }
       tctx.restore();
+    }
+
+    // Subtle 3-way sector seam lines on 3P circular arena
+    if (arena.isCircle) {
+      tctx.strokeStyle = 'rgba(120, 53, 15, 0.22)';
+      tctx.lineWidth = 3;
+      tctx.setLineDash([10, 10]);
+      for (const v of arena.vertices) {
+        tctx.beginPath();
+        tctx.moveTo(v.x * 0.56, v.y * 0.56);
+        tctx.lineTo(v.x, v.y);
+        tctx.stroke();
+      }
+      tctx.setLineDash([]);
     }
     tctx.restore();
 
@@ -711,8 +746,8 @@ export function createCastleRenderer(canvas) {
       tctx.strokeStyle = theme.main;
       tctx.lineWidth = isSelf ? 14 : 10;
       tctx.beginPath();
-      tctx.moveTo(edge.a.x, edge.a.y);
-      tctx.lineTo(edge.b.x, edge.b.y);
+      if (arena.isCircle) tctx.arc(0, 0, arena.circleRadius, edge.arcStart, edge.arcEnd);
+      else { tctx.moveTo(edge.a.x, edge.a.y); tctx.lineTo(edge.b.x, edge.b.y); }
       tctx.stroke();
 
       if (isSelf) {
@@ -1643,21 +1678,14 @@ export function createCastleRenderer(canvas) {
     const edge = mySeat !== null && mySeat !== undefined ? getZoneEdge(arena, mySeat) : arena.goalEdges[0];
     const camAngle = mySeat !== null && mySeat !== undefined ? edge.cameraAngle : 0;
 
-    // Larger battle framing + zoomed build framing
+    // Spacious edge-to-edge framing for 2P rect, 3P full circle, and wider 4P square
     let span;
     let tx = 0;
     let ty = 0;
-    if (phase === 'build' && mySeat !== null && mySeat !== undefined) {
-      const focusW = zoneLocalToWorld(arena, mySeat, 0, 0.46);
-      tx = -focusW.x;
-      ty = -focusW.y;
-      span = arena.capacity === 2 ? 680 : arena.capacity === 3 ? 640 : 740;
-    } else if (phase === 'battle') {
-      span = arena.capacity === 2 ? WORLD_HALF * 2.12 : arena.capacity === 3 ? WORLD_HALF * 2.26 : WORLD_HALF * 2.1;
-      if (arena.capacity === 3) ty = 42;
+    if (phase === 'battle') {
+      span = arena.capacity === 2 ? 1060 : arena.capacity === 3 ? 1100 : 1095;
     } else {
-      span = arena.capacity === 2 ? WORLD_HALF * 1.98 : arena.capacity === 3 ? WORLD_HALF * 2.12 : WORLD_HALF * 1.96;
-      if (arena.capacity === 3) ty = 42;
+      span = arena.capacity === 2 ? 1015 : arena.capacity === 3 ? 1070 : 1065;
     }
     const scale = px / span;
     lastTransform = { px, scale, camAngle, tx, ty };

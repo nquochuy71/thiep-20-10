@@ -11,21 +11,28 @@ import {
   stepBallPhysics,
 } from '../src/bong-nay/engine.js';
 
-test('arenas match required shapes: 2P rectangle, 3P triangle, 4P square with outward normals', () => {
+test('arenas match required shapes: 2P rectangle, 3P 3-arc circle, 4P wide square with outward normals', () => {
   const a2 = createArena(2);
   assert.equal(a2.shapeName, 'Hình chữ nhật');
   assert.equal(a2.goalEdges.length, 2);
   assert.equal(a2.wallEdges.length, 2);
 
   const a3 = createArena(3);
-  assert.equal(a3.shapeName, 'Hình tam giác');
+  assert.equal(a3.shapeName, 'Hình tròn (3 cung)');
+  assert.equal(a3.isCircle, true);
+  assert.ok(a3.circleRadius >= 460);
   assert.equal(a3.goalEdges.length, 3);
   assert.equal(a3.wallEdges.length, 0);
+  // 3 equal 120° arcs
+  for (const e of a3.goalEdges) {
+    assert.ok(Math.abs(e.arcSpan - (2 * Math.PI) / 3) < 1e-6);
+  }
 
   const a4 = createArena(4);
-  assert.equal(a4.shapeName, 'Hình vuông');
+  assert.equal(a4.shapeName, 'Hình vuông rộng');
   assert.equal(a4.goalEdges.length, 4);
   assert.equal(a4.wallEdges.length, 0);
+  assert.ok(a4.goalEdges[0].len >= 900, '4P square must be spacious (>= 900 units wide)');
 
   for (const arena of [a2, a3, a4]) {
     for (const edge of arena.goalEdges) {
@@ -80,6 +87,22 @@ test('2-player rectangle hard side walls bounce ball without scoring', () => {
   assert.ok(events.some((e) => e.type === 'wall'));
   assert.ok(!events.some((e) => e.type === 'goal'));
   assert.ok(ball.vx < 0, 'ball should rebound left off right wall');
+
+  // 3P circular arena goal detection assigns the exact 120° arc sector
+  const arena3 = createArena(3);
+  const p3 = new Map([[0, createPaddleState(0)], [1, createPaddleState(1)], [2, createPaddleState(2)]]);
+  const b3 = createBallState(arena3, 1);
+  b3.waitingServe = false;
+  b3.lastHitter = 1;
+  b3.x = 0;
+  b3.y = arena3.circleRadius - 2; // bottom arc = seat 0
+  b3.vx = 0;
+  b3.vy = 500;
+  const ev3 = stepBallPhysics(arena3, b3, p3, 0.04);
+  const g3 = ev3.find((e) => e.type === 'goal');
+  assert.ok(g3, '3P circular arena must detect goal crossing');
+  assert.equal(g3.concededSeat, 0);
+  assert.equal(g3.scorerSeat, 1);
 });
 
 test('goal detection awards +1 to scorer, -1 to conceder, and triggers win at target score', () => {

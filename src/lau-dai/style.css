@@ -572,13 +572,13 @@ dialog code { background: #fef3c7; color: #92400e; padding: 1px 5px; border-radi
   .arena-wrap {
     order: 2;
     flex: 0 0 auto;
-    width: min(100%, calc(100dvh - 294px));
-    max-width: 480px;
+    width: min(100%, calc(100dvh - 258px));
+    max-width: 520px;
     border-radius: 16px;
   }
-  #arenaSection:has(#gatherDeck[hidden]):has(#buildDeck[hidden]) .arena-wrap {
-    width: min(100%, calc(100dvh - 220px));
-    max-width: 520px;
+  #arenaSection:has(#gatherDeck[hidden]) .arena-wrap {
+    width: min(100%, calc(100dvh - 196px));
+    max-width: 560px;
   }
   .side-panel { display: contents; }
   .scoreboard {

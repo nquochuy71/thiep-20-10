@@ -604,8 +604,8 @@ dialog code { background: #ede9fe; color: #4c1d95; padding: 1px 5px; border-radi
   .arena-wrap {
     order: 2;
     flex: 0 0 auto;
-    width: min(100%, calc(100dvh - 308px));
-    max-width: 480px;
+    width: min(100%, calc(100dvh - 266px));
+    max-width: 520px;
     border-radius: 15px;
   }
   #arenaSection:has(#controlsBox[hidden]) .arena-wrap {
@@ -635,19 +635,19 @@ dialog code { background: #ede9fe; color: #4c1d95; padding: 1px 5px; border-radi
     order: 3;
     flex: 1 1 auto;
     width: 100%;
-    min-height: 126px;
-    padding: 8px;
-    gap: 4px;
+    min-height: 106px;
+    padding: 6px;
+    gap: 3px;
     border-radius: 18px;
   }
   .joystick {
-    width: clamp(104px, 16.5dvh, 132px);
-    height: clamp(104px, 16.5dvh, 132px);
+    width: clamp(92px, 14.5dvh, 118px);
+    height: clamp(92px, 14.5dvh, 118px);
   }
   .joy-knob {
-    width: clamp(46px, 7.5dvh, 58px);
-    height: clamp(46px, 7.5dvh, 58px);
-    margin: calc(clamp(46px, 7.5dvh, 58px) / -2) 0 0 calc(clamp(46px, 7.5dvh, 58px) / -2);
+    width: clamp(42px, 6.8dvh, 52px);
+    height: clamp(42px, 6.8dvh, 52px);
+    margin: calc(clamp(42px, 6.8dvh, 52px) / -2) 0 0 calc(clamp(42px, 6.8dvh, 52px) / -2);
   }
   .controls-tip { font-size: 0.7rem; }
 }

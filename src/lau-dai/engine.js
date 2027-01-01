@@ -150,17 +150,43 @@ function makeEdge(a, b, seat = null) {
   };
 }
 
+function makeCircleArcEdge(radius, arcStart, arcEnd, seat) {
+  const arcMid = (arcStart + arcEnd) / 2;
+  const arcSpan = arcEnd - arcStart;
+  const nx = Math.cos(arcMid);
+  const ny = Math.sin(arcMid);
+  const len = radius * arcSpan;
+  return {
+    a: { x: radius * Math.cos(arcStart), y: radius * Math.sin(arcStart) },
+    b: { x: radius * Math.cos(arcEnd), y: radius * Math.sin(arcEnd) },
+    mid: { x: radius * nx, y: radius * ny },
+    len,
+    halfLen: len / 2,
+    normal: { x: nx, y: ny },
+    inward: { x: -nx, y: -ny },
+    tangent: { x: ny, y: -nx },
+    seat,
+    arcStart,
+    arcEnd,
+    arcMid,
+    arcSpan,
+    cameraAngle: Math.PI / 2 - arcMid,
+  };
+}
+
 export function createCastleArena(capacity) {
   let vertices = [];
   let edges = [];
-  let shapeName = 'Hình vuông';
-  let zoneDepth = 152;
-  let pileRadius = 148;
-  let cornerTrim = 36;
+  let shapeName = 'Hình vuông rộng';
+  let zoneDepth = 176;
+  let pileRadius = 158;
+  let cornerTrim = 44;
+  let isCircle = false;
+  let circleRadius = 0;
 
   if (capacity === 2) {
-    const hw = 330;
-    const hh = 435;
+    const hw = 340;
+    const hh = 442;
     vertices = [
       { x: -hw, y: hh },
       { x: hw, y: hh },
@@ -174,26 +200,33 @@ export function createCastleArena(capacity) {
       makeEdge(vertices[3], vertices[0], null),
     ];
     shapeName = 'Hình chữ nhật';
-    zoneDepth = 188;
-    pileRadius = 150;
+    zoneDepth = 192;
+    pileRadius = 154;
     cornerTrim = 24;
   } else if (capacity === 3) {
-    const R = 485;
-    const v0 = { x: R * Math.cos(Math.PI / 6), y: R * Math.sin(Math.PI / 6) };
-    const v1 = { x: R * Math.cos((5 * Math.PI) / 6), y: R * Math.sin((5 * Math.PI) / 6) };
-    const v2 = { x: R * Math.cos(-Math.PI / 2), y: R * Math.sin(-Math.PI / 2) };
-    vertices = [v0, v1, v2];
-    edges = [
-      makeEdge(v0, v1, 0),
-      makeEdge(v2, v0, 1),
-      makeEdge(v1, v2, 2),
+    // Spacious full circle divided into 3 equal 120° curved yards (replaces cramped triangle!)
+    isCircle = true;
+    circleRadius = 492;
+    const a0 = Math.PI / 6;
+    const a1 = (5 * Math.PI) / 6;
+    const a2 = (3 * Math.PI) / 2;
+    vertices = [
+      { x: circleRadius * Math.cos(a0), y: circleRadius * Math.sin(a0) },
+      { x: circleRadius * Math.cos(a1), y: circleRadius * Math.sin(a1) },
+      { x: circleRadius * Math.cos(a2), y: circleRadius * Math.sin(a2) },
     ];
-    shapeName = 'Hình tam giác';
-    zoneDepth = 138;
-    pileRadius = 114;
-    cornerTrim = 82;
+    edges = [
+      makeCircleArcEdge(circleRadius, a0, a1, 0), // bottom 120° arc
+      makeCircleArcEdge(circleRadius, -Math.PI / 2, a0, 1), // upper-right 120° arc
+      makeCircleArcEdge(circleRadius, a1, a2, 2), // upper-left 120° arc
+    ];
+    shapeName = 'Hình tròn (3 cung)';
+    zoneDepth = 176;
+    pileRadius = 152;
+    cornerTrim = 32;
   } else {
-    const h = 420;
+    // Wider 4-player square (+34% more playable area!)
+    const h = 486;
     vertices = [
       { x: -h, y: h },
       { x: h, y: h },
@@ -206,15 +239,17 @@ export function createCastleArena(capacity) {
       makeEdge(vertices[2], vertices[3], 2),
       makeEdge(vertices[3], vertices[0], 3),
     ];
-    shapeName = 'Hình vuông';
-    zoneDepth = 152;
-    pileRadius = 150;
-    cornerTrim = 54;
+    shapeName = 'Hình vuông rộng';
+    zoneDepth = 176;
+    pileRadius = 166;
+    cornerTrim = 44;
   }
 
   return {
     capacity,
     shapeName,
+    isCircle,
+    circleRadius,
     vertices,
     edges,
     goalEdges: edges.filter((e) => e.seat !== null),
@@ -230,11 +265,9 @@ export function getZoneEdge(arena, seat) {
 }
 
 export function zoneHalfWidthAtDepth(arena, edge, depth) {
-  if (arena.capacity === 3) {
-    // Equilateral triangle narrows inward as depth rises
-    const maxW = edge.halfLen - arena.cornerTrim;
-    const shrink = depth * 0.58;
-    return Math.max(46, maxW - shrink);
+  if (arena.isCircle) {
+    const r = Math.max(120, arena.circleRadius - depth);
+    return Math.max(80, r * (edge.arcSpan / 2 - 0.09));
   }
   return Math.max(64, edge.halfLen - arena.cornerTrim);
 }
@@ -243,8 +276,29 @@ export function zoneLocalToWorld(arena, seat, u, d) {
   const edge = getZoneEdge(arena, seat);
   const clampedD = Math.max(0.08, Math.min(0.92, d));
   const depth = clampedD * arena.zoneDepth;
-  const hw = zoneHalfWidthAtDepth(arena, edge, depth);
   const clampedU = Math.max(-1, Math.min(1, u));
+
+  if (arena.isCircle) {
+    const r = arena.circleRadius - depth;
+    const usableHalf = edge.arcSpan / 2 - 0.09;
+    const theta = edge.arcMid - clampedU * usableHalf;
+    const nx = Math.cos(theta);
+    const ny = Math.sin(theta);
+    return {
+      x: r * nx,
+      y: r * ny,
+      edge: {
+        ...edge,
+        normal: { x: nx, y: ny },
+        inward: { x: -nx, y: -ny },
+        tangent: { x: ny, y: -nx },
+      },
+      u: clampedU,
+      d: clampedD,
+    };
+  }
+
+  const hw = zoneHalfWidthAtDepth(arena, edge, depth);
   return {
     x: edge.mid.x + edge.tangent.x * (clampedU * hw) + edge.inward.x * depth,
     y: edge.mid.y + edge.tangent.y * (clampedU * hw) + edge.inward.y * depth,
@@ -256,6 +310,16 @@ export function zoneLocalToWorld(arena, seat, u, d) {
 
 export function worldToZoneLocal(arena, seat, wx, wy) {
   const edge = getZoneEdge(arena, seat);
+  if (arena.isCircle) {
+    const r = Math.hypot(wx, wy);
+    const depth = arena.circleRadius - r;
+    const clampedD = Math.max(0.08, Math.min(0.92, depth / arena.zoneDepth));
+    const usableHalf = edge.arcSpan / 2 - 0.09;
+    const diff = normalizeAngle(Math.atan2(wy, wx) - edge.arcMid);
+    const clampedU = Math.max(-1, Math.min(1, -diff / usableHalf));
+    const hw = zoneHalfWidthAtDepth(arena, edge, clampedD * arena.zoneDepth);
+    return { u: clampedU, d: clampedD, rawDepth: depth, rawLat: -diff * Math.max(120, r), hw };
+  }
   const relX = wx - edge.mid.x;
   const relY = wy - edge.mid.y;
   const depth = relX * edge.inward.x + relY * edge.inward.y;
@@ -268,6 +332,13 @@ export function worldToZoneLocal(arena, seat, wx, wy) {
 
 export function isPointInOwnZone(arena, seat, wx, wy) {
   const edge = getZoneEdge(arena, seat);
+  if (arena.isCircle) {
+    const r = Math.hypot(wx, wy);
+    const depth = arena.circleRadius - r;
+    if (depth < 0 || depth > arena.zoneDepth + 14) return false;
+    const diff = Math.abs(normalizeAngle(Math.atan2(wy, wx) - edge.arcMid));
+    return diff <= edge.arcSpan / 2 + 0.04;
+  }
   const relX = wx - edge.mid.x;
   const relY = wy - edge.mid.y;
   const depth = relX * edge.inward.x + relY * edge.inward.y;
@@ -283,6 +354,14 @@ export function isPointInOwnZone(arena, seat, wx, wy) {
  */
 export function isTruckFullyInOwnZone(arena, seat, wx, wy, radius = TRUCK_RADIUS) {
   const edge = getZoneEdge(arena, seat);
+  if (arena.isCircle) {
+    const r = Math.hypot(wx, wy);
+    const depth = arena.circleRadius - r;
+    if (depth < radius * 0.9 || depth > arena.zoneDepth - radius * 0.85) return false;
+    const diff = Math.abs(normalizeAngle(Math.atan2(wy, wx) - edge.arcMid));
+    const angularPad = radius / Math.max(120, r);
+    return diff <= edge.arcSpan / 2 - angularPad;
+  }
   const relX = wx - edge.mid.x;
   const relY = wy - edge.mid.y;
   const depth = relX * edge.inward.x + relY * edge.inward.y;
@@ -373,6 +452,14 @@ export function lerpAngle(from, to, t) {
 }
 
 export function clampPointInsideArena(arena, wx, wy, pad = TRUCK_RADIUS) {
+  if (arena.isCircle) {
+    const r = Math.hypot(wx, wy);
+    const maxR = Math.max(40, arena.circleRadius - pad);
+    if (r > maxR) {
+      return { x: (wx / r) * maxR, y: (wy / r) * maxR };
+    }
+    return { x: wx, y: wy };
+  }
   let x = wx;
   let y = wy;
   for (const edge of arena.edges) {
@@ -844,12 +931,18 @@ export function stepPellets(arena, pellets, castleBricks, dtSec, nowMs, obstacle
         }
       }
 
-      // Discard pellets that leave outer arena boundary past goal edges
-      for (const goal of arena.goalEdges) {
-        const distOut = (p.x - goal.mid.x) * goal.normal.x + (p.y - goal.mid.y) * goal.normal.y;
-        if (distOut > 56) {
+      // Discard pellets that leave outer arena boundary past goal edges/arcs
+      if (arena.isCircle) {
+        if (Math.hypot(p.x, p.y) > arena.circleRadius + 56) {
           consumed = true;
-          break;
+        }
+      } else {
+        for (const goal of arena.goalEdges) {
+          const distOut = (p.x - goal.mid.x) * goal.normal.x + (p.y - goal.mid.y) * goal.normal.y;
+          if (distOut > 56) {
+            consumed = true;
+            break;
+          }
         }
       }
       if (consumed) break;

@@ -8,7 +8,7 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const normalize = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd');
-const SHAPE_BY_COUNT = { 2: 'Hình chữ nhật (2 cạnh hông cứng)', 3: 'Hình tam giác đều', 4: 'Hình vuông' };
+const SHAPE_BY_COUNT = { 2: 'Hình chữ nhật (2 cạnh hông cứng)', 3: 'Hình tròn (3 cung bằng nhau)', 4: 'Hình vuông rộng' };
 
 export function setupBounceTable(supabase, act, showMessage) {
   let directory = [];

@@ -10,6 +10,7 @@ const destinations = {
   '/bong-nay': 'Bóng nảy',
   '/me-cung': 'Xe tăng mê cung',
   '/lau-dai': 'Xây lâu đài bắn ná',
+  '/bat-dong-vat': 'Bắt động vật',
   '/quay-so': 'Quay số may mắn',
   '/bau-cua': 'Bầu cua tôm cá',
   '/rut-tham': 'Rút thăm may mắn',

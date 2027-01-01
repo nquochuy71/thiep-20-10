@@ -17,7 +17,7 @@ async function load() {
       .eq('role','player').order('username'),
     supabase.from('user_game_permissions')
       .select('user_id,can_access,can_pick_ticket,can_send_reactions,can_change_mark_mode,games!inner(code)')
-      .in('games.code',['loto_60','bau_cua','rut_tham','tien_len','xe_tang','bong_nay','me_cung','lau_dai']),
+      .in('games.code',['loto_60','bau_cua','rut_tham','tien_len','xe_tang','bong_nay','me_cung','lau_dai','bat_dong_vat']),
   ]);
   if (profiles.error || access.error) throw profiles.error || access.error;
   const byId = new Map(access.data.filter(p=>p.games.code==='loto_60').map(p=>[p.user_id,p]));
@@ -29,9 +29,11 @@ async function load() {
   const bongNay = allowed('bong_nay');
   const meCung = allowed('me_cung');
   const lauDai = allowed('lau_dai');
+  const batDongVat = allowed('bat_dong_vat');
   players = profiles.data.map(p => ({...p,...byId.get(p.id),can_bau:bau.has(p.id),
     can_draw:draw.has(p.id),can_tien_len:tienLen.has(p.id),can_xe_tang:xeTang.has(p.id),
-    can_bong_nay:bongNay.has(p.id),can_me_cung:meCung.has(p.id),can_lau_dai:lauDai.has(p.id)}));
+    can_bong_nay:bongNay.has(p.id),can_me_cung:meCung.has(p.id),can_lau_dai:lauDai.has(p.id),
+    can_bat_dong_vat:batDongVat.has(p.id)}));
   $('add').disabled = false;
   render();
 }

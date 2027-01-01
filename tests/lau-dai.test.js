@@ -29,10 +29,17 @@ import {
   zoneLocalToWorld,
 } from '../src/lau-dai/engine.js';
 
-test('castle arenas support 2P rectangle, 3P triangle, 4P square and 50 deterministic center bricks', () => {
+test('castle arenas support 2P rectangle, 3P 3-arc circle, 4P wide square and 50 deterministic center bricks', () => {
   for (const cap of [2, 3, 4]) {
     const arena = createCastleArena(cap);
     assert.equal(arena.goalEdges.length, cap);
+    if (cap === 3) {
+      assert.equal(arena.isCircle, true);
+      assert.equal(arena.shapeName, 'Hình tròn (3 cung)');
+      assert.ok(arena.circleRadius >= 480);
+    } else if (cap === 4) {
+      assert.ok(arena.goalEdges[0].len >= 940, '4P square must be spacious');
+    }
     const pileA = generateCenterPile(arena, 12345);
     const pileB = generateCenterPile(arena, 12345);
     assert.equal(pileA.length, BRICK_COUNT);

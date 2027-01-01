@@ -8,6 +8,7 @@ const protectedPaths = new Map([
   ['/bong-nay', '/bong-nay'],
   ['/me-cung', '/me-cung'],
   ['/lau-dai', '/lau-dai'],
+  ['/bat-dong-vat', '/bat-dong-vat'],
   ['/quay-so', '/quay-so'],
   ['/tai-khoan', '/tai-khoan'],
   ['/dem-nguoc-tet', '/dem-nguoc-tet'],

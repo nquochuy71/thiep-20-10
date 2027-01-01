@@ -128,16 +128,19 @@ export function createBounceRenderer(canvas) {
     g.translate(px / 2, px / 2);
     g.scale(scale, scale);
     g.rotate(camAngle);
-    if (arena.capacity === 3) g.translate(0, 42);
 
-    // Base polygon floor
+    // Base floor (full circle for 3P, polygon for 2P/4P)
     g.save();
     g.beginPath();
-    arena.vertices.forEach((v, i) => {
-      if (i === 0) g.moveTo(v.x, v.y);
-      else g.lineTo(v.x, v.y);
-    });
-    g.closePath();
+    if (arena.isCircle) {
+      g.arc(0, 0, arena.circleRadius, 0, Math.PI * 2);
+    } else {
+      arena.vertices.forEach((v, i) => {
+        if (i === 0) g.moveTo(v.x, v.y);
+        else g.lineTo(v.x, v.y);
+      });
+      g.closePath();
+    }
     g.fillStyle = '#f8fafc';
     g.fill();
     g.clip();
@@ -146,10 +149,10 @@ export function createBounceRenderer(canvas) {
     g.strokeStyle = 'rgba(15, 23, 42, 0.06)';
     g.lineWidth = 4;
     g.beginPath();
-    g.arc(0, 0, 120, 0, Math.PI * 2);
+    g.arc(0, 0, 125, 0, Math.PI * 2);
     g.stroke();
     g.beginPath();
-    g.arc(0, 0, 260, 0, Math.PI * 2);
+    g.arc(0, 0, 275, 0, Math.PI * 2);
     g.stroke();
     g.beginPath();
     g.arc(0, 0, 12, 0, Math.PI * 2);
@@ -163,23 +166,54 @@ export function createBounceRenderer(canvas) {
       g.save();
       g.fillStyle = theme.soft;
       g.globalAlpha = isSelf ? 1 : 0.6;
-      g.beginPath();
-      g.moveTo(edge.a.x, edge.a.y);
-      g.lineTo(edge.b.x, edge.b.y);
-      g.lineTo(edge.b.x + edge.inward.x * arena.zoneDepth, edge.b.y + edge.inward.y * arena.zoneDepth);
-      g.lineTo(edge.a.x + edge.inward.x * arena.zoneDepth, edge.a.y + edge.inward.y * arena.zoneDepth);
-      g.closePath();
-      g.fill();
+      if (arena.isCircle) {
+        const innerR = arena.circleRadius - arena.zoneDepth;
+        g.beginPath();
+        g.arc(0, 0, arena.circleRadius, edge.arcStart, edge.arcEnd);
+        g.arc(0, 0, innerR, edge.arcEnd, edge.arcStart, true);
+        g.closePath();
+        g.fill();
 
-      g.strokeStyle = theme.main;
-      g.globalAlpha = isSelf ? 0.52 : 0.25;
-      g.lineWidth = isSelf ? 4 : 2.5;
-      g.setLineDash([14, 10]);
-      g.beginPath();
-      g.moveTo(edge.a.x + edge.inward.x * arena.zoneDepth, edge.a.y + edge.inward.y * arena.zoneDepth);
-      g.lineTo(edge.b.x + edge.inward.x * arena.zoneDepth, edge.b.y + edge.inward.y * arena.zoneDepth);
-      g.stroke();
+        g.strokeStyle = theme.main;
+        g.globalAlpha = isSelf ? 0.56 : 0.28;
+        g.lineWidth = isSelf ? 4 : 2.5;
+        g.setLineDash([14, 10]);
+        g.beginPath();
+        g.arc(0, 0, innerR, edge.arcStart, edge.arcEnd);
+        g.stroke();
+      } else {
+        g.beginPath();
+        g.moveTo(edge.a.x, edge.a.y);
+        g.lineTo(edge.b.x, edge.b.y);
+        g.lineTo(edge.b.x + edge.inward.x * arena.zoneDepth, edge.b.y + edge.inward.y * arena.zoneDepth);
+        g.lineTo(edge.a.x + edge.inward.x * arena.zoneDepth, edge.a.y + edge.inward.y * arena.zoneDepth);
+        g.closePath();
+        g.fill();
+
+        g.strokeStyle = theme.main;
+        g.globalAlpha = isSelf ? 0.52 : 0.25;
+        g.lineWidth = isSelf ? 4 : 2.5;
+        g.setLineDash([14, 10]);
+        g.beginPath();
+        g.moveTo(edge.a.x + edge.inward.x * arena.zoneDepth, edge.a.y + edge.inward.y * arena.zoneDepth);
+        g.lineTo(edge.b.x + edge.inward.x * arena.zoneDepth, edge.b.y + edge.inward.y * arena.zoneDepth);
+        g.stroke();
+      }
       g.restore();
+    }
+
+    // Subtle 3-way sector boundary lines on circular 3P arena
+    if (arena.isCircle) {
+      g.strokeStyle = 'rgba(15, 23, 42, 0.1)';
+      g.lineWidth = 2.5;
+      g.setLineDash([10, 10]);
+      for (const v of arena.vertices) {
+        g.beginPath();
+        g.moveTo(v.x * 0.55, v.y * 0.55);
+        g.lineTo(v.x, v.y);
+        g.stroke();
+      }
+      g.setLineDash([]);
     }
     g.restore();
 
@@ -202,15 +236,15 @@ export function createBounceRenderer(canvas) {
       g.stroke();
     }
 
-    // Color-coded goal edges + yellow chevron beneath local player's edge
+    // Color-coded goal arcs/edges + yellow chevron beneath local player's edge
     for (const edge of arena.goalEdges) {
       const theme = PLAYER_THEMES[edge.seat] ?? PLAYER_THEMES[0];
       const isSelf = edge.seat === mySeat;
       g.strokeStyle = theme.main;
       g.lineWidth = isSelf ? 16 : 11;
       g.beginPath();
-      g.moveTo(edge.a.x, edge.a.y);
-      g.lineTo(edge.b.x, edge.b.y);
+      if (arena.isCircle) g.arc(0, 0, arena.circleRadius, edge.arcStart, edge.arcEnd);
+      else { g.moveTo(edge.a.x, edge.a.y); g.lineTo(edge.b.x, edge.b.y); }
       g.stroke();
 
       g.strokeStyle = '#ffffff';
@@ -218,15 +252,15 @@ export function createBounceRenderer(canvas) {
       g.lineWidth = 3;
       g.setLineDash([16, 14]);
       g.beginPath();
-      g.moveTo(edge.a.x, edge.a.y);
-      g.lineTo(edge.b.x, edge.b.y);
+      if (arena.isCircle) g.arc(0, 0, arena.circleRadius, edge.arcStart, edge.arcEnd);
+      else { g.moveTo(edge.a.x, edge.a.y); g.lineTo(edge.b.x, edge.b.y); }
       g.stroke();
       g.globalAlpha = 1;
       g.setLineDash([]);
 
       if (isSelf) {
-        const bx = edge.mid.x + edge.normal.x * 30;
-        const by = edge.mid.y + edge.normal.y * 30;
+        const bx = edge.mid.x + edge.normal.x * 28;
+        const by = edge.mid.y + edge.normal.y * 28;
         const angle = Math.atan2(edge.inward.y, edge.inward.x);
         g.save();
         g.translate(bx, by);
@@ -474,7 +508,7 @@ export function createBounceRenderer(canvas) {
     const sy = shake && !reducedMotion.matches ? (Math.random() - 0.5) * shake : 0;
 
     const px = canvas.width;
-    const span = arena.capacity === 2 ? WORLD_HALF * 1.98 : arena.capacity === 3 ? WORLD_HALF * 2.12 : WORLD_HALF * 1.94;
+    const span = arena.capacity === 2 ? WORLD_HALF * 1.98 : arena.capacity === 3 ? 1030 : 1035;
     const scale = px / span;
     const nextKey = `${arena.capacity}:${mySeat ?? 'spec'}:${px}`;
     if (!staticCanvas || staticKey !== nextKey) {
@@ -490,10 +524,6 @@ export function createBounceRenderer(canvas) {
     ctx.translate(px / 2 + sx * dpr, px / 2 + sy * dpr);
     ctx.scale(scale, scale);
     ctx.rotate(camAngle);
-    if (arena.capacity === 3) {
-      // Shift triangle slightly down so centroid feels optically balanced inside the square
-      ctx.translate(0, 42);
-    }
 
     drawPaddles(arena, paddles, mySeat);
     drawBallAndTrail(ball, nowSec, dtSec, visX, visY);

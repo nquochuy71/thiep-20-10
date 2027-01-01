@@ -1,4 +1,4 @@
-// Pure geometry & physics engine for Bóng nảy (2P rectangle, 3P triangle, 4P square).
+// Pure geometry & physics engine for Bóng nảy (2P rectangle, 3P 3-arc circle, 4P wide square).
 // Centered world coordinates fit cleanly inside [-500, +500] on both axes.
 
 export const WORLD_HALF = 500;
@@ -94,18 +94,46 @@ function makeEdge(a, b, seat = null) {
   };
 }
 
+function makeCircleArcEdge(radius, arcStart, arcEnd, seat) {
+  const arcMid = (arcStart + arcEnd) / 2;
+  const arcSpan = arcEnd - arcStart;
+  const nx = Math.cos(arcMid);
+  const ny = Math.sin(arcMid);
+  const a = { x: radius * Math.cos(arcStart), y: radius * Math.sin(arcStart) };
+  const b = { x: radius * Math.cos(arcEnd), y: radius * Math.sin(arcEnd) };
+  const len = radius * arcSpan;
+  return {
+    a,
+    b,
+    mid: { x: radius * nx, y: radius * ny },
+    len,
+    halfLen: len / 2,
+    normal: { x: nx, y: ny },
+    inward: { x: -nx, y: -ny },
+    tangent: { x: ny, y: -nx },
+    seat,
+    arcStart,
+    arcEnd,
+    arcMid,
+    arcSpan,
+    cameraAngle: Math.PI / 2 - arcMid,
+  };
+}
+
 export function createArena(capacity) {
   let vertices = [];
   let edges = [];
   let shapeName = 'Hình vuông';
-  let paddleHalfWidth = 68;
-  let zoneDepth = 128;
+  let paddleHalfWidth = 72;
+  let zoneDepth = 152;
   let cornerPegs = false;
+  let isCircle = false;
+  let circleRadius = 0;
 
   if (capacity === 2) {
     // Rectangle: hard side walls on left/right, goals at bottom (0) and top (1)
-    const hw = 315;
-    const hh = 425;
+    const hw = 325;
+    const hh = 435;
     vertices = [
       { x: -hw, y: hh }, // BL
       { x: hw, y: hh }, // BR
@@ -119,28 +147,33 @@ export function createArena(capacity) {
       makeEdge(vertices[3], vertices[0], null), // hard left wall
     ];
     shapeName = 'Hình chữ nhật';
-    paddleHalfWidth = 74;
-    zoneDepth = 165;
+    paddleHalfWidth = 76;
+    zoneDepth = 168;
     cornerPegs = false;
   } else if (capacity === 3) {
-    // Equilateral triangle centered at (0, 0), bottom edge horizontal
-    const R = 470;
-    const v0 = { x: R * Math.cos(Math.PI / 6), y: R * Math.sin(Math.PI / 6) }; // BR
-    const v1 = { x: R * Math.cos((5 * Math.PI) / 6), y: R * Math.sin((5 * Math.PI) / 6) }; // BL
-    const v2 = { x: R * Math.cos(-Math.PI / 2), y: R * Math.sin(-Math.PI / 2) }; // Top
-    vertices = [v0, v1, v2];
-    edges = [
-      makeEdge(v0, v1, 0), // bottom
-      makeEdge(v2, v0, 1), // upper-right
-      makeEdge(v1, v2, 2), // upper-left
+    // Spacious full circle divided into 3 strictly equal 120° curved goal arcs (replaces cramped triangle!)
+    isCircle = true;
+    circleRadius = 472;
+    const a0 = Math.PI / 6; // 30°
+    const a1 = (5 * Math.PI) / 6; // 150°
+    const a2 = (3 * Math.PI) / 2; // 270° (-90°)
+    vertices = [
+      { x: circleRadius * Math.cos(a0), y: circleRadius * Math.sin(a0) },
+      { x: circleRadius * Math.cos(a1), y: circleRadius * Math.sin(a1) },
+      { x: circleRadius * Math.cos(a2), y: circleRadius * Math.sin(a2) },
     ];
-    shapeName = 'Hình tam giác';
-    paddleHalfWidth = 70;
-    zoneDepth = 118;
+    edges = [
+      makeCircleArcEdge(circleRadius, a0, a1, 0), // bottom 120° arc (centered at 90°)
+      makeCircleArcEdge(circleRadius, -Math.PI / 2, a0, 1), // upper-right 120° arc (centered at -30°)
+      makeCircleArcEdge(circleRadius, a1, a2, 2), // upper-left 120° arc (centered at 210°)
+    ];
+    shapeName = 'Hình tròn (3 cung)';
+    paddleHalfWidth = 72;
+    zoneDepth = 152;
     cornerPegs = true;
   } else {
-    // 4-player square centered at (0, 0)
-    const h = 400;
+    // Wider 4-player square centered at (0, 0) (+37% playable area!)
+    const h = 468;
     vertices = [
       { x: -h, y: h }, // BL
       { x: h, y: h }, // BR
@@ -153,20 +186,22 @@ export function createArena(capacity) {
       makeEdge(vertices[2], vertices[3], 2), // top
       makeEdge(vertices[3], vertices[0], 3), // left
     ];
-    shapeName = 'Hình vuông';
-    paddleHalfWidth = 68;
-    zoneDepth = 132;
+    shapeName = 'Hình vuông rộng';
+    paddleHalfWidth = 72;
+    zoneDepth = 152;
     cornerPegs = true;
   }
 
   const minDepth = 26;
-  const cornerClearance = cornerPegs ? 38 : 14;
+  const cornerClearance = cornerPegs ? 36 : 14;
   const goalEdges = edges.filter((e) => e.seat !== null);
   const wallEdges = edges.filter((e) => e.seat === null);
 
   return {
     capacity,
     shapeName,
+    isCircle,
+    circleRadius,
     vertices,
     edges,
     goalEdges,
@@ -189,13 +224,38 @@ export function getPaddleMaxLateral(arena, edge) {
 
 /**
  * Convert normalized paddle coordinates (u in [-1, 1], d in [0, 1]) to world pose.
+ * On 3P circular arenas, paddles glide smoothly along their 120° curved arc facing center!
  */
 export function getPaddleWorldPose(arena, paddle) {
   const edge = getGoalEdge(arena, paddle.seat);
-  const maxLat = getPaddleMaxLateral(arena, edge);
   const u = Math.max(-1, Math.min(1, paddle.u ?? 0));
   const d = Math.max(0, Math.min(1, paddle.d ?? 0));
   const depth = arena.minDepth + d * (arena.zoneDepth - arena.minDepth);
+
+  if (arena.isCircle) {
+    const r = arena.circleRadius - depth;
+    const padAng = (arena.paddleHalfWidth + arena.cornerClearance) / Math.max(120, r);
+    const maxArcHalf = Math.max(0.08, edge.arcSpan / 2 - padAng);
+    const theta = edge.arcMid - u * maxArcHalf;
+    const nx = Math.cos(theta);
+    const ny = Math.sin(theta);
+    return {
+      x: r * nx,
+      y: r * ny,
+      edge: {
+        ...edge,
+        normal: { x: nx, y: ny },
+        inward: { x: -nx, y: -ny },
+        tangent: { x: ny, y: -nx },
+      },
+      u,
+      d,
+      depth,
+      theta,
+    };
+  }
+
+  const maxLat = getPaddleMaxLateral(arena, edge);
   return {
     x: edge.mid.x + edge.tangent.x * (u * maxLat) + edge.inward.x * depth,
     y: edge.mid.y + edge.tangent.y * (u * maxLat) + edge.inward.y * depth,
@@ -494,24 +554,50 @@ export function stepBallPhysics(arena, ball, paddlesMap, dtSec, options = {}) {
 
     // 4. Goal edge detection (host authoritative only)
     if (!ignoreGoals) {
-      for (const goal of arena.goalEdges) {
-        const distOut = (ball.x - goal.mid.x) * goal.normal.x + (ball.y - goal.mid.y) * goal.normal.y;
-        if (distOut > BALL_RADIUS * 0.5) {
+      if (arena.isCircle) {
+        const distFromCenter = Math.hypot(ball.x, ball.y);
+        if (distFromCenter > arena.circleRadius + BALL_RADIUS * 0.45) {
+          let ang = Math.atan2(ball.y, ball.x);
+          // Normalize into [-π/2, 3π/2) to match the 3 equal 120° arcs cleanly
+          while (ang < -Math.PI / 2) ang += Math.PI * 2;
+          while (ang >= (3 * Math.PI) / 2) ang -= Math.PI * 2;
+          const goal =
+            arena.goalEdges.find((g) => ang >= g.arcStart && ang < g.arcEnd) ??
+            arena.goalEdges[0];
           const concededSeat = goal.seat;
-          let scorerSeat = null;
-          if (ball.lastHitter !== null && ball.lastHitter !== concededSeat) {
-            scorerSeat = ball.lastHitter;
-          } else if (arena.capacity === 2) {
-            scorerSeat = 1 - concededSeat;
-          }
+          const scorerSeat =
+            ball.lastHitter !== null && ball.lastHitter !== concededSeat ? ball.lastHitter : null;
+          const nx = ball.x / (distFromCenter || 1);
+          const ny = ball.y / (distFromCenter || 1);
           events.push({
             type: 'goal',
             concededSeat,
             scorerSeat,
-            x: ball.x - goal.normal.x * BALL_RADIUS,
-            y: ball.y - goal.normal.y * BALL_RADIUS,
+            x: nx * arena.circleRadius,
+            y: ny * arena.circleRadius,
           });
           return events;
+        }
+      } else {
+        for (const goal of arena.goalEdges) {
+          const distOut = (ball.x - goal.mid.x) * goal.normal.x + (ball.y - goal.mid.y) * goal.normal.y;
+          if (distOut > BALL_RADIUS * 0.5) {
+            const concededSeat = goal.seat;
+            let scorerSeat = null;
+            if (ball.lastHitter !== null && ball.lastHitter !== concededSeat) {
+              scorerSeat = ball.lastHitter;
+            } else if (arena.capacity === 2) {
+              scorerSeat = 1 - concededSeat;
+            }
+            events.push({
+              type: 'goal',
+              concededSeat,
+              scorerSeat,
+              x: ball.x - goal.normal.x * BALL_RADIUS,
+              y: ball.y - goal.normal.y * BALL_RADIUS,
+            });
+            return events;
+          }
         }
       }
     }
