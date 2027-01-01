@@ -509,18 +509,18 @@ dialog:not([open]) { display: none; }
 }
 .pad-thumb {
   position: absolute;
-  left: 50%;
-  bottom: 18%;
+  left: 0;
+  top: 0;
   width: 66px;
   height: 18px;
-  margin-left: -33px;
+  margin: -9px 0 0 -33px;
   border-radius: 999px;
   background: #2563eb;
   border: 3px solid #ffffff;
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.28);
   pointer-events: none;
   opacity: 0.92;
-  transition: transform 80ms ease-out;
+  will-change: transform;
 }
 .touch-pad.is-active {
   border-style: solid;
@@ -529,7 +529,7 @@ dialog:not([open]) { display: none; }
   cursor: grabbing;
 }
 .touch-pad.is-active .pad-label { opacity: 0.22; }
-.touch-pad.is-active .pad-thumb { opacity: 1; transform: scale(1.08); }
+.touch-pad.is-active .pad-thumb { opacity: 1; scale: 1.08; }
 .controls-tip { font-size: 0.76rem; color: var(--muted); text-align: center; line-height: 1.35; }
 @media (pointer: coarse) {
   .controls-tip-kbd { display: none; }

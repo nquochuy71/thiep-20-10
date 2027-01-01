@@ -18,6 +18,9 @@
     </a>
     <span class="top-brand"><span class="brand-mark"><i data-lucide="shield" aria-hidden="true"></i></span>Xe tăng mê cung</span>
     <div class="top-right">
+      <button class="icon-button" id="themeBtn" type="button" aria-label="Đổi chủ đề mê cung" title="Đổi chủ đề mê cung (Tết, Noel, Halloween, Trung Thu, Lễ hội)">
+        <i data-lucide="palette" aria-hidden="true"></i>
+      </button>
       <button class="icon-button" id="soundBtn" type="button" aria-label="Tắt âm thanh" aria-pressed="true" title="Âm thanh">
         <i data-lucide="volume-2" aria-hidden="true"></i>
       </button>
@@ -34,10 +37,17 @@
     <!-- Sảnh chờ / Quản trị tạo bàn -->
     <section id="lobby" hidden>
       <div class="festival-hero mc-hero">
-        <span class="eyebrow">2–4 người · 100 HP · Đạn nảy 10s</span>
+        <span class="eyebrow">2–4 người · 5 kiểu mê cung · 5 lễ hội</span>
         <h1>Xe tăng<br>mê cung</h1>
         <p>Tự động bắn đạn nảy mỗi 1,5 giây, nhặt quà ngẫu nhiên và sống sót cuối cùng!</p>
         <img src="/src/me-cung/maze-hero.svg" alt="">
+      </div>
+      <div class="theme-strip" aria-label="Các chủ đề mê cung ngẫu nhiên">
+        <span class="theme-chip t-tet">Tết</span>
+        <span class="theme-chip t-noel">Noel</span>
+        <span class="theme-chip t-halloween">Halloween</span>
+        <span class="theme-chip t-trung-thu">Trung Thu</span>
+        <span class="theme-chip t-le-hoi">Lễ hội</span>
       </div>
 
       <div class="panel" id="invitationPanel" hidden>
@@ -114,6 +124,7 @@
         <div class="arena-layout">
           <div class="arena-wrap">
             <canvas id="arenaCanvas" class="arena-canvas" aria-label="Đấu trường mê cung Xe tăng"></canvas>
+            <div id="mazeTag" class="maze-tag" aria-live="polite" hidden></div>
             <div id="elimBanner" class="elim-banner" hidden>Bạn đã hết máu · Đang xem trực tiếp</div>
           </div>
 

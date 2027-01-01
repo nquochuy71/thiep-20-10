@@ -116,6 +116,39 @@ body.is-playing #retryBtn {
 .mc-hero { min-height: 196px; padding-right: 45%; }
 .mc-hero img { width: 45%; right: 2%; }
 
+.theme-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.theme-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+}
+.t-tet { background: #fee2e2; color: #b91c1c; }
+.t-noel { background: #dcfce7; color: #15803d; }
+.t-halloween { background: #f3e8ff; color: #7e22ce; }
+.t-trung-thu { background: #fef9c3; color: #4338ca; }
+.t-le-hoi { background: #ccfbf1; color: #0f766e; }
+
+.maze-tag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #5b21b6;
+  font-size: 0.72rem;
+  font-weight: 800;
+  opacity: 0.9;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.15);
+}
+
 .panel, dialog[open] {
   display: grid;
   gap: 12px;
@@ -620,7 +653,8 @@ dialog code { background: #ede9fe; color: #4c1d95; padding: 1px 5px; border-radi
 }
 
 @media (max-width: 600px) {
-  #lobby:has(#setupForm:not([hidden])) .mc-hero {
+  #lobby:has(#setupForm:not([hidden])) .mc-hero,
+  #lobby:has(#setupForm:not([hidden])) .theme-strip {
     display: none;
   }
 }

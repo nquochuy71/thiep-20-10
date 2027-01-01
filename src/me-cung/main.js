@@ -4,6 +4,7 @@ import {
   createIcons,
   Gift,
   LogOut,
+  Palette,
   RefreshCw,
   Shield,
   Trophy,
@@ -45,6 +46,7 @@ import {
 } from './engine.js';
 import { createMazeRenderer } from './renderer.js';
 import { setupMazeTable } from './setup.js';
+import { MAZE_THEMES, mazeThemeById } from './themes.js';
 
 createIcons({
   icons: {
@@ -52,6 +54,7 @@ createIcons({
     CircleHelp,
     Gift,
     LogOut,
+    Palette,
     RefreshCw,
     Shield,
     Trophy,
@@ -89,6 +92,7 @@ let lastFrameMs = 0;
 let rafId = null;
 let activeRoundKey = '';
 let maze = null;
+let selectedThemeOverride = null; // null = auto-synced from room.mazeSeed across all players
 
 // Authoritative / local mirror state during phase === 'playing'
 const tanks = new Map(); // seat -> TankState
@@ -170,6 +174,7 @@ function resetArenaState(nowMs = performance.now()) {
     return;
   }
   maze = generateMaze(room.mazeSeed || 1);
+  updateMazeTag();
   for (const p of room.players) {
     const t = createTankState(p.seat, room.capacity, nowMs);
     const fixed = resolveCircleMazeWalls(t.x, t.y, TANK_RADIUS, maze.walls);
@@ -373,6 +378,21 @@ function setActionBusy(op, isBusy) {
     const picked = document.querySelectorAll('#peopleList input[type="checkbox"]:checked').length;
     createBtn.disabled = isBusy || picked < 2 || picked > 4;
   }
+}
+
+function updateMazeTag() {
+  const tag = $('mazeTag');
+  if (!tag) return;
+  if (!maze || room?.phase !== 'playing') {
+    tag.hidden = true;
+    return;
+  }
+  const activeTheme = mazeThemeById(selectedThemeOverride ?? maze.themeId);
+  tag.hidden = false;
+  tag.textContent = `${activeTheme.name} · ${maze.layoutName}`;
+  tag.style.background = activeTheme.softBg;
+  tag.style.color = activeTheme.accent;
+  tag.style.borderColor = activeTheme.accent;
 }
 
 function render(previous) {
@@ -930,6 +950,7 @@ function frame(nowMs) {
     dtSec,
     nowSec: nowMs / 1000,
     simNowMs: nowMs,
+    themeId: selectedThemeOverride ?? maze.themeId,
   });
 
   rafId = requestAnimationFrame(frame);
@@ -1101,6 +1122,19 @@ controlsBox.addEventListener('pointermove', (e) => {
 });
 
 // UI Buttons
+$('themeBtn').addEventListener('click', () => {
+  const order = [null, ...MAZE_THEMES.map((t) => t.id)];
+  const idx = order.indexOf(selectedThemeOverride);
+  selectedThemeOverride = order[(idx + 1) % order.length];
+  if (selectedThemeOverride) {
+    const t = mazeThemeById(selectedThemeOverride);
+    showMessage(`Chủ đề hiển thị: ${t.fullName}`);
+  } else {
+    showMessage('Chủ đề: Tự động theo ván đấu');
+  }
+  updateMazeTag();
+});
+
 $('soundBtn').addEventListener('click', () => {
   const next = audio.setEnabled(!audio.isEnabled());
   $('soundBtn').setAttribute('aria-pressed', String(next));

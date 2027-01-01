@@ -11,24 +11,32 @@ import {
 export function createBounceRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const trail = []; // { x, y, colorSeat }
+  const trail = []; // { x, y, colorSeat, age }
   const rings = []; // { x, y, r, life, color }
   const sparks = []; // { x, y, vx, vy, life, size, color }
   const floaters = []; // { x, y, life, text, color }
   let shake = 0;
   let cssSize = 400;
   let dpr = 1;
+  let staticCanvas = null;
+  let staticKey = '';
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width) return;
-    cssSize = Math.round(rect.width);
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const px = Math.round(cssSize * dpr);
-    if (canvas.width !== px || canvas.height !== px) {
-      canvas.width = px;
-      canvas.height = px;
-    }
+    const nextCss = Math.round(rect.width);
+    const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+    const px = Math.round(nextCss * nextDpr);
+    if (nextCss === cssSize && nextDpr === dpr && canvas.width === px && canvas.height === px) return;
+    cssSize = nextCss;
+    dpr = nextDpr;
+    canvas.width = px;
+    canvas.height = px;
+    staticKey = '';
+  }
+
+  function clearTrail() {
+    trail.length = 0;
   }
 
   function clearFx() {
@@ -40,30 +48,31 @@ export function createBounceRenderer(canvas) {
   }
 
   function addTrailPoint(x, y, colorSeat) {
-    trail.push({ x, y, colorSeat });
-    if (trail.length > 18) trail.shift();
+    const last = trail[trail.length - 1];
+    if (last && Math.hypot(x - last.x, y - last.y) < 5) return;
+    trail.push({ x, y, colorSeat, age: 0 });
+    if (trail.length > 14) trail.shift();
   }
 
   function addHitFx(x, y, seat) {
     const theme = PLAYER_THEMES[seat] ?? PLAYER_THEMES[0];
     rings.push({ x, y, r: BALL_RADIUS + 6, life: 1, color: theme.main });
-    rings.push({ x, y, r: BALL_RADIUS + 18, life: 0.8, color: theme.light });
+    rings.push({ x, y, r: BALL_RADIUS + 18, life: 0.78, color: theme.light });
     if (!reducedMotion.matches) {
-      shake = Math.min(8, shake + 4);
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 10; i++) {
         const a = Math.random() * Math.PI * 2;
-        const spd = 120 + Math.random() * 210;
+        const spd = 120 + Math.random() * 195;
         sparks.push({
           x,
           y,
           vx: Math.cos(a) * spd,
           vy: Math.sin(a) * spd,
-          life: 1,
-          size: 4 + Math.random() * 4.5,
+          life: 0.9,
+          size: 3.8 + Math.random() * 4,
           color: i % 3 === 0 ? '#ffffff' : theme.light,
         });
       }
-      if (sparks.length > 260) sparks.splice(0, sparks.length - 260);
+      if (sparks.length > 220) sparks.splice(0, sparks.length - 220);
     }
   }
 
@@ -109,137 +118,148 @@ export function createBounceRenderer(canvas) {
     floaters.push({ x: x * 0.85, y: y * 0.85, life: 1.35, text: '−1', color: cTheme.main });
   }
 
-  function drawArena(arena, paddles, mySeat) {
-    // Base polygon floor
-    ctx.save();
-    ctx.beginPath();
-    arena.vertices.forEach((v, i) => {
-      if (i === 0) ctx.moveTo(v.x, v.y);
-      else ctx.lineTo(v.x, v.y);
-    });
-    ctx.closePath();
-    ctx.fillStyle = '#f8fafc';
-    ctx.fill();
+  function buildStaticArena(arena, mySeat, px, scale, camAngle) {
+    if (!staticCanvas) staticCanvas = document.createElement('canvas');
+    staticCanvas.width = px;
+    staticCanvas.height = px;
+    const g = staticCanvas.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, px, px);
+    g.translate(px / 2, px / 2);
+    g.scale(scale, scale);
+    g.rotate(camAngle);
+    if (arena.capacity === 3) g.translate(0, 42);
 
-    ctx.clip();
+    // Base polygon floor
+    g.save();
+    g.beginPath();
+    arena.vertices.forEach((v, i) => {
+      if (i === 0) g.moveTo(v.x, v.y);
+      else g.lineTo(v.x, v.y);
+    });
+    g.closePath();
+    g.fillStyle = '#f8fafc';
+    g.fill();
+    g.clip();
 
     // Subtle concentric arena courts
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.06)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(0, 0, 120, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, 0, 260, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, 0, 12, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.09)';
-    ctx.fill();
+    g.strokeStyle = 'rgba(15, 23, 42, 0.06)';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.arc(0, 0, 120, 0, Math.PI * 2);
+    g.stroke();
+    g.beginPath();
+    g.arc(0, 0, 260, 0, Math.PI * 2);
+    g.stroke();
+    g.beginPath();
+    g.arc(0, 0, 12, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(15, 23, 42, 0.09)';
+    g.fill();
 
     // Tinted player defense zones ("trong phạm vi mình")
     for (const edge of arena.goalEdges) {
       const theme = PLAYER_THEMES[edge.seat] ?? PLAYER_THEMES[0];
       const isSelf = edge.seat === mySeat;
-      ctx.save();
-      ctx.fillStyle = theme.soft;
-      ctx.globalAlpha = isSelf ? 1 : 0.6;
-      ctx.beginPath();
-      ctx.moveTo(edge.a.x, edge.a.y);
-      ctx.lineTo(edge.b.x, edge.b.y);
-      ctx.lineTo(edge.b.x + edge.inward.x * arena.zoneDepth, edge.b.y + edge.inward.y * arena.zoneDepth);
-      ctx.lineTo(edge.a.x + edge.inward.x * arena.zoneDepth, edge.a.y + edge.inward.y * arena.zoneDepth);
-      ctx.closePath();
-      ctx.fill();
+      g.save();
+      g.fillStyle = theme.soft;
+      g.globalAlpha = isSelf ? 1 : 0.6;
+      g.beginPath();
+      g.moveTo(edge.a.x, edge.a.y);
+      g.lineTo(edge.b.x, edge.b.y);
+      g.lineTo(edge.b.x + edge.inward.x * arena.zoneDepth, edge.b.y + edge.inward.y * arena.zoneDepth);
+      g.lineTo(edge.a.x + edge.inward.x * arena.zoneDepth, edge.a.y + edge.inward.y * arena.zoneDepth);
+      g.closePath();
+      g.fill();
 
-      // Inner defense boundary line
-      ctx.strokeStyle = theme.main;
-      ctx.globalAlpha = isSelf ? 0.52 : 0.25;
-      ctx.lineWidth = isSelf ? 4 : 2.5;
-      ctx.setLineDash([14, 10]);
-      ctx.beginPath();
-      ctx.moveTo(edge.a.x + edge.inward.x * arena.zoneDepth, edge.a.y + edge.inward.y * arena.zoneDepth);
-      ctx.lineTo(edge.b.x + edge.inward.x * arena.zoneDepth, edge.b.y + edge.inward.y * arena.zoneDepth);
-      ctx.stroke();
-      ctx.restore();
+      g.strokeStyle = theme.main;
+      g.globalAlpha = isSelf ? 0.52 : 0.25;
+      g.lineWidth = isSelf ? 4 : 2.5;
+      g.setLineDash([14, 10]);
+      g.beginPath();
+      g.moveTo(edge.a.x + edge.inward.x * arena.zoneDepth, edge.a.y + edge.inward.y * arena.zoneDepth);
+      g.lineTo(edge.b.x + edge.inward.x * arena.zoneDepth, edge.b.y + edge.inward.y * arena.zoneDepth);
+      g.stroke();
+      g.restore();
     }
-    ctx.restore();
+    g.restore();
 
     // Solid side walls (2-player rectangle)
-    ctx.save();
-    ctx.lineCap = 'round';
+    g.save();
+    g.lineCap = 'round';
     for (const wall of arena.wallEdges) {
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 14;
-      ctx.beginPath();
-      ctx.moveTo(wall.a.x, wall.a.y);
-      ctx.lineTo(wall.b.x, wall.b.y);
-      ctx.stroke();
+      g.strokeStyle = '#1e293b';
+      g.lineWidth = 14;
+      g.beginPath();
+      g.moveTo(wall.a.x, wall.a.y);
+      g.lineTo(wall.b.x, wall.b.y);
+      g.stroke();
 
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(wall.a.x, wall.a.y);
-      ctx.lineTo(wall.b.x, wall.b.y);
-      ctx.stroke();
+      g.strokeStyle = '#94a3b8';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(wall.a.x, wall.a.y);
+      g.lineTo(wall.b.x, wall.b.y);
+      g.stroke();
     }
 
-    // Color-coded goal edges + subtle "BẠN" chevron beneath local player's edge
+    // Color-coded goal edges + yellow chevron beneath local player's edge
     for (const edge of arena.goalEdges) {
       const theme = PLAYER_THEMES[edge.seat] ?? PLAYER_THEMES[0];
       const isSelf = edge.seat === mySeat;
-      ctx.strokeStyle = theme.main;
-      ctx.lineWidth = isSelf ? 16 : 11;
-      ctx.beginPath();
-      ctx.moveTo(edge.a.x, edge.a.y);
-      ctx.lineTo(edge.b.x, edge.b.y);
-      ctx.stroke();
+      g.strokeStyle = theme.main;
+      g.lineWidth = isSelf ? 16 : 11;
+      g.beginPath();
+      g.moveTo(edge.a.x, edge.a.y);
+      g.lineTo(edge.b.x, edge.b.y);
+      g.stroke();
 
-      ctx.strokeStyle = '#ffffff';
-      ctx.globalAlpha = 0.52;
-      ctx.lineWidth = 3;
-      ctx.setLineDash([16, 14]);
-      ctx.beginPath();
-      ctx.moveTo(edge.a.x, edge.a.y);
-      ctx.lineTo(edge.b.x, edge.b.y);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-      ctx.setLineDash([]);
+      g.strokeStyle = '#ffffff';
+      g.globalAlpha = 0.52;
+      g.lineWidth = 3;
+      g.setLineDash([16, 14]);
+      g.beginPath();
+      g.moveTo(edge.a.x, edge.a.y);
+      g.lineTo(edge.b.x, edge.b.y);
+      g.stroke();
+      g.globalAlpha = 1;
+      g.setLineDash([]);
 
       if (isSelf) {
         const bx = edge.mid.x + edge.normal.x * 30;
         const by = edge.mid.y + edge.normal.y * 30;
         const angle = Math.atan2(edge.inward.y, edge.inward.x);
-        ctx.save();
-        ctx.translate(bx, by);
-        ctx.rotate(angle);
-        ctx.fillStyle = '#fde047';
-        ctx.beginPath();
-        ctx.moveTo(12, 0);
-        ctx.lineTo(-9, -11);
-        ctx.lineTo(-5, 0);
-        ctx.lineTo(-9, 11);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+        g.save();
+        g.translate(bx, by);
+        g.rotate(angle);
+        g.fillStyle = '#fde047';
+        g.beginPath();
+        g.moveTo(12, 0);
+        g.lineTo(-9, -11);
+        g.lineTo(-5, 0);
+        g.lineTo(-9, 11);
+        g.closePath();
+        g.fill();
+        g.restore();
       }
     }
 
     // Rounded corner pegs (3P triangle & 4P square)
     if (arena.cornerPegs) {
       for (const v of arena.vertices) {
-        ctx.fillStyle = '#0f172a';
-        ctx.beginPath();
-        ctx.arc(v.x, v.y, CORNER_RADIUS, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#64748b';
-        ctx.beginPath();
-        ctx.arc(v.x - 4, v.y - 4, CORNER_RADIUS * 0.42, 0, Math.PI * 2);
-        ctx.fill();
+        g.fillStyle = '#0f172a';
+        g.beginPath();
+        g.arc(v.x, v.y, CORNER_RADIUS, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#64748b';
+        g.beginPath();
+        g.arc(v.x - 4, v.y - 4, CORNER_RADIUS * 0.42, 0, Math.PI * 2);
+        g.fill();
       }
     }
-    ctx.restore();
+    g.restore();
+  }
 
+  function drawPaddles(arena, paddles, mySeat) {
     // Draw player paddles — strictly fixed at player's controlled position (no recoil jump on hit)
     for (const paddle of paddles.values()) {
       const pose = getPaddleWorldPose(arena, paddle);
@@ -313,25 +333,30 @@ export function createBounceRenderer(canvas) {
     }
   }
 
-  function drawBallAndTrail(ball, nowSec) {
-    // Soft tapering color motion trail
-    if (trail.length > 1) {
+  function drawBallAndTrail(ball, nowSec, dtSec, visX, visY) {
+    // Soft time-faded color motion trail (no save/restore inside loop)
+    for (let i = trail.length - 1; i >= 0; i--) {
+      const pt = trail[i];
+      pt.age += dtSec;
+      if (pt.age >= 0.24) {
+        trail.splice(i, 1);
+      }
+    }
+    if (trail.length > 0 && !ball.waitingServe) {
       for (let i = 0; i < trail.length; i++) {
         const pt = trail[i];
-        const t = (i + 1) / trail.length;
+        const t = Math.max(0, 1 - pt.age / 0.24);
         const theme = PLAYER_THEMES[pt.colorSeat] ?? PLAYER_THEMES[0];
-        ctx.save();
-        ctx.fillStyle = `rgba(${theme.trail}, ${(t * 0.42).toFixed(3)})`;
+        ctx.fillStyle = `rgba(${theme.trail}, ${(t * 0.36).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, BALL_RADIUS * (0.28 + 0.68 * t), 0, Math.PI * 2);
+        ctx.arc(pt.x, pt.y, BALL_RADIUS * (0.28 + 0.66 * t), 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
       }
     }
 
     const theme = PLAYER_THEMES[ball.colorSeat] ?? PLAYER_THEMES[0];
     ctx.save();
-    ctx.translate(ball.x, ball.y);
+    ctx.translate(visX, visY);
 
     // Waiting-to-serve beacon ring
     if (ball.waitingServe) {
@@ -435,9 +460,9 @@ export function createBounceRenderer(canvas) {
     }
   }
 
-  function render({ arena, paddles, ball, mySeat, dtSec, nowSec }) {
+  function render({ arena, paddles, ball, mySeat, dtSec, nowSec, visX = ball.x, visY = ball.y }) {
     if (!ctx) return;
-    resize();
+    if (!canvas.width) resize();
     const camAngle = mySeat !== null && mySeat !== undefined
       ? getGoalEdge(arena, mySeat).cameraAngle
       : 0;
@@ -448,13 +473,19 @@ export function createBounceRenderer(canvas) {
     const sx = shake && !reducedMotion.matches ? (Math.random() - 0.5) * shake : 0;
     const sy = shake && !reducedMotion.matches ? (Math.random() - 0.5) * shake : 0;
 
-    const px = cssSize * dpr;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, px, px);
-
-    // Tight per-shape fit so 2P/3P/4P fill phone screens generously without clipping
+    const px = canvas.width;
     const span = arena.capacity === 2 ? WORLD_HALF * 1.98 : arena.capacity === 3 ? WORLD_HALF * 2.12 : WORLD_HALF * 1.94;
     const scale = px / span;
+    const nextKey = `${arena.capacity}:${mySeat ?? 'spec'}:${px}`;
+    if (!staticCanvas || staticKey !== nextKey) {
+      staticKey = nextKey;
+      buildStaticArena(arena, mySeat, px, scale, camAngle);
+    }
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, px, px);
+    ctx.drawImage(staticCanvas, sx * dpr, sy * dpr);
+
     ctx.save();
     ctx.translate(px / 2 + sx * dpr, px / 2 + sy * dpr);
     ctx.scale(scale, scale);
@@ -464,8 +495,8 @@ export function createBounceRenderer(canvas) {
       ctx.translate(0, 42);
     }
 
-    drawArena(arena, paddles, mySeat);
-    drawBallAndTrail(ball, nowSec);
+    drawPaddles(arena, paddles, mySeat);
+    drawBallAndTrail(ball, nowSec, dtSec, visX, visY);
     drawEffects(dtSec, camAngle);
 
     ctx.restore();
@@ -478,6 +509,7 @@ export function createBounceRenderer(canvas) {
     addHitFx,
     addWallFx,
     addGoalFireworks,
+    clearTrail,
     clearFx,
   };
 }

@@ -17,6 +17,9 @@ import {
   GRID_SIZE,
   HP_GIFT_INTERVAL_MS,
   MAX_HP,
+  MAZE_LAYOUTS,
+  MAZE_THEME_IDS,
+  pickMazePreset,
   pickRandomGift,
   RAPID_FIRE_INTERVAL_MS,
   resolveCircleMazeWalls,
@@ -62,16 +65,38 @@ function isFullyConnected(maze) {
   return count === n * n && seen[0][n - 1] && seen[n - 1][0] && seen[n - 1][n - 1];
 }
 
-test('generateMaze is deterministic and connects all 4 corners', () => {
-  const a = generateMaze(42);
-  const b = generateMaze(42);
-  const c = generateMaze(999);
+test('all 5 maze layouts are deterministic, distinct, and 100% connected across 5 festive themes', () => {
+  assert.equal(MAZE_LAYOUTS.length, 5);
+  assert.deepEqual(MAZE_THEME_IDS, ['tet', 'noel', 'halloween', 'trung-thu', 'le-hoi']);
 
-  assert.deepEqual(a.hWalls, b.hWalls);
-  assert.deepEqual(a.vWalls, b.vWalls);
-  assert.notDeepEqual(a.hWalls, c.hWalls);
-  assert.equal(isFullyConnected(a), true);
-  assert.equal(isFullyConnected(c), true);
+  const seenThemes = new Set();
+  const seenLayouts = new Set();
+  for (let seed = 1; seed <= 60; seed++) {
+    const preset = pickMazePreset(seed * 37);
+    seenThemes.add(preset.themeId);
+    seenLayouts.add(preset.layoutId);
+  }
+  assert.equal(seenThemes.size, 5, 'all 5 festive themes should be reachable from seeds');
+  assert.equal(seenLayouts.size, 5, 'all 5 maze layouts should be reachable from seeds');
+
+  const wallSigs = new Set();
+  for (const layout of MAZE_LAYOUTS) {
+    const m1 = generateMaze(42, layout.id);
+    const m2 = generateMaze(42, layout.id);
+    assert.deepEqual(m1.hWalls, m2.hWalls);
+    assert.deepEqual(m1.vWalls, m2.vWalls);
+    assert.equal(m1.layoutId, layout.id);
+    assert.equal(isFullyConnected(m1), true, `layout ${layout.id} must be 100% connected`);
+    wallSigs.add(JSON.stringify(m1.hWalls));
+  }
+  assert.equal(wallSigs.size, 5, 'each of the 5 layouts must generate a genuinely distinct maze');
+
+  // Verify multiple random seeds across every layout stay connected
+  for (const layout of MAZE_LAYOUTS) {
+    for (const seed of [7, 101, 555, 2027, 99999]) {
+      assert.equal(isFullyConnected(generateMaze(seed, layout.id)), true, `seed ${seed} / ${layout.id}`);
+    }
+  }
 });
 
 test('tank wall collision clamps safely inside outer maze boundaries', () => {

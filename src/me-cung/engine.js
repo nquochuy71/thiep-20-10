@@ -92,30 +92,40 @@ export function createSeededRng(seed) {
   };
 }
 
-/**
- * Generate a connected braided 9x9 maze:
- * - Guaranteed path between all 4 corners via randomized DFS spanning tree
- * - ~42% of remaining interior walls opened for fun loops, flanking & ricochet lines
- * - Wall segments returned as AABBs { x1, y1, x2, y2 } for fast exact circle collision
- */
-export function generateMaze(seed = 1) {
-  const rng = createSeededRng(seed);
-  const n = GRID_SIZE;
-  // hWalls[r][c] = horizontal wall between (r-1, c) and (r, c), r in [0..n], c in [0..n-1]
-  const hWalls = Array.from({ length: n + 1 }, () => Array(n).fill(true));
-  // vWalls[r][c] = vertical wall between (r, c-1) and (r, c), r in [0..n-1], c in [0..n]
-  const vWalls = Array.from({ length: n }, () => Array(n + 1).fill(true));
+export const MAZE_LAYOUTS = [
+  { id: 'classic', name: 'Mê cung cổ điển' },
+  { id: 'courtyard', name: 'Quảng trường trung tâm' },
+  { id: 'rings', name: 'Vòng thành đồng tâm' },
+  { id: 'pillars', name: 'Cột trụ đối xứng' },
+  { id: 'crossroads', name: 'Ngã tư pháo đài' },
+];
 
+export const MAZE_THEME_IDS = ['tet', 'noel', 'halloween', 'trung-thu', 'le-hoi'];
+
+/**
+ * Deterministically select both a maze layout and a festive decoration theme
+ * from mazeSeed so all 2–4 players see the exact same arena with zero SQL changes.
+ */
+export function pickMazePreset(seed = 1) {
+  const s = (seed >>> 0) || 1;
+  const layoutIdx = s % MAZE_LAYOUTS.length;
+  // Use a separate mixed hash so theme and layout combine freely across matches
+  const mixed = Math.imul(s ^ (s >>> 13), 0x45d9f3b) >>> 0;
+  const themeIdx = mixed % MAZE_THEME_IDS.length;
+  return {
+    layoutId: MAZE_LAYOUTS[layoutIdx].id,
+    layoutName: MAZE_LAYOUTS[layoutIdx].name,
+    themeId: MAZE_THEME_IDS[themeIdx],
+  };
+}
+
+function buildDfsBase(n, rng) {
+  const hWalls = Array.from({ length: n + 1 }, () => Array(n).fill(true));
+  const vWalls = Array.from({ length: n }, () => Array(n + 1).fill(true));
   const visited = Array.from({ length: n }, () => Array(n).fill(false));
   const stack = [[0, 0]];
   visited[0][0] = true;
-
-  const dirs = [
-    [-1, 0],
-    [1, 0],
-    [0, -1],
-    [0, 1],
-  ];
+  const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 
   while (stack.length > 0) {
     const [r, c] = stack[stack.length - 1];
@@ -139,18 +149,153 @@ export function generateMaze(seed = 1) {
     visited[nr][nc] = true;
     stack.push([nr, nc]);
   }
+  return { hWalls, vWalls };
+}
 
-  // Braid the maze: remove ~42% of interior walls for smooth dodging & ricochet angles
+function openInteriorWallsRandomly(hWalls, vWalls, n, rng, chance) {
   for (let r = 1; r < n; r++) {
     for (let c = 0; c < n; c++) {
-      if (hWalls[r][c] && rng() < 0.42) hWalls[r][c] = false;
+      if (hWalls[r][c] && rng() < chance) hWalls[r][c] = false;
     }
   }
   for (let r = 0; r < n; r++) {
     for (let c = 1; c < n; c++) {
-      if (vWalls[r][c] && rng() < 0.42) vWalls[r][c] = false;
+      if (vWalls[r][c] && rng() < chance) vWalls[r][c] = false;
     }
   }
+}
+
+/**
+ * Guarantee 100% reachability across all 9x9 cells using BFS flood-fill,
+ * opening a bordering interior wall whenever an isolated pocket exists.
+ */
+function ensureFullConnectivity(hWalls, vWalls, n, rng) {
+  const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  for (let guard = 0; guard < n * n; guard++) {
+    const seen = Array.from({ length: n }, () => Array(n).fill(false));
+    const q = [[0, 0]];
+    seen[0][0] = true;
+    let count = 0;
+    while (q.length > 0) {
+      const [r, c] = q.shift();
+      count += 1;
+      if (r > 0 && !hWalls[r][c] && !seen[r - 1][c]) { seen[r - 1][c] = true; q.push([r - 1, c]); }
+      if (r < n - 1 && !hWalls[r + 1][c] && !seen[r + 1][c]) { seen[r + 1][c] = true; q.push([r + 1, c]); }
+      if (c > 0 && !vWalls[r][c] && !seen[r][c - 1]) { seen[r][c - 1] = true; q.push([r, c - 1]); }
+      if (c < n - 1 && !vWalls[r][c + 1] && !seen[r][c + 1]) { seen[r][c + 1] = true; q.push([r, c + 1]); }
+    }
+    if (count === n * n) break;
+
+    const frontiers = [];
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (!seen[r][c]) continue;
+        for (const [dr, dc] of dirs) {
+          const nr = r + dr;
+          const nc = c + dc;
+          if (nr >= 0 && nr < n && nc >= 0 && nc < n && !seen[nr][nc]) {
+            frontiers.push([r, c, dr, dc]);
+          }
+        }
+      }
+    }
+    if (!frontiers.length) break;
+    const [r, c, dr, dc] = frontiers[Math.floor(rng() * frontiers.length)];
+    if (dr === -1) hWalls[r][c] = false;
+    else if (dr === 1) hWalls[r + 1][c] = false;
+    else if (dc === -1) vWalls[r][c] = false;
+    else if (dc === 1) vWalls[r][c + 1] = false;
+  }
+}
+
+/**
+ * Generate one of 5 distinct connected 9x9 maze topologies deterministically from seed.
+ * Wall segments returned as AABBs { x1, y1, x2, y2, axis } for exact circle collision.
+ */
+export function generateMaze(seed = 1, forcedLayoutId = null) {
+  const rng = createSeededRng(seed);
+  const preset = pickMazePreset(seed);
+  const layoutMeta = MAZE_LAYOUTS.find((l) => l.id === forcedLayoutId) ?? MAZE_LAYOUTS.find((l) => l.id === preset.layoutId) ?? MAZE_LAYOUTS[0];
+  const n = GRID_SIZE;
+
+  let hWalls;
+  let vWalls;
+
+  if (layoutMeta.id === 'courtyard') {
+    ({ hWalls, vWalls } = buildDfsBase(n, rng));
+    openInteriorWallsRandomly(hWalls, vWalls, n, rng, 0.36);
+    // Open wide 3x3 central battle plaza (rows 3..5, cols 3..5)
+    for (let r = 3; r <= 5; r++) {
+      for (let c = 3; c <= 5; c++) {
+        if (r > 3) hWalls[r][c] = false;
+        if (c > 3) vWalls[r][c] = false;
+      }
+    }
+    // Guarantee clean gates entering all 4 sides of plaza
+    hWalls[3][4] = false;
+    hWalls[6][4] = false;
+    vWalls[4][3] = false;
+    vWalls[4][6] = false;
+  } else if (layoutMeta.id === 'rings') {
+    // Open floor with 2 concentric fortress rings + randomized breach gates
+    hWalls = Array.from({ length: n + 1 }, (_, r) => Array(n).fill(r === 0 || r === n));
+    vWalls = Array.from({ length: n }, () => Array.from({ length: n + 1 }, (_, c) => c === 0 || c === n));
+    for (let i = 1; i <= 7; i++) {
+      hWalls[1][i] = true; hWalls[8][i] = true;
+      vWalls[i][1] = true; vWalls[i][8] = true;
+    }
+    for (let i = 2; i <= 6; i++) {
+      hWalls[2][i] = rng() < 0.72; hWalls[7][i] = rng() < 0.72;
+      vWalls[i][2] = rng() < 0.72; vWalls[i][7] = rng() < 0.72;
+    }
+    for (let i = 3; i <= 5; i++) {
+      hWalls[3][i] = rng() < 0.78; hWalls[6][i] = rng() < 0.78;
+      vWalls[i][3] = rng() < 0.78; vWalls[i][6] = rng() < 0.78;
+    }
+    // Always open at least 2 random gates per side of outer ring
+    for (const edge of [1, 8]) {
+      hWalls[edge][1 + Math.floor(rng() * 3)] = false;
+      hWalls[edge][5 + Math.floor(rng() * 3)] = false;
+      vWalls[1 + Math.floor(rng() * 3)][edge] = false;
+      vWalls[5 + Math.floor(rng() * 3)][edge] = false;
+    }
+  } else if (layoutMeta.id === 'pillars') {
+    // Open arena with symmetric pillar baffles & flanking lanes for crisp ricochet shots
+    hWalls = Array.from({ length: n + 1 }, (_, r) => Array(n).fill(r === 0 || r === n));
+    vWalls = Array.from({ length: n }, () => Array.from({ length: n + 1 }, (_, c) => c === 0 || c === n));
+    const blocks = [[1, 1], [1, 4], [1, 7], [4, 1], [4, 4], [4, 7], [7, 1], [7, 4], [7, 7]];
+    for (const [br, bc] of blocks) {
+      const mode = Math.floor(rng() * 4);
+      if (mode === 0) { hWalls[br][bc] = true; vWalls[br][bc] = true; }
+      else if (mode === 1) { hWalls[br + 1][bc] = true; vWalls[br][bc + 1] = true; }
+      else if (mode === 2) { hWalls[br][bc] = true; hWalls[br + 1][bc] = rng() < 0.45; }
+      else { vWalls[br][bc] = true; vWalls[br][bc + 1] = rng() < 0.45; }
+    }
+    // Add subtle diagonal accent walls halfway between pillars
+    for (const [r, c] of [[2, 3], [2, 6], [6, 3], [6, 6]]) {
+      if (rng() < 0.65) hWalls[r][c] = true;
+      else vWalls[r][c] = true;
+    }
+  } else if (layoutMeta.id === 'crossroads') {
+    // Grand open cross avenues (row 4 & col 4) connecting 4 distinct corner mini-mazes
+    ({ hWalls, vWalls } = buildDfsBase(n, rng));
+    openInteriorWallsRandomly(hWalls, vWalls, n, rng, 0.34);
+    for (let i = 0; i < n; i++) {
+      hWalls[4][i] = false;
+      hWalls[5][i] = false;
+      vWalls[i][4] = false;
+      vWalls[i][5] = false;
+    }
+    // Add tactical shield divider at outer avenue tips only randomly
+    if (rng() < 0.6) hWalls[4][0] = true;
+    if (rng() < 0.6) hWalls[5][n - 1] = true;
+  } else {
+    // Classic winding braided DFS maze
+    ({ hWalls, vWalls } = buildDfsBase(n, rng));
+    openInteriorWallsRandomly(hWalls, vWalls, n, rng, 0.38);
+  }
+
+  ensureFullConnectivity(hWalls, vWalls, n, rng);
 
   // Build exact AABB wall boxes
   const walls = [];
@@ -181,7 +326,16 @@ export function generateMaze(seed = 1) {
     }
   }
 
-  return { seed, size: n, hWalls, vWalls, walls };
+  return {
+    seed,
+    size: n,
+    layoutId: layoutMeta.id,
+    layoutName: layoutMeta.name,
+    themeId: preset.themeId,
+    hWalls,
+    vWalls,
+    walls,
+  };
 }
 
 export function getSpawnForSeat(seat, capacity = 4) {

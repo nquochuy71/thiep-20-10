@@ -3,17 +3,14 @@ import {
   ARENA_SIZE,
   BARREL_LENGTH,
   BULLET_RADIUS,
-  CELL_SIZE,
   getFireIntervalMs,
-  getSpawnForSeat,
   GIFT_RADIUS,
   giftMeta,
-  GRID_SIZE,
   MAX_HP,
   PLAYER_THEMES,
   TANK_RADIUS,
-  WALL_HALF,
 } from './engine.js';
+import { drawMazeThemeStatic, drawThemeAmbient, mazeThemeById } from './themes.js';
 
 const FONT_STACK = '"Be Vietnam Pro", system-ui, -apple-system, sans-serif';
 
@@ -25,6 +22,7 @@ export function createMazeRenderer(canvas) {
   let dpr = 1;
   let cachedMazeSeed = null;
   let cachedCapacity = null;
+  let cachedThemeId = null;
   let staticLayer = null;
 
   const particles = [];
@@ -43,86 +41,12 @@ export function createMazeRenderer(canvas) {
     canvas.height = Math.round(cssSize * dpr);
   }
 
-  function buildStaticMaze(maze, capacity) {
+  function buildStaticMaze(maze, capacity, theme) {
     staticLayer = document.createElement('canvas');
     staticLayer.width = ARENA_SIZE;
     staticLayer.height = ARENA_SIZE;
     const g = staticLayer.getContext('2d');
-
-    // Checkerboard stone-slate floor for clear spatial orientation
-    for (let r = 0; r < GRID_SIZE; r++) {
-      for (let c = 0; c < GRID_SIZE; c++) {
-        g.fillStyle = (r + c) % 2 === 0 ? '#f4f6fa' : '#e9eef5';
-        g.fillRect(c * CELL_SIZE, r * CELL_SIZE, CELL_SIZE, CELL_SIZE);
-      }
-    }
-
-    // Subtle tile mortar crosshairs
-    g.strokeStyle = 'rgba(100, 116, 139, 0.14)';
-    g.lineWidth = 1.5;
-    for (let i = 1; i < GRID_SIZE; i++) {
-      const pos = i * CELL_SIZE;
-      g.beginPath();
-      g.moveTo(pos, 0);
-      g.lineTo(pos, ARENA_SIZE);
-      g.stroke();
-      g.beginPath();
-      g.moveTo(0, pos);
-      g.lineTo(ARENA_SIZE, pos);
-      g.stroke();
-    }
-
-    // Spawn corner pads
-    for (let seat = 0; seat < capacity; seat++) {
-      const sp = getSpawnForSeat(seat, capacity);
-      const theme = PLAYER_THEMES[seat] ?? PLAYER_THEMES[0];
-      g.save();
-      g.fillStyle = theme.pad;
-      g.beginPath();
-      g.arc(sp.x, sp.y, 35, 0, Math.PI * 2);
-      g.fill();
-      g.strokeStyle = theme.hull;
-      g.globalAlpha = 0.28;
-      g.lineWidth = 2.5;
-      g.setLineDash([7, 6]);
-      g.beginPath();
-      g.arc(sp.x, sp.y, 35, 0, Math.PI * 2);
-      g.stroke();
-      g.restore();
-    }
-
-    if (!maze) return;
-
-    // Ground drop shadow under walls
-    g.fillStyle = 'rgba(15, 23, 42, 0.16)';
-    for (const w of maze.walls) {
-      g.fillRect(w.x1 + 3, w.y1 + 5, w.x2 - w.x1, w.y2 - w.y1);
-    }
-
-    // Crisp beveled dark-slate maze walls
-    for (const w of maze.walls) {
-      g.fillStyle = '#1e293b';
-      g.fillRect(w.x1, w.y1, w.x2 - w.x1, w.y2 - w.y1);
-      g.fillStyle = '#334155';
-      if (w.axis === 'h') {
-        g.fillRect(w.x1 + 1, w.y1 + 1, Math.max(0, w.x2 - w.x1 - 2), Math.max(2, WALL_HALF * 0.7));
-      } else {
-        g.fillRect(w.x1 + 1, w.y1 + 1, Math.max(2, WALL_HALF * 0.7), Math.max(0, w.y2 - w.y1 - 2));
-      }
-    }
-
-    // Round rivet joints at corners for clean intersections
-    g.fillStyle = '#0f172a';
-    for (let r = 0; r <= GRID_SIZE; r++) {
-      for (let c = 0; c <= GRID_SIZE; c++) {
-        const hasH = (c > 0 && maze.hWalls[r][c - 1]) || (c < GRID_SIZE && maze.hWalls[r][c]);
-        const hasV = (r > 0 && maze.vWalls[r - 1][c]) || (r < GRID_SIZE && maze.vWalls[r][c]);
-        if (!hasH && !hasV) continue;
-        g.beginPath();
-        g.arc(c * CELL_SIZE, r * CELL_SIZE, WALL_HALF + 0.6, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
+    drawMazeThemeStatic(g, maze, capacity, theme);
   }
 
   function addSpark(x, y, color, text = '', size = 1) {
@@ -474,14 +398,16 @@ export function createMazeRenderer(canvas) {
     ctx.restore();
   }
 
-  function render({ maze, players, capacity, tanks, bullets, gifts, mySeat, dtSec, nowSec, simNowMs }) {
+  function render({ maze, players, capacity, tanks, bullets, gifts, mySeat, dtSec, nowSec, simNowMs, themeId = null }) {
     if (!ctx) return;
     resize();
 
-    if (!staticLayer || cachedMazeSeed !== maze?.seed || cachedCapacity !== capacity) {
+    const activeTheme = mazeThemeById(themeId ?? maze?.themeId);
+    if (!staticLayer || cachedMazeSeed !== maze?.seed || cachedCapacity !== capacity || cachedThemeId !== activeTheme.id) {
       cachedMazeSeed = maze?.seed ?? null;
       cachedCapacity = capacity;
-      buildStaticMaze(maze, capacity);
+      cachedThemeId = activeTheme.id;
+      buildStaticMaze(maze, capacity, activeTheme);
     }
 
     // Decay recoil & hit flashes
@@ -587,6 +513,9 @@ export function createMazeRenderer(canvas) {
       ctx.fillText(fl.text, fl.x, fl.y - p * 34);
       ctx.restore();
     }
+
+    // Lightweight festive ambient layer (snow, petals, fireflies, embers, confetti)
+    drawThemeAmbient(ctx, activeTheme, nowSec, reducedMotion);
 
     ctx.restore();
   }
