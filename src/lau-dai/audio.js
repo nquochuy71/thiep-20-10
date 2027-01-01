@@ -57,14 +57,22 @@ export function createCastleAudio() {
       tone('sine', 523.25, 659.25, 0.1, 0.09, 0.06);
     },
     playPlace: () => tone('triangle', 190, 120, 0.07, 0.09),
-    playShoot: () => tone('triangle', 240, 540, 0.09, 0.12),
-    playWall: () => tone('sine', 210, 130, 0.055, 0.065),
+    playShoot: (power = 0.7) => {
+      const p = Math.max(0.2, Math.min(1, power));
+      tone('triangle', 200 + p * 80, 440 + p * 190, 0.085, 0.1 + p * 0.03);
+    },
+    playBounce: (intensity = 0.6) => {
+      const k = Math.max(0.25, Math.min(1, intensity));
+      tone('sine', 150 + k * 70, 90, 0.045, 0.045 * k);
+    },
+    playWall: () => tone('sine', 230, 140, 0.055, 0.07),
     playCrack: () => {
       const now = performance.now();
       if (now - lastCrackMs < 70) return;
       lastCrackMs = now;
       tone('square', 220, 110, 0.07, 0.06);
     },
+    playTick: (go = false) => tone('sine', go ? 880 : 587, go ? 1175 : 587, go ? 0.22 : 0.09, go ? 0.12 : 0.08),
     playBreak: () => {
       tone('sawtooth', 190, 62, 0.16, 0.095);
       tone('triangle', 420, 140, 0.1, 0.06, 0.02);

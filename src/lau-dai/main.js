@@ -27,10 +27,13 @@ import {
   BUILD_MS,
   checkBattleWinner,
   clampAndSeparateBrick,
+  clampAndSeparateObstacle,
   countAliveBricksBySeat,
+  COUNTDOWN_MS,
   createCastleArena,
   createTruckState,
   findGrabbableBrick,
+  FIXED_DT,
   GATHER_MS,
   generateCenterPile,
   generateYardObstacles,
@@ -42,9 +45,11 @@ import {
   lerpAngle,
   MAX_PULL,
   OBSTACLE_HIT_RADIUS,
+  PELLET_TTL_MS,
   PLAYER_THEMES,
   screenInputToWorld,
   SHOT_COOLDOWN_MS,
+  SLING_HEIGHT,
   stepPellets,
   stepTruck,
   worldToZoneLocal,
@@ -93,21 +98,31 @@ let finishTimer = null;
 let finishSubmittedForRound = null;
 let rafId = null;
 let lastFrameMs = 0;
+let physAccum = 0;
 let lastTruckSendMs = 0;
+let lastTruckSent = { x: NaN, y: NaN, a: NaN, c: null };
 let lastStageSyncMs = 0;
 let lastPelletSyncMs = 0;
+let pelletSyncSeq = 0;
+let lastRecvSyncSeq = 0;
 let lastTimerStr = '';
 let lastScoreSig = '';
+let lastGrabSig = '';
 let activeRoundKey = '';
+let cachedCanvasRect = null;
+let cachedJoyRect = null;
 
 // Match simulation state
-let stage = 'gather'; // 'gather' | 'build' | 'battle'
+let stage = 'gather'; // 'gather' | 'build' | 'countdown' | 'battle'
 let stageDeadlineMs = 0;
+let lastCountdownShown = '';
 let pileBricks = [];
 const trucks = new Map(); // seat -> truck
 let castleBricks = []; // { id, seat, u, d, hp }
 let obstacles = []; // destructible countryside cover props per yard
 let pellets = [];
+const seenPelletIds = new Set(); // deduplicates predicted/broadcast shots
+const lastShotBySeat = new Map(); // host per-seat cooldown guard against burst double-shots
 const gatheredBySeat = new Map();
 const trayBySeat = new Map();
 const brokenBySeat = new Map();
@@ -118,7 +133,7 @@ let grabTargetId = null;
 let lastShotAtMs = 0;
 let hasFiredOnce = false;
 let battleOverLocal = false;
-let battleViewMode = 'auto'; // 'auto' (FP while pulling!) | 'top' | 'fp'
+let battleViewMode = 'top'; // 'top' (rock-steady overview) | 'fp' (first-person) | 'auto' (FP while pulling)
 
 // Inputs
 const keys = new Set();
@@ -127,9 +142,10 @@ let joyPointerId = null;
 let joyOrigin = null;
 let joyVec = { x: 0, y: 0 };
 
-// Build drag state
+// Build drag state (supports dragging BOTH own bricks AND own obstacles!)
 let dragPointerId = null;
 let dragBrickId = null;
+let dragObstacleId = null;
 let dragMoved = false;
 let dragStartW = null;
 
@@ -208,11 +224,19 @@ function setActionBusy(op, isBusy) {
 function resetMatchState(nowMs = performance.now()) {
   stage = 'gather';
   stageDeadlineMs = nowMs + GATHER_MS;
+  lastCountdownShown = '';
+  physAccum = 0;
+  lastTruckSent = { x: NaN, y: NaN, a: NaN, c: null };
+  pelletSyncSeq = 0;
+  lastRecvSyncSeq = 0;
+  lastGrabSig = '';
   pileBricks = [];
   trucks.clear();
   castleBricks = [];
   obstacles = [];
   pellets = [];
+  seenPelletIds.clear();
+  lastShotBySeat.clear();
   gatheredBySeat.clear();
   trayBySeat.clear();
   brokenBySeat.clear();
@@ -225,6 +249,7 @@ function resetMatchState(nowMs = performance.now()) {
   lastTimerStr = '';
   lastScoreSig = '';
   dragBrickId = null;
+  dragObstacleId = null;
   dragPointerId = null;
   aim.active = false;
   renderer.clearFx();
@@ -253,11 +278,18 @@ function syncStageUi() {
     : 0;
 
   $('phaseBadge').textContent =
-    stage === 'gather' ? 'Lấy gạch' : stage === 'build' ? 'Xếp gạch' : 'Bắn ná';
+    stage === 'gather'
+      ? 'Lấy gạch'
+      : stage === 'build'
+        ? 'Xếp gạch'
+        : stage === 'countdown'
+          ? 'Chuẩn bị!'
+          : 'Bắn ná';
   $('gatherDeck').hidden = !(stage === 'gather' && isPlayer);
   $('buildDeck').hidden = !(stage === 'build' && isPlayer);
-  $('battleDeck').hidden = stage !== 'battle';
-  $('stageTimer').hidden = stage === 'battle';
+  $('battleDeck').hidden = stage !== 'battle' && stage !== 'countdown';
+  $('stageTimer').hidden = stage === 'battle' || stage === 'countdown';
+  $('countdownOverlay').hidden = stage !== 'countdown';
   $('elimBanner').hidden = !(stage === 'battle' && isPlayer && myBricksAlive === 0);
 
   if (stage === 'build' && isPlayer) {
@@ -530,21 +562,36 @@ function enterBuildStage(nowMs) {
   resetJoystick();
   syncStageUi();
   renderScoreboard(true);
-  showMessage('Hết 1 phút lấy gạch! Bạn có 1 phút để xếp sau vật cản.');
+  showMessage('Hết 1p30s lấy gạch! Bạn có 30s để xếp gạch & vật cản.');
+}
+
+function enterCountdownStage(nowMs) {
+  if (stage === 'countdown' || stage === 'battle') return;
+  for (const p of room.players) {
+    autoFillUnplacedForSeat(p.seat);
+  }
+  stage = 'countdown';
+  stageDeadlineMs = nowMs + COUNTDOWN_MS;
+  lastCountdownShown = '';
+  dragBrickId = null;
+  dragObstacleId = null;
+  dragPointerId = null;
+  syncStageUi();
+  renderScoreboard(true);
 }
 
 function enterBattleStage() {
   if (stage === 'battle') return;
-  // Auto-place any remaining unplaced bricks for every seat so nothing is wasted
   for (const p of room.players) {
     autoFillUnplacedForSeat(p.seat);
   }
   stage = 'battle';
   dragBrickId = null;
+  dragObstacleId = null;
   dragPointerId = null;
   syncStageUi();
   renderScoreboard(true);
-  showMessage('Trận chiến bắt đầu! Kéo ná phá gạch đối thủ!');
+  showMessage('Bắn ná phá gạch đối thủ!');
 }
 
 function connectGameChannel() {
@@ -572,8 +619,13 @@ function connectGameChannel() {
           trayBySeat.set(p.seat, Math.max(0, (gatheredBySeat.get(p.seat) ?? 0) - placedCount));
         }
         enterBuildStage(nowMs);
+      } else if (payload?.stage === 'countdown' && stage !== 'countdown' && stage !== 'battle') {
+        if (Array.isArray(payload.bricks)) castleBricks = payload.bricks;
+        if (Array.isArray(payload.obs)) obstacles = payload.obs;
+        enterCountdownStage(nowMs);
       } else if (payload?.stage === 'battle' && stage !== 'battle') {
         if (Array.isArray(payload.bricks)) castleBricks = payload.bricks;
+        if (Array.isArray(payload.obs)) obstacles = payload.obs;
         enterBattleStage();
       }
       if (Number.isFinite(payload?.remMs) && payload.stage !== 'battle') {
@@ -623,17 +675,26 @@ function connectGameChannel() {
       trayBySeat.set(seat, Math.max(0, (gatheredBySeat.get(seat) ?? 0) - payload.bricks.length));
       renderScoreboard();
     })
+    .on('broadcast', { event: 'obstacles' }, ({ payload }) => {
+      if (!room || room.id !== targetId) return;
+      const seat = Number(payload?.seat);
+      if (seat === room.me || !Array.isArray(payload?.items)) return;
+      obstacles = [...obstacles.filter((o) => o.seat !== seat), ...payload.items];
+    })
     .on('broadcast', { event: 'build_done' }, ({ payload }) => {
       if (!room || room.id !== targetId) return;
       const seat = Number(payload?.seat);
       if (Array.isArray(payload?.bricks)) {
         castleBricks = [...castleBricks.filter((b) => b.seat !== seat), ...payload.bricks];
       }
+      if (Array.isArray(payload?.obs)) {
+        obstacles = [...obstacles.filter((o) => o.seat !== seat), ...payload.obs];
+      }
       buildReadySeats.add(seat);
       renderScoreboard();
       if (room.isHost && stage === 'build' && buildReadySeats.size >= room.players.length) {
-        enterBattleStage();
-        broadcastStage('battle');
+        enterCountdownStage(performance.now());
+        broadcastStage('countdown');
       }
     })
     .on('broadcast', { event: 'shoot' }, ({ payload }) => {
@@ -642,36 +703,104 @@ function connectGameChannel() {
       if (!Number.isInteger(seat)) return;
       const myAlive = countAliveBricksBySeat(castleBricks, room.capacity).get(seat) ?? 0;
       if (myAlive <= 0) return;
-      const pellet = launchPellet(arena, seat, Number(payload.px), Number(payload.py), ++pelletSeq, performance.now());
+
+      const now = performance.now();
+      const pid = typeof payload?.id === 'string' && payload.id.length <= 24
+        ? payload.id
+        : `s-${seat}-${++pelletSeq}`;
+
+      // Strict per-seat cooldown & ID dedup: completely prevents lag-burst double shots!
+      if (seenPelletIds.has(pid)) return;
+      const prevShotMs = lastShotBySeat.get(seat) ?? -Infinity;
+      if (now - prevShotMs < SHOT_COOLDOWN_MS * 0.82) return;
+
+      const pellet = launchPellet(arena, seat, Number(payload.px), Number(payload.py), pid, now);
       if (pellet) {
+        rememberPelletId(pellet.id);
+        lastShotBySeat.set(seat, now);
         pellets.push(pellet);
-        audio.playShoot();
-        sendBroadcast('pellet_add', { id: pellet.id, seat: pellet.seat, x: pellet.x, y: pellet.y, vx: pellet.vx, vy: pellet.vy });
+        const power = Math.min(1, Math.hypot(Number(payload.px), Number(payload.py)) / MAX_PULL);
+        audio.playShoot(power);
+        renderer.triggerSlingRecoil(seat);
+        sendBroadcast('pellet_add', {
+          id: pellet.id,
+          seat: pellet.seat,
+          x: Math.round(pellet.x * 10) / 10,
+          y: Math.round(pellet.y * 10) / 10,
+          z: Math.round(pellet.z * 10) / 10,
+          vx: Math.round(pellet.vx * 10) / 10,
+          vy: Math.round(pellet.vy * 10) / 10,
+          vz: Math.round(pellet.vz * 10) / 10,
+          t: Date.now(),
+        });
       }
     })
     .on('broadcast', { event: 'pellet_add' }, ({ payload }) => {
       if (!room || room.id !== targetId || stage !== 'battle' || room.isHost) return;
+      if (!payload?.id) return;
+      const now = performance.now();
+
+      // Deduplicate: if we already predicted this exact shot locally, gently reconcile & NEVER double-spawn!
+      const existing = pellets.find((p) => p.id === payload.id);
+      if (existing) {
+        const dx = (Number(payload.x) || existing.x) - existing.x;
+        const dy = (Number(payload.y) || existing.y) - existing.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 14 && dist < 140) {
+          existing.errX = (existing.errX || 0) - dx * 0.45;
+          existing.errY = (existing.errY || 0) - dy * 0.45;
+          existing.x += dx * 0.45;
+          existing.y += dy * 0.45;
+        }
+        return;
+      }
+      if (seenPelletIds.has(payload.id)) return;
+      rememberPelletId(payload.id);
+
+      const x = Number(payload.x) || 0;
+      const y = Number(payload.y) || 0;
+      const z = Number.isFinite(payload.z) ? Number(payload.z) : SLING_HEIGHT;
+      const vx = Number(payload.vx) || 0;
+      const vy = Number(payload.vy) || 0;
+      const vz = Number.isFinite(payload.vz) ? Number(payload.vz) : 220;
       pellets.push({
         id: payload.id,
         seat: payload.seat,
-        x: payload.x,
-        y: payload.y,
-        vx: payload.vx,
-        vy: payload.vy,
-        expiresAtMs: performance.now() + 2800,
+        x,
+        y,
+        z,
+        vx,
+        vy,
+        vz,
+        rot: Math.atan2(vy, vx),
+        spin: (vx >= 0 ? 1 : -1) * 14,
+        bounces: 0,
+        spawnedAtMs: now,
+        expiresAtMs: now + PELLET_TTL_MS,
+        errX: 0,
+        errY: 0,
+        trail: [{ x, y, z }],
       });
-      audio.playShoot();
+      renderer.triggerSlingRecoil(payload.seat);
+      audio.playShoot(0.75);
     })
     .on('broadcast', { event: 'brick_hit' }, ({ payload }) => {
       if (!room || room.id !== targetId || stage !== 'battle' || room.isHost) return;
+      if (payload?.pelletId) {
+        const idx = pellets.findIndex((p) => p.id === payload.pelletId);
+        if (idx >= 0) pellets.splice(idx, 1);
+      }
       const b = castleBricks.find((x) => x.id === payload?.brickId);
       if (b) b.hp = Math.max(0, Number(payload.hpLeft) || 0);
+      const vx = Number(payload.vx) || 0;
+      const vy = Number(payload.vy) || 0;
       if (payload.type === 'brick_break') {
         brokenBySeat.set(payload.shooterSeat, (brokenBySeat.get(payload.shooterSeat) ?? 0) + 1);
-        renderer.addShardBurst(payload.x, payload.y, PLAYER_THEMES[payload.victimSeat]?.main ?? '#ea580c', 'VỠ!', 16);
+        renderer.addShardBurst(payload.x, payload.y, PLAYER_THEMES[payload.victimSeat]?.main ?? '#ea580c', 'VỠ!', 16, vx, vy);
         audio.playBreak();
       } else {
-        renderer.addShardBurst(payload.x, payload.y, '#94a3b8', '-1', 7);
+        renderer.addImpactWobble(payload.brickId, vx, vy);
+        renderer.addShardBurst(payload.x, payload.y, '#94a3b8', '-1', 7, vx, vy);
         audio.playCrack();
       }
       renderScoreboard();
@@ -679,38 +808,107 @@ function connectGameChannel() {
     })
     .on('broadcast', { event: 'obstacle_hit' }, ({ payload }) => {
       if (!room || room.id !== targetId || stage !== 'battle' || room.isHost) return;
+      if (payload?.pelletId) {
+        const idx = pellets.findIndex((p) => p.id === payload.pelletId);
+        if (idx >= 0) pellets.splice(idx, 1);
+      }
       const o = obstacles.find((x) => x.id === payload?.obstacleId);
       if (o) o.hp = Math.max(0, Number(payload.hpLeft) || 0);
       const color = obstacleBurstColor(payload?.obstacleType);
+      const vx = Number(payload.vx) || 0;
+      const vy = Number(payload.vy) || 0;
       if (payload.type === 'obstacle_break') {
-        renderer.addShardBurst(payload.x, payload.y, color, 'VỠ!', 15);
+        renderer.addShardBurst(payload.x, payload.y, color, 'VỠ!', 15, vx, vy);
         audio.playBreak();
       } else {
-        renderer.addShardBurst(payload.x, payload.y, color, '-1', 7);
+        renderer.addImpactWobble(payload.obstacleId, vx, vy);
+        renderer.addShardBurst(payload.x, payload.y, color, '-1', 7, vx, vy);
         audio.playCrack();
       }
     })
     .on('broadcast', { event: 'pellets_sync' }, ({ payload }) => {
       if (!room || room.id !== targetId || stage !== 'battle' || room.isHost) return;
+      const seq = Number(payload?.seq) || 0;
+      if (seq > 0 && seq <= lastRecvSyncSeq) return; // drop out-of-order / stale packets!
+      if (seq > 0) lastRecvSyncSeq = seq;
+
+      const now = performance.now();
+      // Gentle reconciliation — NEVER wipe & snap flying pellets!
       if (Array.isArray(payload?.p)) {
-        const now = performance.now();
-        pellets = payload.p.map(([id, seat, x, y, vx, vy, rem]) => ({
-          id, seat, x, y, vx, vy, expiresAtMs: now + Math.max(0, rem),
-        }));
+        const hostIds = new Set();
+        for (const row of payload.p) {
+          const [id, seat, hx, hy, hz, hvx, hvy, hvz, rem] = row;
+          hostIds.add(id);
+          const existing = pellets.find((p) => p.id === id);
+          if (existing) {
+            const dx = hx - existing.x;
+            const dy = hy - existing.y;
+            const drift = Math.hypot(dx, dy);
+            if (drift > 28 && drift < 240) {
+              // Absorb drift into smooth visual error offset so trajectory never snaps or speeds up!
+              existing.errX = (existing.errX || 0) - dx;
+              existing.errY = (existing.errY || 0) - dy;
+              existing.x = hx;
+              existing.y = hy;
+              existing.z = hz;
+              existing.vx = hvx;
+              existing.vy = hvy;
+              existing.vz = hvz;
+            }
+          } else if (!seenPelletIds.has(id) && rem > 120) {
+            // Recover pellet if its initial pellet_add packet was dropped
+            rememberPelletId(id);
+            pellets.push({
+              id,
+              seat,
+              x: hx,
+              y: hy,
+              z: hz,
+              vx: hvx,
+              vy: hvy,
+              vz: hvz,
+              rot: Math.atan2(hvy, hvx),
+              spin: (hvx >= 0 ? 1 : -1) * 14,
+              bounces: 0,
+              spawnedAtMs: now,
+              expiresAtMs: now + Math.max(120, rem),
+              errX: 0,
+              errY: 0,
+              trail: [{ x: hx, y: hy, z: hz }],
+            });
+          }
+        }
+        // Only prune stale pellets host already removed (grace window 280ms for freshly predicted local shots)
+        for (let i = pellets.length - 1; i >= 0; i--) {
+          const p = pellets[i];
+          if (!hostIds.has(p.id) && now - (p.spawnedAtMs || 0) > 280) {
+            pellets.splice(i, 1);
+          }
+        }
       }
+
+      let hpChanged = false;
       if (Array.isArray(payload?.b)) {
         const hpMap = new Map(payload.b);
         for (const br of castleBricks) {
-          if (hpMap.has(br.id)) br.hp = hpMap.get(br.id);
+          if (hpMap.has(br.id) && br.hp !== hpMap.get(br.id)) {
+            br.hp = hpMap.get(br.id);
+            hpChanged = true;
+          }
         }
-        renderScoreboard();
-        syncStageUi();
       }
       if (Array.isArray(payload?.o)) {
         const ohpMap = new Map(payload.o);
         for (const ob of obstacles) {
-          if (ohpMap.has(ob.id)) ob.hp = ohpMap.get(ob.id);
+          if (ohpMap.has(ob.id) && ob.hp !== ohpMap.get(ob.id)) {
+            ob.hp = ohpMap.get(ob.id);
+            hpChanged = true;
+          }
         }
+      }
+      if (hpChanged) {
+        renderScoreboard();
+        syncStageUi();
       }
     })
     .subscribe((status) => {
@@ -718,6 +916,14 @@ function connectGameChannel() {
       gameLive = status === 'SUBSCRIBED';
       syncConnIndicator();
     });
+}
+
+function rememberPelletId(id) {
+  seenPelletIds.add(id);
+  if (seenPelletIds.size > 140) {
+    const first = seenPelletIds.values().next().value;
+    if (first !== undefined) seenPelletIds.delete(first);
+  }
 }
 
 function obstacleBurstColor(type) {
@@ -737,7 +943,8 @@ function broadcastStage(nextStage) {
     stage: nextStage,
     remMs: Math.max(0, Math.round(stageDeadlineMs - performance.now())),
     g: gObj,
-    bricks: nextStage === 'battle' ? castleBricks : undefined,
+    bricks: nextStage === 'battle' || nextStage === 'countdown' ? castleBricks : undefined,
+    obs: nextStage === 'battle' || nextStage === 'countdown' ? obstacles : undefined,
   });
 }
 
@@ -747,13 +954,54 @@ function broadcastMyBricks() {
   sendBroadcast('bricks', { seat: room.me, bricks: mine });
 }
 
+function broadcastMyObstacles() {
+  if (room?.me === null || room?.me === undefined) return;
+  const mine = obstacles.filter((o) => o.seat === room.me);
+  sendBroadcast('obstacles', { seat: room.me, items: mine });
+}
+
 // =========================================================
-// HÀNH ĐỘNG LẤY GẠCH / XẾP NHANH / XONG
+// HÀNH ĐỘNG LẤY GẠCH / THẢ GẠCH TỰ CHỌN VỊ TRÍ / XẾP NHANH / XONG
 // =========================================================
-function tryGrabBrick() {
+function tryGrabOrDropBrick() {
   if (!room || room.phase !== 'playing' || stage !== 'gather' || room.me === null || room.me === undefined) return;
-  const myTruck = trucks.get(room.me);
-  if (!myTruck || myTruck.carrying) return;
+  const mySeat = room.me;
+  const myTruck = trucks.get(mySeat);
+  if (!myTruck) return;
+
+  // Manual brick drop wherever the player drives inside their own yard!
+  if (myTruck.carrying) {
+    if (!isTruckFullyInOwnZone(arena, mySeat, myTruck.x, myTruck.y)) {
+      showMessage('Hãy lái xe vào hẳn trong sân mình để thả gạch!');
+      return;
+    }
+    myTruck.carrying = null;
+    const next = (gatheredBySeat.get(mySeat) ?? 0) + 1;
+    gatheredBySeat.set(mySeat, next);
+    const local = worldToZoneLocal(arena, mySeat, myTruck.x, myTruck.y);
+    const clean = clampAndSeparateBrick(arena, mySeat, local.u, local.d, castleBricks, null, obstacles);
+    const dropped = {
+      id: `b-${mySeat}-${brickSeq++}`,
+      seat: mySeat,
+      u: clean.u,
+      d: clean.d,
+      hp: BRICK_MAX_HP,
+    };
+    castleBricks.push(dropped);
+    const bw = zoneLocalToWorld(arena, mySeat, dropped.u, dropped.d);
+    const edge = getZoneEdge(arena, mySeat);
+    myTruck.x = bw.x + edge.inward.x * 40;
+    myTruck.y = bw.y + edge.inward.y * 40;
+    audio.unlock();
+    audio.playDrop();
+    try { navigator.vibrate?.([14, 24, 14]); } catch { /* Optional */ }
+    renderer.addShardBurst(bw.x, bw.y, PLAYER_THEMES[mySeat].main, '+1 GẠCH!', 9);
+    sendBroadcast('drop', { seat: mySeat, count: next });
+    broadcastMyBricks();
+    renderScoreboard();
+    return;
+  }
+
   const target = findGrabbableBrick(myTruck, pileBricks);
   if (!target) return;
   target.taken = true;
@@ -762,7 +1010,7 @@ function tryGrabBrick() {
   audio.playGrab();
   try { navigator.vibrate?.(16); } catch { /* Optional */ }
   renderer.addRing(target.x, target.y, '#f59e0b', 42);
-  sendBroadcast('grab', { seat: room.me, brickId: target.id });
+  sendBroadcast('grab', { seat: mySeat, brickId: target.id });
 }
 
 function autoPlaceMine() {
@@ -781,12 +1029,13 @@ function markBuildDone() {
   autoFillUnplacedForSeat(room.me);
   buildReadySeats.add(room.me);
   const mine = castleBricks.filter((b) => b.seat === room.me);
-  sendBroadcast('build_done', { seat: room.me, bricks: mine });
+  const myObs = obstacles.filter((o) => o.seat === room.me);
+  sendBroadcast('build_done', { seat: room.me, bricks: mine, obs: myObs });
   syncStageUi();
   renderScoreboard(true);
   if (room.isHost && buildReadySeats.size >= room.players.length) {
-    enterBattleStage();
-    broadcastStage('battle');
+    enterCountdownStage(performance.now());
+    broadcastStage('countdown');
   }
 }
 
@@ -846,8 +1095,22 @@ function frame(nowMs) {
   lastFrameMs = nowMs;
   const mySeat = room.me;
 
-  // Stage countdown & host transitions
-  if (stage !== 'battle') {
+  // Stage countdown & host transitions (gather 1m30s -> build 30s -> countdown 3-2-1 -> battle)
+  if (stage === 'countdown') {
+    const remMs = Math.max(0, stageDeadlineMs - nowMs);
+    const label = remMs > 2_200 ? '3' : remMs > 1_200 ? '2' : remMs > 250 ? '1' : 'CHIẾN!';
+    if (label !== lastCountdownShown) {
+      lastCountdownShown = label;
+      const overlay = $('countdownOverlay');
+      overlay.textContent = label;
+      overlay.classList.toggle('is-go', label === 'CHIẾN!');
+      audio.playTick(label === 'CHIẾN!');
+    }
+    if (nowMs >= stageDeadlineMs) {
+      enterBattleStage();
+      if (room.isHost) broadcastStage('battle');
+    }
+  } else if (stage !== 'battle') {
     const remMs = Math.max(0, stageDeadlineMs - nowMs);
     const clk = formatClock(remMs);
     if (clk !== lastTimerStr) {
@@ -860,8 +1123,8 @@ function frame(nowMs) {
         enterBuildStage(nowMs);
         broadcastStage('build');
       } else if (stage === 'build') {
-        enterBattleStage();
-        broadcastStage('battle');
+        enterCountdownStage(nowMs);
+        broadcastStage('countdown');
       }
     }
     if (room.isHost && nowMs - lastStageSyncMs >= 1600) {
@@ -898,52 +1161,41 @@ function frame(nowMs) {
         }
         stepTruck(arena, myTruck, wVec.x, wVec.y, dtSec, solidCircles);
 
-        // Auto-unload ONLY when the ENTIRE truck body is cleanly inside own zone!
-        if (myTruck.carrying && isTruckFullyInOwnZone(arena, mySeat, myTruck.x, myTruck.y)) {
-          myTruck.carrying = null;
-          const next = (gatheredBySeat.get(mySeat) ?? 0) + 1;
-          gatheredBySeat.set(mySeat, next);
-          // Immediately place the REAL colored brick right at the drop location inside own yard!
-          const local = worldToZoneLocal(arena, mySeat, myTruck.x, myTruck.y);
-          const clean = clampAndSeparateBrick(arena, mySeat, local.u, local.d, castleBricks, null, obstacles);
-          const dropped = {
-            id: `b-${mySeat}-${brickSeq++}`,
-            seat: mySeat,
-            u: clean.u,
-            d: clean.d,
-            hp: BRICK_MAX_HP,
-          };
-          castleBricks.push(dropped);
-          // Push truck gently away from the newly dropped brick so it doesn't stand on top of it
-          const bw = zoneLocalToWorld(arena, mySeat, dropped.u, dropped.d);
-          const edge = getZoneEdge(arena, mySeat);
-          myTruck.x = bw.x + edge.inward.x * 40;
-          myTruck.y = bw.y + edge.inward.y * 40;
-          renderer.addShardBurst(bw.x, bw.y, PLAYER_THEMES[mySeat].main, '+1 GẠCH!', 9);
-          audio.playDrop();
-          try { navigator.vibrate?.([14, 24, 14]); } catch { /* Optional */ }
-          sendBroadcast('drop', { seat: mySeat, count: next });
-          broadcastMyBricks();
-          renderScoreboard();
-        }
-
-        // Update Grab button & target ring highlight
+        // Dirty-checked Grab / Manual Drop button (zero DOM thrashing per frame!)
         const target = findGrabbableBrick(myTruck, pileBricks);
         grabTargetId = target?.id ?? null;
-        const grabBtn = $('grabBtn');
-        if (myTruck.carrying) {
-          grabBtn.disabled = true;
-          grabBtn.classList.add('is-carrying');
+        let grabDisabled = false;
+        let grabLabelText = 'Lấy gạch';
+        const isCarrying = Boolean(myTruck.carrying);
+        if (isCarrying) {
+          const fullyInside = isTruckFullyInOwnZone(arena, mySeat, myTruck.x, myTruck.y);
           const nearHome = isPointInOwnZone(arena, mySeat, myTruck.x, myTruck.y);
-          $('grabLabel').textContent = nearHome ? 'Vào sâu thêm!' : 'Về sân thả!';
+          grabDisabled = !fullyInside;
+          grabLabelText = fullyInside ? 'Thả gạch!' : nearHome ? 'Vào sâu thêm!' : 'Về sân thả!';
         } else {
-          grabBtn.classList.remove('is-carrying');
-          grabBtn.disabled = !target;
-          $('grabLabel').textContent = target ? 'Lấy gạch!' : 'Lấy gạch';
+          grabDisabled = !target;
+          grabLabelText = target ? 'Lấy gạch!' : 'Lấy gạch';
+        }
+        const grabSig = `${isCarrying ? 1 : 0}:${grabDisabled ? 1 : 0}:${grabLabelText}`;
+        if (grabSig !== lastGrabSig) {
+          lastGrabSig = grabSig;
+          const grabBtn = $('grabBtn');
+          grabBtn.classList.toggle('is-carrying', isCarrying);
+          grabBtn.disabled = grabDisabled;
+          $('grabLabel').textContent = grabLabelText;
         }
 
-        if (nowMs - lastTruckSendMs >= 42) {
+        // Delta-gated truck broadcast (no idle spam, ~24Hz while moving, 1.2s heartbeat)
+        const movedSinceSend =
+          !Number.isFinite(lastTruckSent.x) ||
+          Math.abs(myTruck.x - lastTruckSent.x) > 1.5 ||
+          Math.abs(myTruck.y - lastTruckSent.y) > 1.5 ||
+          Math.abs(myTruck.angle - lastTruckSent.a) > 0.03 ||
+          myTruck.carrying !== lastTruckSent.c;
+        const sinceSend = nowMs - lastTruckSendMs;
+        if ((movedSinceSend && sinceSend >= 42) || sinceSend >= 1200) {
           lastTruckSendMs = nowMs;
+          lastTruckSent = { x: myTruck.x, y: myTruck.y, a: myTruck.angle, c: myTruck.carrying };
           sendBroadcast('truck', {
             seat: mySeat,
             x: Math.round(myTruck.x * 10) / 10,
@@ -955,54 +1207,110 @@ function frame(nowMs) {
       }
     }
 
-    // Interpolate remote trucks
+    // Frame-rate independent smooth interpolation for remote trucks
+    const remoteAlpha = 1 - Math.exp(-15 * dtSec);
     for (const t of trucks.values()) {
       if (t.seat === mySeat) continue;
-      const alpha = Math.min(1, dtSec * 14);
-      t.x += (t.tx - t.x) * alpha;
-      t.y += (t.ty - t.y) * alpha;
-      t.angle = lerpAngle(t.angle, t.ta, alpha);
+      t.x += (t.tx - t.x) * remoteAlpha;
+      t.y += (t.ty - t.y) * remoteAlpha;
+      t.angle = lerpAngle(t.angle, t.ta, remoteAlpha);
     }
   } else {
     grabTargetId = null;
   }
 
-  // Phase 3: Pellets & brick/obstacle damage (host authoritative)
+  // Phase 3: Deterministic 120 Hz fixed-timestep ballistic physics (smooth on BOTH host & guests!)
   if (stage === 'battle' && !battleOverLocal) {
-    if (room.isHost) {
-      const events = stepPellets(arena, pellets, castleBricks, dtSec, nowMs, obstacles);
-      for (const ev of events) {
-        if (ev.type === 'wall') {
-          renderer.addRing(ev.x, ev.y, '#64748b', 28);
-          audio.playWall();
-        } else if (ev.type === 'obstacle_crack') {
-          renderer.addShardBurst(ev.x, ev.y, obstacleBurstColor(ev.obstacleType), '-1', 7);
-          audio.playCrack();
-          sendBroadcast('obstacle_hit', ev);
-        } else if (ev.type === 'obstacle_break') {
-          renderer.addShardBurst(ev.x, ev.y, obstacleBurstColor(ev.obstacleType), 'VỠ!', 15);
-          audio.playBreak();
-          sendBroadcast('obstacle_hit', ev);
-        } else if (ev.type === 'brick_crack') {
-          renderer.addShardBurst(ev.x, ev.y, '#94a3b8', '-1', 7);
-          audio.playCrack();
-          sendBroadcast('brick_hit', ev);
-        } else if (ev.type === 'brick_break') {
-          brokenBySeat.set(ev.shooterSeat, (brokenBySeat.get(ev.shooterSeat) ?? 0) + 1);
-          renderer.addShardBurst(ev.x, ev.y, PLAYER_THEMES[ev.victimSeat]?.main ?? '#ea580c', 'VỠ!', 16);
-          audio.playBreak();
-          sendBroadcast('brick_hit', ev);
-          renderScoreboard();
-          syncStageUi();
+    physAccum = Math.min(0.055, physAccum + dtSec);
+    let steps = 0;
+    let hostHitHappened = false;
+
+    while (physAccum >= FIXED_DT && steps < 6) {
+      physAccum -= FIXED_DT;
+      steps += 1;
+
+      if (room.isHost) {
+        const events = stepPellets(arena, pellets, castleBricks, FIXED_DT, nowMs, obstacles, { authoritative: true });
+        for (const ev of events) {
+          if (ev.type === 'wall') {
+            renderer.addRing(ev.x, ev.y, '#64748b', 28);
+            audio.playWall();
+          } else if (ev.type === 'bounce') {
+            renderer.addDustPuff(ev.x, ev.y, ev.intensity);
+            audio.playBounce(ev.intensity);
+          } else if (ev.type === 'settle') {
+            renderer.addDustPuff(ev.x, ev.y, 0.35);
+          } else if (ev.type === 'obstacle_crack') {
+            hostHitHappened = true;
+            renderer.addImpactWobble(ev.obstacleId, ev.vx, ev.vy);
+            renderer.addShardBurst(ev.x, ev.y, obstacleBurstColor(ev.obstacleType), '-1', 7, ev.vx, ev.vy);
+            audio.playCrack();
+            sendBroadcast('obstacle_hit', ev);
+          } else if (ev.type === 'obstacle_break') {
+            hostHitHappened = true;
+            renderer.addShardBurst(ev.x, ev.y, obstacleBurstColor(ev.obstacleType), 'VỠ!', 15, ev.vx, ev.vy);
+            audio.playBreak();
+            sendBroadcast('obstacle_hit', ev);
+          } else if (ev.type === 'brick_crack') {
+            hostHitHappened = true;
+            renderer.addImpactWobble(ev.brickId, ev.vx, ev.vy);
+            renderer.addShardBurst(ev.x, ev.y, '#94a3b8', '-1', 7, ev.vx, ev.vy);
+            audio.playCrack();
+            sendBroadcast('brick_hit', ev);
+          } else if (ev.type === 'brick_break') {
+            hostHitHappened = true;
+            brokenBySeat.set(ev.shooterSeat, (brokenBySeat.get(ev.shooterSeat) ?? 0) + 1);
+            renderer.addShardBurst(ev.x, ev.y, PLAYER_THEMES[ev.victimSeat]?.main ?? '#ea580c', 'VỠ!', 16, ev.vx, ev.vy);
+            audio.playBreak();
+            sendBroadcast('brick_hit', ev);
+            renderScoreboard();
+            syncStageUi();
+          }
+        }
+      } else {
+        // Guests run identical 120 Hz ballistic flight, wall ricochet & ground skips locally!
+        const events = stepPellets(arena, pellets, castleBricks, FIXED_DT, nowMs, obstacles, { authoritative: false });
+        for (const ev of events) {
+          if (ev.type === 'wall') {
+            renderer.addRing(ev.x, ev.y, '#64748b', 28);
+            audio.playWall();
+          } else if (ev.type === 'bounce') {
+            renderer.addDustPuff(ev.x, ev.y, ev.intensity);
+            audio.playBounce(ev.intensity);
+          } else if (ev.type === 'settle') {
+            renderer.addDustPuff(ev.x, ev.y, 0.35);
+          }
         }
       }
+    }
 
-      if (nowMs - lastPelletSyncMs >= 55 && (pellets.length > 0 || events.length > 0)) {
+    // Exponentially decay any visual reconciliation offset on flying pellets
+    const errDecay = Math.exp(-14 * dtSec);
+    for (const p of pellets) {
+      if (p.errX) p.errX = Math.abs(p.errX) < 0.2 ? 0 : p.errX * errDecay;
+      if (p.errY) p.errY = Math.abs(p.errY) < 0.2 ? 0 : p.errY * errDecay;
+    }
+
+    if (room.isHost) {
+      // Gentle low-frequency reconciliation (~320ms, or immediate after damage) — never spams 18Hz!
+      if ((pellets.length > 0 && nowMs - lastPelletSyncMs >= 320) || (hostHitHappened && nowMs - lastPelletSyncMs >= 110)) {
         lastPelletSyncMs = nowMs;
+        pelletSyncSeq += 1;
         sendBroadcast('pellets_sync', {
-          p: pellets.map((p) => [p.id, p.seat, Math.round(p.x), Math.round(p.y), Math.round(p.vx), Math.round(p.vy), Math.round(p.expiresAtMs - nowMs)]),
-          b: castleBricks.map((b) => [b.id, b.hp]),
-          o: obstacles.map((o) => [o.id, o.hp]),
+          seq: pelletSyncSeq,
+          p: pellets.map((p) => [
+            p.id,
+            p.seat,
+            Math.round(p.x * 10) / 10,
+            Math.round(p.y * 10) / 10,
+            Math.round(p.z * 10) / 10,
+            Math.round(p.vx * 10) / 10,
+            Math.round(p.vy * 10) / 10,
+            Math.round(p.vz * 10) / 10,
+            Math.max(0, Math.round(p.expiresAtMs - nowMs)),
+          ]),
+          b: hostHitHappened ? castleBricks.map((b) => [b.id, b.hp]) : undefined,
+          o: hostHitHappened ? obstacles.map((o) => [o.id, o.hp]) : undefined,
         });
       }
 
@@ -1011,9 +1319,6 @@ function frame(nowMs) {
         battleOverLocal = true;
         scheduleFinishSubmission();
       }
-    } else {
-      // Visual smooth pellet movement on guests
-      stepPellets(arena, pellets, [], dtSec, nowMs, []);
     }
   }
 
@@ -1029,6 +1334,7 @@ function frame(nowMs) {
     pellets,
     grabTargetId,
     dragBrickId,
+    dragObstacleId,
     aim,
     cooldownFrac,
     showPullHint: stage === 'battle' && !hasFiredOnce && mySeat !== null && mySeat !== undefined,
@@ -1138,7 +1444,7 @@ function resetJoystick() {
 }
 
 function updateJoy(e) {
-  const rect = joystick.getBoundingClientRect();
+  const rect = cachedJoyRect || joystick.getBoundingClientRect();
   const maxTravel = Math.max(28, rect.width * 0.34);
   const cx = joyOrigin ? joyOrigin.x : rect.left + rect.width / 2;
   const cy = joyOrigin ? joyOrigin.y : rect.top + rect.height / 2;
@@ -1160,10 +1466,10 @@ controlsBox.addEventListener('pointerdown', (e) => {
   audio.unlock();
   joyActive = true;
   joyPointerId = e.pointerId;
-  const rect = joystick.getBoundingClientRect();
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-  joyOrigin = Math.hypot(e.clientX - cx, e.clientY - cy) <= rect.width * 0.7 ? { x: cx, y: cy } : { x: e.clientX, y: e.clientY };
+  cachedJoyRect = joystick.getBoundingClientRect();
+  const cx = cachedJoyRect.left + cachedJoyRect.width / 2;
+  const cy = cachedJoyRect.top + cachedJoyRect.height / 2;
+  joyOrigin = Math.hypot(e.clientX - cx, e.clientY - cy) <= cachedJoyRect.width * 0.7 ? { x: cx, y: cy } : { x: e.clientX, y: e.clientY };
   controlsBox.classList.add('is-active');
   controlsBox.setPointerCapture?.(e.pointerId);
   updateJoy(e);
@@ -1184,21 +1490,37 @@ canvasEl.addEventListener('pointerdown', (e) => {
 
   if ((stage === 'build' && !buildReadySeats.has(mySeat)) || stage === 'gather') {
     const w = renderer.screenToWorld(e.clientX, e.clientY);
-    // Check if touching an existing brick of mine to drag (works right after drop in gather too!)
-    let hit = null;
+    // Check if touching an existing brick OR yard obstacle of mine to drag
+    let hitBrick = null;
     for (const b of castleBricks) {
       if (b.seat !== mySeat || b.hp <= 0) continue;
       const bw = zoneLocalToWorld(arena, mySeat, b.u, b.d);
       if (Math.hypot(bw.x - w.x, bw.y - w.y) <= BRICK_HIT_RADIUS + 16) {
-        hit = b;
+        hitBrick = b;
         break;
+      }
+    }
+    let hitObs = null;
+    if (!hitBrick) {
+      for (const o of obstacles) {
+        if (o.seat !== mySeat || o.hp <= 0) continue;
+        const ow = zoneLocalToWorld(arena, mySeat, o.u, o.d);
+        if (Math.hypot(ow.x - w.x, ow.y - w.y) <= OBSTACLE_HIT_RADIUS + 16) {
+          hitObs = o;
+          break;
+        }
       }
     }
     dragPointerId = e.pointerId;
     dragStartW = w;
     dragMoved = false;
-    if (hit) {
-      dragBrickId = hit.id;
+    if (hitBrick) {
+      dragBrickId = hitBrick.id;
+      dragObstacleId = null;
+      canvasEl.setPointerCapture?.(e.pointerId);
+    } else if (hitObs) {
+      dragObstacleId = hitObs.id;
+      dragBrickId = null;
       canvasEl.setPointerCapture?.(e.pointerId);
     } else if (stage === 'build' && (trayBySeat.get(mySeat) ?? 0) > 0 && isPointInOwnZone(arena, mySeat, w.x, w.y)) {
       const local = worldToZoneLocal(arena, mySeat, w.x, w.y);
@@ -1213,6 +1535,7 @@ canvasEl.addEventListener('pointerdown', (e) => {
       castleBricks.push(created);
       trayBySeat.set(mySeat, Math.max(0, (trayBySeat.get(mySeat) ?? 1) - 1));
       dragBrickId = created.id;
+      dragObstacleId = null;
       audio.playPlace();
       broadcastMyBricks();
       syncStageUi();
@@ -1222,6 +1545,7 @@ canvasEl.addEventListener('pointerdown', (e) => {
     const alive = countAliveBricksBySeat(castleBricks, room.capacity).get(mySeat) ?? 0;
     if (alive <= 0) return;
     if (performance.now() - lastShotAtMs < SHOT_COOLDOWN_MS) return;
+    cachedCanvasRect = canvasEl.getBoundingClientRect();
     aim = {
       active: true,
       pointerId: e.pointerId,
@@ -1238,25 +1562,44 @@ canvasEl.addEventListener('pointermove', (e) => {
   if (!room || room.phase !== 'playing' || !arena) return;
   const mySeat = room.me;
 
-  if ((stage === 'build' || stage === 'gather') && dragPointerId === e.pointerId && dragBrickId) {
+  if ((stage === 'build' || stage === 'gather') && dragPointerId === e.pointerId && (dragBrickId || dragObstacleId)) {
     const w = renderer.screenToWorld(e.clientX, e.clientY);
     if (dragStartW && Math.hypot(w.x - dragStartW.x, w.y - dragStartW.y) > 4) dragMoved = true;
-    const brick = castleBricks.find((b) => b.id === dragBrickId && b.seat === mySeat);
-    if (!brick) return;
     const local = worldToZoneLocal(arena, mySeat, w.x, w.y);
-    const clean = clampAndSeparateBrick(arena, mySeat, local.u, local.d, castleBricks, brick.id, obstacles);
-    brick.u = clean.u;
-    brick.d = clean.d;
+    if (dragBrickId) {
+      const brick = castleBricks.find((b) => b.id === dragBrickId && b.seat === mySeat);
+      if (!brick) return;
+      const clean = clampAndSeparateBrick(arena, mySeat, local.u, local.d, castleBricks, brick.id, obstacles);
+      brick.u = clean.u;
+      brick.d = clean.d;
+    } else if (dragObstacleId) {
+      const obs = obstacles.find((o) => o.id === dragObstacleId && o.seat === mySeat);
+      if (!obs) return;
+      const clean = clampAndSeparateObstacle(arena, mySeat, local.u, local.d, obstacles, castleBricks, obs.id);
+      obs.u = clean.u;
+      obs.d = clean.d;
+    }
   } else if (stage === 'battle' && aim.active && aim.pointerId === e.pointerId) {
-    // Effortless screen-pixel pullback (identical feel in Top-Down AND First-Person views!)
-    const rect = canvasEl.getBoundingClientRect();
+    // Zero-reflow cached rect + smooth forward firing cone (±68°) so aim NEVER spins or snaps wildly!
+    const rect = cachedCanvasRect || canvasEl.getBoundingClientRect();
     const maxPullPx = Math.max(85, Math.min(136, rect.width * 0.36));
-    const sdx = e.clientX - aim.startX;
-    const sdy = Math.max(8, e.clientY - aim.startY); // downward screen pull = shot power forward!
-    const clampedPx = Math.min(maxPullPx, Math.hypot(sdx, sdy));
-    const ang = Math.atan2(sdy, sdx);
-    const normX = (Math.cos(ang) * clampedPx) / maxPullPx;
-    const normY = (Math.sin(ang) * clampedPx) / maxPullPx;
+    const rawDx = e.clientX - aim.startX;
+    const rawDy = e.clientY - aim.startY;
+    if (rawDy <= 4) {
+      // Finger slid above start point: gently collapse pull instead of snapping 90° sideways
+      aim.pullX = 0;
+      aim.pullY = 0;
+      return;
+    }
+    // Clamp lateral angle smoothly within ±68° of straight-back pull
+    const maxLat = rawDy * 2.45;
+    const sdx = Math.max(-maxLat, Math.min(maxLat, rawDx));
+    const sdy = rawDy;
+    const dist = Math.hypot(sdx, sdy);
+    const clampedPx = Math.min(maxPullPx, dist);
+    const scale = dist > 0.001 ? clampedPx / dist : 0;
+    const normX = (sdx * scale) / maxPullPx;
+    const normY = (sdy * scale) / maxPullPx;
     const camAngle = getZoneEdge(arena, mySeat).cameraAngle;
     const wPull = screenInputToWorld(normX * MAX_PULL, normY * MAX_PULL, camAngle);
     aim.pullX = wPull.x;
@@ -1270,8 +1613,12 @@ canvasEl.addEventListener('pointermove', (e) => {
       if (dragBrickId && dragMoved) {
         audio.playPlace();
         broadcastMyBricks();
+      } else if (dragObstacleId && dragMoved) {
+        audio.playPlace();
+        broadcastMyObstacles();
       }
       dragBrickId = null;
+      dragObstacleId = null;
       dragPointerId = null;
       dragStartW = null;
     }
@@ -1281,17 +1628,41 @@ canvasEl.addEventListener('pointermove', (e) => {
       aim.pointerId = null;
       if (evt === 'pointerup' && room?.me !== null && room?.me !== undefined) {
         const mySeat = room.me;
-        const pellet = launchPellet(arena, mySeat, pullX, pullY, pelletSeq + 1, performance.now());
+        const now = performance.now();
+        if (now - lastShotAtMs < SHOT_COOLDOWN_MS) return;
+        const pid = `s-${mySeat}-${++pelletSeq}`;
+        const pellet = launchPellet(arena, mySeat, pullX, pullY, pid, now);
         if (pellet) {
           hasFiredOnce = true;
-          lastShotAtMs = performance.now();
+          lastShotAtMs = now;
+          rememberPelletId(pellet.id);
+          // INSTANT local firing on BOTH host and non-host — zero waiting, zero freeze!
+          pellets.push(pellet);
+          const power = Math.min(1, Math.hypot(pullX, pullY) / MAX_PULL);
+          audio.playShoot(power);
+          renderer.triggerSlingRecoil(mySeat);
+          try { navigator.vibrate?.(12); } catch { /* Optional */ }
+
           if (room.isHost) {
-            pelletSeq += 1;
-            pellets.push(pellet);
-            audio.playShoot();
-            sendBroadcast('pellet_add', { id: pellet.id, seat: pellet.seat, x: pellet.x, y: pellet.y, vx: pellet.vx, vy: pellet.vy });
+            lastShotBySeat.set(mySeat, now);
+            sendBroadcast('pellet_add', {
+              id: pellet.id,
+              seat: pellet.seat,
+              x: Math.round(pellet.x * 10) / 10,
+              y: Math.round(pellet.y * 10) / 10,
+              z: Math.round(pellet.z * 10) / 10,
+              vx: Math.round(pellet.vx * 10) / 10,
+              vy: Math.round(pellet.vy * 10) / 10,
+              vz: Math.round(pellet.vz * 10) / 10,
+              t: Date.now(),
+            });
           } else {
-            sendBroadcast('shoot', { seat: mySeat, px: Math.round(pullX * 10) / 10, py: Math.round(pullY * 10) / 10 });
+            sendBroadcast('shoot', {
+              id: pellet.id,
+              seat: mySeat,
+              px: Math.round(pullX * 10) / 10,
+              py: Math.round(pullY * 10) / 10,
+            });
           }
         }
       }
@@ -1308,7 +1679,7 @@ window.addEventListener('keydown', (e) => {
     audio.unlock();
   } else if ((e.code === 'Space' || e.code === 'KeyE') && stage === 'gather' && room?.phase === 'playing') {
     e.preventDefault();
-    tryGrabBrick();
+    tryGrabOrDropBrick();
   }
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -1317,14 +1688,15 @@ window.addEventListener('blur', () => {
   resetJoystick();
   aim.active = false;
   dragBrickId = null;
+  dragObstacleId = null;
 });
 
 // Buttons
-$('grabBtn').addEventListener('click', tryGrabBrick);
+$('grabBtn').addEventListener('click', tryGrabOrDropBrick);
 $('autoPlaceBtn').addEventListener('click', autoPlaceMine);
 $('doneBuildBtn').addEventListener('click', markBuildDone);
 $('viewModeBtn').addEventListener('click', () => {
-  const order = ['auto', 'fp', 'top'];
+  const order = ['top', 'fp', 'auto'];
   battleViewMode = order[(order.indexOf(battleViewMode) + 1) % order.length];
   syncStageUi();
 });
@@ -1377,7 +1749,11 @@ async function boot() {
     userId = session.userId;
     ready = true;
     window.addEventListener('online', refresh);
-    window.addEventListener('resize', () => renderer.resize(), { passive: true });
+    window.addEventListener('resize', () => {
+      cachedCanvasRect = null;
+      cachedJoyRect = null;
+      renderer.resize();
+    }, { passive: true });
     window.addEventListener('pageshow', (e) => { if (e.persisted) refresh(); });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {

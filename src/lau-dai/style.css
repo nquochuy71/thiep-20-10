@@ -372,6 +372,25 @@ dialog:not([open]) { display: none; }
   white-space: nowrap;
   pointer-events: none;
 }
+.countdown-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(15, 23, 42, 0.28);
+  color: #fef08a;
+  font-size: clamp(4.5rem, 22vw, 8.5rem);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  text-shadow: 0 8px 0 #78350f, 0 14px 36px rgba(15, 23, 42, 0.55);
+  pointer-events: none;
+  z-index: 8;
+}
+.countdown-overlay.is-go {
+  color: #86efac;
+  text-shadow: 0 8px 0 #14532d, 0 14px 36px rgba(15, 23, 42, 0.55);
+  font-size: clamp(3rem, 15vw, 5.5rem);
+}
 
 .side-panel { display: grid; gap: 10px; align-content: center; }
 
@@ -483,7 +502,14 @@ dialog:not([open]) { display: none; }
 .grab-btn.is-carrying:not(:disabled) {
   background: linear-gradient(145deg, #16a34a, #15803d);
   border-color: #166534;
-  box-shadow: 0 4px 0 #14532d;
+  color: #fff;
+  box-shadow: 0 5px 0 #14532d, 0 8px 20px rgba(22, 163, 74, 0.38);
+}
+.grab-btn.is-carrying:disabled {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+  opacity: 0.92;
 }
 .grab-btn svg { width: 28px; height: 28px; }
 

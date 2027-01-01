@@ -29,9 +29,28 @@ export function createCastleRenderer(canvas) {
   let lastTransform = { px: 420, scale: 0.4, camAngle: 0, tx: 0, ty: 0 };
   let activeViewIsFP = false;
 
+  // Offscreen static arena cache (huge mobile FPS win: 1 drawImage vs full polygon + dashed lines!)
+  const arenaCacheCanvas = document.createElement('canvas');
+  const arenaCacheCtx = arenaCacheCanvas.getContext('2d');
+  let arenaCacheKey = '';
+
+  // Offscreen First-Person sky/ground backdrop cache
+  const fpBgCanvas = document.createElement('canvas');
+  const fpBgCtx = fpBgCanvas.getContext('2d');
+  let fpBgPx = 0;
+
+  // Pre-rendered beveled 3D brick sprites (eliminates 300+ roundRect calls/frame on mobile!)
+  const brickSprites = new Map();
+  const SPRITE_SCALE = 2;
+  const SPRITE_PAD = 10;
+  const SPRITE_W = (BRICK_W + SPRITE_PAD * 2) * SPRITE_SCALE;
+  const SPRITE_H = (BRICK_H + SPRITE_PAD * 2) * SPRITE_SCALE;
+
   const shards = [];
   const floaters = [];
   const rings = [];
+  const wobbles = new Map(); // id -> { dx, dy, life, maxLife }
+  const slingRecoils = new Map(); // seat -> { life, maxLife }
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -44,31 +63,82 @@ export function createCastleRenderer(canvas) {
     dpr = nextDpr;
     canvas.width = px;
     canvas.height = px;
+    arenaCacheKey = '';
   }
 
   function clearFx() {
     shards.length = 0;
     floaters.length = 0;
     rings.length = 0;
+    wobbles.clear();
+    slingRecoils.clear();
   }
 
-  function addShardBurst(x, y, color, text = '', count = 10) {
+  function addImpactWobble(id, vx = 0, vy = 0) {
+    if (reducedMotion || !id) return;
+    const mag = Math.hypot(vx, vy) || 1;
+    wobbles.set(id, {
+      dx: (vx / mag) * 7.5,
+      dy: (vy / mag) * 7.5,
+      life: 0,
+      maxLife: 0.28,
+    });
+  }
+
+  function triggerSlingRecoil(seat) {
+    if (reducedMotion || seat === null || seat === undefined) return;
+    slingRecoils.set(seat, { life: 0, maxLife: 0.24 });
+  }
+
+  function addDustPuff(x, y, intensity = 0.6) {
+    if (reducedMotion) return;
+    const k = Math.max(0.3, Math.min(1, intensity));
+    rings.push({ x, y, color: '#b45309', maxR: 22 + k * 24, life: 0, maxLife: 0.34 });
+    const n = Math.round(4 + k * 4);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 45 + Math.random() * 90 * k;
+      shards.push({
+        x,
+        y,
+        z: 4,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        vz: 70 + Math.random() * 95 * k,
+        rot: Math.random() * Math.PI,
+        vrot: (Math.random() - 0.5) * 8,
+        w: 4 + Math.random() * 3.5,
+        h: 3.5 + Math.random() * 3,
+        color: i % 2 === 0 ? '#d6c39f' : '#a8a29e',
+        life: 0,
+        maxLife: 0.34 + Math.random() * 0.16,
+      });
+    }
+    if (shards.length > 220) shards.splice(0, shards.length - 220);
+  }
+
+  function addShardBurst(x, y, color, text = '', count = 10, impactVx = 0, impactVy = 0) {
     if (!reducedMotion) {
+      const impSpd = Math.hypot(impactVx, impactVy);
+      const biasX = impSpd > 10 ? (impactVx / impSpd) * 145 : 0;
+      const biasY = impSpd > 10 ? (impactVy / impSpd) * 145 : 0;
       for (let i = 0; i < count; i++) {
         const a = Math.random() * Math.PI * 2;
-        const spd = 90 + Math.random() * 220;
+        const spd = 75 + Math.random() * 190;
         shards.push({
           x,
           y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
+          z: 10 + Math.random() * 14,
+          vx: Math.cos(a) * spd + biasX * (0.4 + Math.random() * 0.7),
+          vy: Math.sin(a) * spd + biasY * (0.4 + Math.random() * 0.7),
+          vz: 110 + Math.random() * 170,
           rot: Math.random() * Math.PI,
-          vrot: (Math.random() - 0.5) * 9,
+          vrot: (Math.random() - 0.5) * 11,
           w: 7 + Math.random() * 7,
           h: 5 + Math.random() * 5,
           color: i % 4 === 0 ? '#fef3c7' : color,
           life: 0,
-          maxLife: 0.45 + Math.random() * 0.25,
+          maxLife: 0.52 + Math.random() * 0.28,
         });
       }
       if (shards.length > 220) shards.splice(0, shards.length - 220);
@@ -173,25 +243,30 @@ export function createCastleRenderer(canvas) {
     const camHeight = 148;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    // Warm sunlit sky gradient
-    const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
-    sky.addColorStop(0, '#7dd3fc');
-    sky.addColorStop(1, '#fef3c7');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, px, horizonY + 2);
+    if (fpBgPx !== px) {
+      fpBgPx = px;
+      fpBgCanvas.width = px;
+      fpBgCanvas.height = px;
+      const sky = fpBgCtx.createLinearGradient(0, 0, 0, horizonY);
+      sky.addColorStop(0, '#7dd3fc');
+      sky.addColorStop(1, '#fef3c7');
+      fpBgCtx.fillStyle = sky;
+      fpBgCtx.fillRect(0, 0, px, horizonY + 2);
+      fpBgCtx.fillStyle = 'rgba(255, 251, 235, 0.82)';
+      fpBgCtx.beginPath();
+      fpBgCtx.arc(px * 0.78, horizonY * 0.42, px * 0.08, 0, Math.PI * 2);
+      fpBgCtx.fill();
+      const ground = fpBgCtx.createLinearGradient(0, horizonY, 0, px);
+      ground.addColorStop(0, '#fde68a');
+      ground.addColorStop(0.28, '#fef9eb');
+      ground.addColorStop(1, '#e7dcc5');
+      fpBgCtx.fillStyle = ground;
+      fpBgCtx.fillRect(0, horizonY, px, px - horizonY);
+    }
+    ctx.drawImage(fpBgCanvas, 0, 0);
 
-    ctx.fillStyle = 'rgba(255, 251, 235, 0.82)';
-    ctx.beginPath();
-    ctx.arc(px * 0.78, horizonY * 0.42, px * 0.08, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Courtyard ground
-    const ground = ctx.createLinearGradient(0, horizonY, 0, px);
-    ground.addColorStop(0, '#fde68a');
-    ground.addColorStop(0.28, '#fef9eb');
-    ground.addColorStop(1, '#e7dcc5');
-    ctx.fillStyle = ground;
-    ctx.fillRect(0, horizonY, px, px - horizonY);
+    // Advance damped impact wobbles & sling recoils
+    stepVisualEffects(dtSec);
 
     // Projected territory floor patches
     for (const e of arena.goalEdges) {
@@ -213,23 +288,29 @@ export function createCastleRenderer(canvas) {
       ctx.stroke();
     }
 
-    // Back-to-front Z-sorted drawables (obstacles + bricks + pellets)
+    // Back-to-front Z-sorted drawables (obstacles + bricks + 3D parabolic pellets)
     const items = [];
     for (const o of obstacles) {
       if (o.hp <= 0) continue;
       const w = zoneLocalToWorld(arena, o.seat, o.u, o.d);
-      const p = projectFP(w.x, w.y, 0, cam, px, horizonY, focal, camHeight);
+      const wb = getWobbleOffset(o.id);
+      const p = projectFP(w.x + wb.x, w.y + wb.y, 0, cam, px, horizonY, focal, camHeight);
       if (p) items.push({ kind: 'obs', z: p.z, p, o });
     }
     for (const b of castleBricks) {
       if (b.hp <= 0) continue;
       const w = zoneLocalToWorld(arena, b.seat, b.u, b.d);
-      const p = projectFP(w.x, w.y, 0, cam, px, horizonY, focal, camHeight);
+      const wb = getWobbleOffset(b.id);
+      const p = projectFP(w.x + wb.x, w.y + wb.y, 0, cam, px, horizonY, focal, camHeight);
       if (p) items.push({ kind: 'brick', z: p.z, p, b });
     }
     for (const pl of pellets) {
-      const p = projectFP(pl.x, pl.y, 26, cam, px, horizonY, focal, camHeight);
-      if (p) items.push({ kind: 'pellet', z: p.z, p, pl });
+      const rx = pl.x + (pl.errX || 0);
+      const ry = pl.y + (pl.errY || 0);
+      const rz = Math.max(4, pl.z ?? 24);
+      const p = projectFP(rx, ry, rz, cam, px, horizonY, focal, camHeight);
+      const shadow = projectFP(rx, ry, 0, cam, px, horizonY, focal, camHeight);
+      if (p) items.push({ kind: 'pellet', z: p.z, p, shadow, pl });
     }
     items.sort((a, b) => b.z - a.z);
 
@@ -245,7 +326,33 @@ export function createCastleRenderer(canvas) {
         drawFPBrick(it.p, PLAYER_THEMES[it.b.seat] ?? PLAYER_THEMES[0], it.b.hp);
       } else {
         const theme = PLAYER_THEMES[it.pl.seat] ?? PLAYER_THEMES[0];
-        const r = Math.max(3, PELLET_RADIUS * 1.65 * it.p.persp);
+        // Ground shadow projected at floor height = 0
+        if (it.shadow) {
+          const sr = Math.max(2.5, PELLET_RADIUS * 1.45 * it.shadow.persp * Math.max(0.45, 1 - (it.pl.z || 0) / 260));
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+          ctx.beginPath();
+          ctx.ellipse(it.shadow.x, it.shadow.y, sr, sr * 0.42, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Tapered 3D motion trail ribbon
+        if (Array.isArray(it.pl.trail) && it.pl.trail.length > 1) {
+          for (let ti = 1; ti < it.pl.trail.length; ti++) {
+            const tp0 = projectFP(it.pl.trail[ti - 1].x, it.pl.trail[ti - 1].y, it.pl.trail[ti - 1].z ?? 24, cam, px, horizonY, focal, camHeight);
+            const tp1 = projectFP(it.pl.trail[ti].x, it.pl.trail[ti].y, it.pl.trail[ti].z ?? 24, cam, px, horizonY, focal, camHeight);
+            if (!tp0 || !tp1) continue;
+            const frac = ti / it.pl.trail.length;
+            ctx.strokeStyle = theme.main;
+            ctx.globalAlpha = frac * 0.38;
+            ctx.lineWidth = Math.max(1.5, PELLET_RADIUS * 1.6 * tp1.persp * frac);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(tp0.x, tp0.y);
+            ctx.lineTo(tp1.x, tp1.y);
+            ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
+        }
+        const r = Math.max(3.5, PELLET_RADIUS * 1.65 * it.p.persp);
         ctx.fillStyle = '#1e293b';
         ctx.strokeStyle = theme.main;
         ctx.lineWidth = Math.max(1.5, 2.5 * it.p.persp);
@@ -253,17 +360,20 @@ export function createCastleRenderer(canvas) {
         ctx.arc(it.p.x, it.p.y, r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.75)';
+        ctx.beginPath();
+        ctx.arc(it.p.x - r * 0.32, it.p.y - r * 0.32, Math.max(1.2, r * 0.3), 0, Math.PI * 2);
+        ctx.fill();
       }
     }
 
-    // FX particles & floaters projected cleanly
+    // 3D bouncing FX rubble shards & floaters projected cleanly
     for (let i = shards.length - 1; i >= 0; i--) {
       const sh = shards[i];
       sh.life += dtSec;
       if (sh.life >= sh.maxLife) { shards.splice(i, 1); continue; }
-      sh.x += sh.vx * dtSec; sh.y += sh.vy * dtSec;
-      sh.vx *= 0.93; sh.vy *= 0.93;
-      const p = projectFP(sh.x, sh.y, 18, cam, px, horizonY, focal, camHeight);
+      stepShard(sh, dtSec);
+      const p = projectFP(sh.x, sh.y, Math.max(3, sh.z || 10), cam, px, horizonY, focal, camHeight);
       if (!p) continue;
       ctx.save();
       ctx.globalAlpha = 1 - sh.life / sh.maxLife;
@@ -302,8 +412,9 @@ export function createCastleRenderer(canvas) {
     const pullRatioBack = aim?.active
       ? Math.max(0, Math.min(1, -(aim.pullX * edge.inward.x + aim.pullY * edge.inward.y) / MAX_PULL))
       : 0;
+    const snapFP = !aim?.active ? getSlingSnapAmount(mySeat) * px * 0.08 : 0;
     const pouchX = px * 0.5 + pullRatioLat * px * 0.28;
-    const pouchY = forkY + px * 0.04 + pullRatioBack * px * 0.18;
+    const pouchY = forkY + px * 0.04 + pullRatioBack * px * 0.18 - snapFP;
 
     ctx.strokeStyle = '#7c2d12';
     ctx.lineWidth = Math.max(6, px * 0.018);
@@ -362,8 +473,137 @@ export function createCastleRenderer(canvas) {
     }
   }
 
-  // Beautiful beveled 3D masonry brick (supports terracotta neutral pile OR player colors + cracked HP=1)
+  function stepVisualEffects(dtSec) {
+    for (const [id, wb] of wobbles.entries()) {
+      wb.life += dtSec;
+      if (wb.life >= wb.maxLife) wobbles.delete(id);
+    }
+    for (const [seat, sr] of slingRecoils.entries()) {
+      sr.life += dtSec;
+      if (sr.life >= sr.maxLife) slingRecoils.delete(seat);
+    }
+  }
+
+  function getWobbleOffset(id) {
+    const wb = wobbles.get(id);
+    if (!wb) return { x: 0, y: 0 };
+    const t = wb.life / wb.maxLife;
+    // Damped physical spring recoil
+    const amp = Math.exp(-5.5 * t) * Math.cos(t * Math.PI * 4.5);
+    return { x: wb.dx * amp, y: wb.dy * amp };
+  }
+
+  function getSlingSnapAmount(seat) {
+    const sr = slingRecoils.get(seat);
+    if (!sr) return 0;
+    const t = sr.life / sr.maxLife;
+    return Math.exp(-6.5 * t) * Math.sin(t * Math.PI * 3.5);
+  }
+
+  function stepShard(sh, dtSec) {
+    sh.x += sh.vx * dtSec;
+    sh.y += sh.vy * dtSec;
+    sh.vx *= Math.exp(-2.8 * dtSec);
+    sh.vy *= Math.exp(-2.8 * dtSec);
+    if (typeof sh.z === 'number') {
+      sh.vz -= 640 * dtSec;
+      sh.z += sh.vz * dtSec;
+      if (sh.z <= 0) {
+        sh.z = 0;
+        if (Math.abs(sh.vz) > 45) {
+          sh.vz = -sh.vz * 0.45;
+          sh.vx *= 0.72;
+          sh.vy *= 0.72;
+        } else {
+          sh.vz = 0;
+        }
+      }
+    }
+    sh.rot += sh.vrot * dtSec;
+  }
+
+  function getBrickSprite(mainColor, darkColor, lightColor, hp) {
+    const key = `${mainColor}|${darkColor}|${hp}`;
+    let sp = brickSprites.get(key);
+    if (sp) return sp;
+    sp = document.createElement('canvas');
+    sp.width = SPRITE_W;
+    sp.height = SPRITE_H;
+    const sctx = sp.getContext('2d');
+    sctx.scale(SPRITE_SCALE, SPRITE_SCALE);
+    sctx.translate(BRICK_W / 2 + SPRITE_PAD, BRICK_H / 2 + SPRITE_PAD);
+
+    // Drop shadow
+    sctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+    sctx.beginPath();
+    sctx.roundRect(-BRICK_W / 2, -BRICK_H / 2 + 4, BRICK_W, BRICK_H, 5);
+    sctx.fill();
+
+    // Base brick body (deep underside)
+    sctx.fillStyle = darkColor;
+    sctx.beginPath();
+    sctx.roundRect(-BRICK_W / 2, -BRICK_H / 2, BRICK_W, BRICK_H, 5);
+    sctx.fill();
+
+    // Raised top face
+    sctx.fillStyle = mainColor;
+    sctx.beginPath();
+    sctx.roundRect(-BRICK_W / 2 + 1.5, -BRICK_H / 2 + 1.5, BRICK_W - 3, BRICK_H - 6, 4);
+    sctx.fill();
+
+    // Specular glaze bar
+    sctx.fillStyle = lightColor;
+    sctx.globalAlpha = 0.42;
+    sctx.beginPath();
+    sctx.roundRect(-BRICK_W / 2 + 4, -BRICK_H / 2 + 3, BRICK_W - 8, 5, 2.5);
+    sctx.fill();
+    sctx.globalAlpha = 1;
+
+    // Classic masonry dimples
+    sctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+    sctx.beginPath();
+    sctx.roundRect(-12, -2, 8, 5, 2);
+    sctx.roundRect(4, -2, 8, 5, 2);
+    sctx.fill();
+
+    // Crisp outer rim
+    sctx.strokeStyle = darkColor;
+    sctx.lineWidth = 2;
+    sctx.beginPath();
+    sctx.roundRect(-BRICK_W / 2, -BRICK_H / 2, BRICK_W, BRICK_H, 5);
+    sctx.stroke();
+
+    // Jagged dark cracks when damaged (hp === 1)
+    if (hp === 1) {
+      sctx.strokeStyle = '#0f172a';
+      sctx.lineWidth = 2.6;
+      sctx.lineJoin = 'round';
+      sctx.beginPath();
+      sctx.moveTo(-9, -BRICK_H / 2 + 1);
+      sctx.lineTo(-3, -2);
+      sctx.lineTo(4, 3);
+      sctx.lineTo(-1, BRICK_H / 2 - 2);
+      sctx.moveTo(-3, -2);
+      sctx.lineTo(9, -6);
+      sctx.moveTo(4, 3);
+      sctx.lineTo(14, 1);
+      sctx.stroke();
+
+      sctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      sctx.lineWidth = 1.2;
+      sctx.beginPath();
+      sctx.moveTo(-7, -BRICK_H / 2 + 2);
+      sctx.lineTo(-2, -2);
+      sctx.stroke();
+    }
+
+    brickSprites.set(key, sp);
+    return sp;
+  }
+
+  // Blit pre-rendered beveled 3D brick sprite (fast path on mobile!)
   function drawBrickShape(x, y, angle, mainColor, darkColor, lightColor, hp = 2, highlight = false, isDragging = false) {
+    const sp = getBrickSprite(mainColor, darkColor, lightColor, hp);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
@@ -377,169 +617,123 @@ export function createCastleRenderer(canvas) {
       ctx.stroke();
     }
 
-    // Drop shadow
-    ctx.fillStyle = isDragging ? 'rgba(15, 23, 42, 0.34)' : 'rgba(15, 23, 42, 0.24)';
-    ctx.beginPath();
-    ctx.roundRect(-BRICK_W / 2, -BRICK_H / 2 + (isDragging ? 8 : 4), BRICK_W, BRICK_H, 5);
-    ctx.fill();
-
-    // Base brick body (deep underside)
-    ctx.fillStyle = darkColor;
-    ctx.beginPath();
-    ctx.roundRect(-BRICK_W / 2, -BRICK_H / 2, BRICK_W, BRICK_H, 5);
-    ctx.fill();
-
-    // Raised top face
-    ctx.fillStyle = mainColor;
-    ctx.beginPath();
-    ctx.roundRect(-BRICK_W / 2 + 1.5, -BRICK_H / 2 + 1.5, BRICK_W - 3, BRICK_H - 6, 4);
-    ctx.fill();
-
-    // Specular glaze bar
-    ctx.fillStyle = lightColor;
-    ctx.globalAlpha = 0.42;
-    ctx.beginPath();
-    ctx.roundRect(-BRICK_W / 2 + 4, -BRICK_H / 2 + 3, BRICK_W - 8, 5, 2.5);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-
-    // Two subtle classic masonry dimples/studs
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
-    ctx.beginPath();
-    ctx.roundRect(-12, -2, 8, 5, 2);
-    ctx.roundRect(4, -2, 8, 5, 2);
-    ctx.fill();
-
-    // Crisp outer rim
-    ctx.strokeStyle = darkColor;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(-BRICK_W / 2, -BRICK_H / 2, BRICK_W, BRICK_H, 5);
-    ctx.stroke();
-
-    // Jagged dark cracks when damaged (hp === 1, 1 more hit destroys it!)
-    if (hp === 1) {
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2.6;
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-9, -BRICK_H / 2 + 1);
-      ctx.lineTo(-3, -2);
-      ctx.lineTo(4, 3);
-      ctx.lineTo(-1, BRICK_H / 2 - 2);
-      ctx.moveTo(-3, -2);
-      ctx.lineTo(9, -6);
-      ctx.moveTo(4, 3);
-      ctx.lineTo(14, 1);
-      ctx.stroke();
-
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(-7, -BRICK_H / 2 + 2);
-      ctx.lineTo(-2, -2);
-      ctx.stroke();
-    }
-
+    ctx.drawImage(sp, -(BRICK_W / 2 + SPRITE_PAD), -(BRICK_H / 2 + SPRITE_PAD), BRICK_W + SPRITE_PAD * 2, BRICK_H + SPRITE_PAD * 2);
     ctx.restore();
   }
 
-  function drawArenaBase(arena, mySeat, phase) {
-    ctx.save();
-    ctx.beginPath();
-    arena.vertices.forEach((v, i) => (i === 0 ? ctx.moveTo(v.x, v.y) : ctx.lineTo(v.x, v.y)));
-    ctx.closePath();
-    ctx.fillStyle = '#fefbf2';
-    ctx.fill();
-    ctx.clip();
+  function ensureArenaCache(arena, mySeat, phase, px, scale, camAngle, tx, ty) {
+    const key = `${px}|${arena.capacity}|${mySeat}|${phase}|${Math.round(scale * 1000)}|${Math.round(tx)}|${Math.round(ty)}`;
+    if (key === arenaCacheKey) return;
+    arenaCacheKey = key;
+    arenaCacheCanvas.width = px;
+    arenaCacheCanvas.height = px;
+    arenaCacheCtx.setTransform(1, 0, 0, 1, 0, 0);
+    arenaCacheCtx.clearRect(0, 0, px, px);
+    arenaCacheCtx.save();
+    arenaCacheCtx.translate(px / 2, px / 2);
+    arenaCacheCtx.scale(scale, scale);
+    arenaCacheCtx.rotate(camAngle);
+    arenaCacheCtx.translate(tx, ty);
+    drawArenaBase(arenaCacheCtx, arena, mySeat, phase);
+    arenaCacheCtx.restore();
+  }
+
+  function drawArenaBase(tctx, arena, mySeat, phase) {
+    tctx.save();
+    tctx.beginPath();
+    arena.vertices.forEach((v, i) => (i === 0 ? tctx.moveTo(v.x, v.y) : tctx.lineTo(v.x, v.y)));
+    tctx.closePath();
+    tctx.fillStyle = '#fefbf2';
+    tctx.fill();
+    tctx.clip();
 
     // Subtle courtyard paving circle at center
-    ctx.fillStyle = phase === 'gather' ? 'rgba(217, 119, 6, 0.1)' : 'rgba(148, 163, 184, 0.08)';
-    ctx.beginPath();
-    ctx.arc(0, 0, arena.pileRadius + 16, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(180, 83, 9, 0.22)';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([12, 10]);
-    ctx.beginPath();
-    ctx.arc(0, 0, arena.pileRadius + 16, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    tctx.fillStyle = phase === 'gather' ? 'rgba(217, 119, 6, 0.1)' : 'rgba(148, 163, 184, 0.08)';
+    tctx.beginPath();
+    tctx.arc(0, 0, arena.pileRadius + 16, 0, Math.PI * 2);
+    tctx.fill();
+    tctx.strokeStyle = 'rgba(180, 83, 9, 0.22)';
+    tctx.lineWidth = 3;
+    tctx.setLineDash([12, 10]);
+    tctx.beginPath();
+    tctx.arc(0, 0, arena.pileRadius + 16, 0, Math.PI * 2);
+    tctx.stroke();
+    tctx.setLineDash([]);
 
     // Player territory zones
     for (const edge of arena.goalEdges) {
       const theme = PLAYER_THEMES[edge.seat] ?? PLAYER_THEMES[0];
       const isSelf = edge.seat === mySeat;
-      ctx.save();
-      ctx.fillStyle = theme.soft;
-      ctx.globalAlpha = phase === 'build' && isSelf ? 1.15 : isSelf ? 0.95 : 0.62;
-      ctx.beginPath();
-      ctx.moveTo(edge.a.x, edge.a.y);
-      ctx.lineTo(edge.b.x, edge.b.y);
-      ctx.lineTo(edge.b.x + edge.inward.x * arena.zoneDepth, edge.b.y + edge.inward.y * arena.zoneDepth);
-      ctx.lineTo(edge.a.x + edge.inward.x * arena.zoneDepth, edge.a.y + edge.inward.y * arena.zoneDepth);
-      ctx.closePath();
-      ctx.fill();
+      tctx.save();
+      tctx.fillStyle = theme.soft;
+      tctx.globalAlpha = phase === 'build' && isSelf ? 1.15 : isSelf ? 0.95 : 0.62;
+      tctx.beginPath();
+      tctx.moveTo(edge.a.x, edge.a.y);
+      tctx.lineTo(edge.b.x, edge.b.y);
+      tctx.lineTo(edge.b.x + edge.inward.x * arena.zoneDepth, edge.b.y + edge.inward.y * arena.zoneDepth);
+      tctx.lineTo(edge.a.x + edge.inward.x * arena.zoneDepth, edge.a.y + edge.inward.y * arena.zoneDepth);
+      tctx.closePath();
+      tctx.fill();
 
-      ctx.strokeStyle = theme.main;
-      ctx.globalAlpha = isSelf ? 0.72 : 0.3;
-      ctx.lineWidth = isSelf ? 4.5 : 2.5;
-      ctx.setLineDash([14, 10]);
-      ctx.beginPath();
-      ctx.moveTo(edge.a.x + edge.inward.x * arena.zoneDepth, edge.a.y + edge.inward.y * arena.zoneDepth);
-      ctx.lineTo(edge.b.x + edge.inward.x * arena.zoneDepth, edge.b.y + edge.inward.y * arena.zoneDepth);
-      ctx.stroke();
-      ctx.restore();
+      tctx.strokeStyle = theme.main;
+      tctx.globalAlpha = isSelf ? 0.72 : 0.3;
+      tctx.lineWidth = isSelf ? 4.5 : 2.5;
+      tctx.setLineDash([14, 10]);
+      tctx.beginPath();
+      tctx.moveTo(edge.a.x + edge.inward.x * arena.zoneDepth, edge.a.y + edge.inward.y * arena.zoneDepth);
+      tctx.lineTo(edge.b.x + edge.inward.x * arena.zoneDepth, edge.b.y + edge.inward.y * arena.zoneDepth);
+      tctx.stroke();
+      tctx.restore();
     }
-    ctx.restore();
+    tctx.restore();
 
     // Borders
-    ctx.save();
-    ctx.lineCap = 'round';
+    tctx.save();
+    tctx.lineCap = 'round';
     for (const wall of arena.wallEdges) {
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 14;
-      ctx.beginPath();
-      ctx.moveTo(wall.a.x, wall.a.y);
-      ctx.lineTo(wall.b.x, wall.b.y);
-      ctx.stroke();
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(wall.a.x, wall.a.y);
-      ctx.lineTo(wall.b.x, wall.b.y);
-      ctx.stroke();
+      tctx.strokeStyle = '#334155';
+      tctx.lineWidth = 14;
+      tctx.beginPath();
+      tctx.moveTo(wall.a.x, wall.a.y);
+      tctx.lineTo(wall.b.x, wall.b.y);
+      tctx.stroke();
+      tctx.strokeStyle = '#94a3b8';
+      tctx.lineWidth = 4;
+      tctx.beginPath();
+      tctx.moveTo(wall.a.x, wall.a.y);
+      tctx.lineTo(wall.b.x, wall.b.y);
+      tctx.stroke();
     }
 
     for (const edge of arena.goalEdges) {
       const theme = PLAYER_THEMES[edge.seat] ?? PLAYER_THEMES[0];
       const isSelf = edge.seat === mySeat;
-      ctx.strokeStyle = theme.main;
-      ctx.lineWidth = isSelf ? 14 : 10;
-      ctx.beginPath();
-      ctx.moveTo(edge.a.x, edge.a.y);
-      ctx.lineTo(edge.b.x, edge.b.y);
-      ctx.stroke();
+      tctx.strokeStyle = theme.main;
+      tctx.lineWidth = isSelf ? 14 : 10;
+      tctx.beginPath();
+      tctx.moveTo(edge.a.x, edge.a.y);
+      tctx.lineTo(edge.b.x, edge.b.y);
+      tctx.stroke();
 
       if (isSelf) {
         const bx = edge.mid.x + edge.normal.x * 26;
         const by = edge.mid.y + edge.normal.y * 26;
         const angle = Math.atan2(edge.inward.y, edge.inward.x);
-        ctx.save();
-        ctx.translate(bx, by);
-        ctx.rotate(angle);
-        ctx.fillStyle = '#fde047';
-        ctx.beginPath();
-        ctx.moveTo(11, 0);
-        ctx.lineTo(-9, -10);
-        ctx.lineTo(-5, 0);
-        ctx.lineTo(-9, 10);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+        tctx.save();
+        tctx.translate(bx, by);
+        tctx.rotate(angle);
+        tctx.fillStyle = '#fde047';
+        tctx.beginPath();
+        tctx.moveTo(11, 0);
+        tctx.lineTo(-9, -10);
+        tctx.lineTo(-5, 0);
+        tctx.lineTo(-9, 10);
+        tctx.closePath();
+        tctx.fill();
+        tctx.restore();
       }
     }
-    ctx.restore();
+    tctx.restore();
   }
 
   function drawTruck(truck, isSelf, nowSec) {
@@ -803,13 +997,23 @@ export function createCastleRenderer(canvas) {
     }
   }
 
-  function drawObstacle(arena, obs, camAngle) {
+  function drawObstacle(arena, obs, camAngle, isDragging = false) {
     if (obs.hp <= 0) return;
     const w = zoneLocalToWorld(arena, obs.seat, obs.u, obs.d);
+    const wb = getWobbleOffset(obs.id);
     ctx.save();
-    ctx.translate(w.x, w.y);
+    ctx.translate(w.x + wb.x, w.y + wb.y);
     ctx.rotate(-camAngle);
-    ctx.scale(0.8, 0.8);
+    if (isDragging) {
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.scale(0.92, 0.92);
+    } else {
+      ctx.scale(0.8, 0.8);
+    }
     drawObstacleSprite(obs);
     ctx.restore();
   }
@@ -826,8 +1030,9 @@ export function createCastleRenderer(canvas) {
     const forkR = { x: anchor.x + tx * 20 + ix * 10, y: anchor.y + ty * 20 + iy * 10 };
 
     const activePull = isSelf && aim?.active;
-    const pullX = activePull ? aim.pullX : 0;
-    const pullY = activePull ? aim.pullY : 0;
+    const snap = !activePull ? getSlingSnapAmount(seat) * 26 : 0;
+    const pullX = activePull ? aim.pullX : ix * snap;
+    const pullY = activePull ? aim.pullY : iy * snap;
     const pouch = { x: anchor.x + pullX, y: anchor.y + pullY };
 
     // Elastic rubber bands ONLY (aim line removed so player aims manually!)
@@ -924,6 +1129,7 @@ export function createCastleRenderer(canvas) {
     pellets,
     grabTargetId,
     dragBrickId,
+    dragObstacleId = null,
     aim,
     cooldownFrac = 1,
     showPullHint = false,
@@ -969,16 +1175,18 @@ export function createCastleRenderer(canvas) {
     const scale = px / span;
     lastTransform = { px, scale, camAngle, tx, ty };
 
+    stepVisualEffects(dtSec);
+    ensureArenaCache(arena, mySeat, phase, px, scale, camAngle, tx, ty);
+
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, px, px);
+    ctx.drawImage(arenaCacheCanvas, 0, 0);
 
     ctx.save();
     ctx.translate(px / 2, px / 2);
     ctx.scale(scale, scale);
     ctx.rotate(camAngle);
     ctx.translate(tx, ty);
-
-    drawArenaBase(arena, mySeat, phase);
 
     // Phase 1: Scattered 50-brick center pile + trucks
     if (phase === 'gather') {
@@ -997,19 +1205,20 @@ export function createCastleRenderer(canvas) {
 
     // Village yard obstacles (cây, đống rơm, lu nước, con bò, con trâu, xe đạp)
     for (const o of obstacles) {
-      if (o.hp > 0) drawObstacle(arena, o, camAngle);
+      if (o.hp > 0) drawObstacle(arena, o, camAngle, o.id === dragObstacleId);
     }
 
     // Castle bricks (visible in all phases once collected/placed!)
     for (const b of castleBricks) {
       if (b.hp <= 0) continue;
       const w = zoneLocalToWorld(arena, b.seat, b.u, b.d);
+      const wb = getWobbleOffset(b.id);
       const bAngle = Math.atan2(w.edge.tangent.y, w.edge.tangent.x);
       const theme = PLAYER_THEMES[b.seat] ?? PLAYER_THEMES[0];
-      drawBrickShape(w.x, w.y, bAngle, theme.main, theme.dark, theme.light, b.hp, false, b.id === dragBrickId);
+      drawBrickShape(w.x + wb.x, w.y + wb.y, bAngle, theme.main, theme.dark, theme.light, b.hp, false, b.id === dragBrickId);
     }
 
-    // Phase 3: Slingshots & flying stone pellets
+    // Phase 3: Slingshots & 3D parabolic flying stone pellets
     if (phase === 'battle') {
       for (let s = 0; s < arena.capacity; s++) {
         if (s === mySeat) continue;
@@ -1019,25 +1228,68 @@ export function createCastleRenderer(canvas) {
         drawSlingshot(arena, mySeat, true, aim, nowSec, cooldownFrac, showPullHint);
       }
 
+      // Screen-up unit vector in world space so stone elevation visually arcs upward for EVERY seat!
+      const upX = -Math.sin(camAngle);
+      const upY = -Math.cos(camAngle);
+
       for (const p of pellets) {
         const theme = PLAYER_THEMES[p.seat] ?? PLAYER_THEMES[0];
+        const rx = p.x + (p.errX || 0);
+        const ry = p.y + (p.errY || 0);
+        const z = Math.max(0, p.z ?? 24);
+        const elev = z * 0.32;
+        const pxAir = rx + upX * elev;
+        const pyAir = ry + upY * elev;
+        const stoneScale = 1 + Math.min(0.45, z * 0.0026);
+        const shadowScale = Math.max(0.48, 1 - z * 0.0028);
+
         ctx.save();
-        ctx.fillStyle = theme.main;
-        ctx.globalAlpha = 0.25;
+        // Ground shadow beneath the flying stone (converges on bounce!)
+        ctx.fillStyle = `rgba(15, 23, 42, ${(0.3 * shadowScale).toFixed(2)})`;
         ctx.beginPath();
-        ctx.arc(p.x - p.vx * 0.018, p.y - p.vy * 0.018, PELLET_RADIUS * 0.85, 0, Math.PI * 2);
+        ctx.ellipse(rx, ry, PELLET_RADIUS * 1.08 * shadowScale, PELLET_RADIUS * 0.72 * shadowScale, -camAngle, 0, Math.PI * 2);
         ctx.fill();
-        ctx.globalAlpha = 1;
+
+        // Smooth tapered parabolic motion ribbon
+        if (Array.isArray(p.trail) && p.trail.length > 1) {
+          ctx.lineCap = 'round';
+          for (let ti = 1; ti < p.trail.length; ti++) {
+            const t0 = p.trail[ti - 1];
+            const t1 = p.trail[ti];
+            const e0 = (t0.z ?? 24) * 0.32;
+            const e1 = (t1.z ?? 24) * 0.32;
+            const frac = ti / p.trail.length;
+            ctx.strokeStyle = theme.main;
+            ctx.globalAlpha = frac * 0.36;
+            ctx.lineWidth = Math.max(2, PELLET_RADIUS * 1.55 * frac);
+            ctx.beginPath();
+            ctx.moveTo(t0.x + upX * e0, t0.y + upY * e0);
+            ctx.lineTo(t1.x + upX * e1, t1.y + upY * e1);
+            ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        // Tumbling stone pellet elevated along its parabolic arc
+        ctx.translate(pxAir, pyAir);
+        ctx.scale(stoneScale, stoneScale);
+        ctx.rotate(p.rot || 0);
         ctx.fillStyle = '#334155';
         ctx.strokeStyle = theme.main;
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 2.8;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, PELLET_RADIUS, 0, Math.PI * 2);
+        ctx.arc(0, 0, PELLET_RADIUS, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#ffffff';
+        // Faceted rock highlight rotating with spin
+        ctx.fillStyle = '#cbd5e1';
         ctx.beginPath();
-        ctx.arc(p.x - 3, p.y - 3, 2.8, 0, Math.PI * 2);
+        ctx.arc(-2.6, -2.4, 2.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.globalAlpha = 0.28;
+        ctx.beginPath();
+        ctx.arc(2.5, 2.4, 2.2, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -1062,7 +1314,9 @@ export function createCastleRenderer(canvas) {
       ctx.restore();
     }
 
-    // Brick debris shards
+    // 3D bouncing brick/obstacle debris shards
+    const upXSh = -Math.sin(camAngle);
+    const upYSh = -Math.cos(camAngle);
     for (let i = shards.length - 1; i >= 0; i--) {
       const sh = shards[i];
       sh.life += dtSec;
@@ -1070,16 +1324,16 @@ export function createCastleRenderer(canvas) {
         shards.splice(i, 1);
         continue;
       }
-      sh.x += sh.vx * dtSec;
-      sh.y += sh.vy * dtSec;
-      sh.vx *= 0.93;
-      sh.vy *= 0.93;
-      sh.rot += sh.vrot * dtSec;
+      stepShard(sh, dtSec);
       const a = 1 - sh.life / sh.maxLife;
+      const sz = Math.max(0, sh.z || 0) * 0.3;
       ctx.save();
-      ctx.translate(sh.x, sh.y);
-      ctx.rotate(sh.rot);
+      ctx.globalAlpha = a * 0.3;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(sh.x - sh.w * 0.35, sh.y - sh.h * 0.35, sh.w * 0.7, sh.h * 0.7);
       ctx.globalAlpha = a;
+      ctx.translate(sh.x + upXSh * sz, sh.y + upYSh * sz);
+      ctx.rotate(sh.rot);
       ctx.fillStyle = sh.color;
       ctx.fillRect(-sh.w / 2, -sh.h / 2, sh.w, sh.h);
       ctx.restore();
@@ -1117,6 +1371,9 @@ export function createCastleRenderer(canvas) {
     resize,
     clearFx,
     addShardBurst,
+    addDustPuff,
+    addImpactWobble,
+    triggerSlingRecoil,
     addRing,
     screenToWorld,
     isFirstPerson: () => activeViewIsFP,

@@ -4,10 +4,14 @@ import {
   autoPlaceBricks,
   BRICK_COUNT,
   BRICK_MAX_HP,
+  BUILD_MS,
   checkBattleWinner,
+  clampAndSeparateObstacle,
+  COUNTDOWN_MS,
   createCastleArena,
   createTruckState,
   findGrabbableBrick,
+  FIXED_DT,
   GATHER_MS,
   generateCenterPile,
   generateYardObstacles,
@@ -17,6 +21,7 @@ import {
   launchPellet,
   OBSTACLE_MAX_HP,
   OBSTACLE_TYPES,
+  SLING_HEIGHT,
   screenInputToWorld,
   stepPellets,
   stepTruck,
@@ -97,8 +102,10 @@ test('slingshot pellets ignore own bricks, take 2 hits to break 1 enemy brick, a
   assert.ok(edge0.seat === 0 && edge1.seat === 1);
 });
 
-test('gather phase is 60s and rotated steering always drives UP inward for every player seat', () => {
-  assert.equal(GATHER_MS, 60_000);
+test('gather phase is 90s, build is 30s, countdown is 3-2-1, and rotated steering drives UP inward', () => {
+  assert.equal(GATHER_MS, 90_000);
+  assert.equal(BUILD_MS, 30_000);
+  assert.ok(COUNTDOWN_MS >= 3_000);
   for (const cap of [2, 3, 4]) {
     const arena = createCastleArena(cap);
     for (let seat = 0; seat < cap; seat++) {
@@ -123,9 +130,10 @@ test('yard obstacles vary per player and per seed, and break after 2 enemy hits'
   assert.notDeepEqual(oA, oB, 'different matches must generate different obstacle layouts');
 
   const seatSigs = new Set();
+  const seatCounts = new Set();
   for (let s = 0; s < 4; s++) {
     const mine = oA.filter((o) => o.seat === s);
-    assert.ok(mine.length >= 2 && mine.length <= 4);
+    seatCounts.add(mine.length);
     for (const o of mine) {
       assert.equal(o.hp, OBSTACLE_MAX_HP);
       const w = zoneLocalToWorld(arena, s, o.u, o.d);
@@ -133,7 +141,12 @@ test('yard obstacles vary per player and per seed, and break after 2 enemy hits'
     }
     seatSigs.add(mine.map((o) => `${o.type}:${o.u}:${o.d}`).join('|'));
   }
+  assert.equal(seatCounts.size, 1, 'all players in the same match must get the exact same number of obstacles');
   assert.equal(seatSigs.size, 4, 'every player in same match must have unique obstacle layout');
+
+  // Player-repositioned obstacle stays strictly inside own yard
+  const moved = clampAndSeparateObstacle(arena, 0, 1.5, 0.05, oA, [], 'o-0-0');
+  assert.ok(moved.u <= 0.88 && moved.d >= 0.18);
 
   // Test obstacle absorbs 2 enemy hits while ignoring own pellet
   const obs = { id: 'o-1-0', seat: 1, type: 'cow', u: 0, d: 0.6, hp: 2 };
@@ -169,4 +182,41 @@ test('truck must sit fully inside own zone to drop and cannot drive over solid b
   }
   const dist = Math.hypot(truck.x - brick.x, truck.y - brick.y);
   assert.ok(dist >= 34, `truck must stop before driving onto brick (dist=${dist})`);
+});
+
+test('pellet follows 3D parabolic arc, bounces on ground with energy loss, and respects non-authoritative guest mode', () => {
+  const arena = createCastleArena(4);
+  // Launch with deterministic client string ID (used for instant prediction + dedup)
+  const pellet = launchPellet(arena, 0, 0, 60, 's-0-42', 0);
+  assert.equal(pellet.id, 's-0-42');
+  assert.equal(pellet.z, SLING_HEIGHT);
+  assert.ok(pellet.vz > 160, 'launched pellet must rise vertically');
+
+  const initialSpeed = Math.hypot(pellet.vx, pellet.vy);
+  let maxZ = pellet.z;
+  let sawBounce = false;
+  const list = [pellet];
+  for (let step = 0; step < 300 && list.length > 0; step++) {
+    const evs = stepPellets(arena, list, [], FIXED_DT, step * FIXED_DT * 1000, []);
+    if (list[0] && list[0].z > maxZ) maxZ = list[0].z;
+    if (evs.some((e) => e.type === 'bounce')) sawBounce = true;
+  }
+  assert.ok(maxZ > SLING_HEIGHT + 40, `pellet must climb in parabolic arc (maxZ=${maxZ})`);
+  assert.equal(sawBounce, true, 'short pellet must skip/bounce realistically on ground');
+
+  // Guest non-authoritative mode stops pellet visually on enemy brick WITHOUT mutating brick HP
+  const arena2 = createCastleArena(2);
+  const enemyBrick = { id: 'b-1-1', seat: 1, u: 0, d: 0.5, hp: 2 };
+  const ew = zoneLocalToWorld(arena2, 1, 0, 0.5);
+  const guestPellet = launchPellet(arena2, 0, 0, 110, 's-0-99', 0);
+  guestPellet.x = ew.x;
+  guestPellet.y = ew.y + 30;
+  guestPellet.vx = 0;
+  guestPellet.vy = -700;
+  const guestList = [guestPellet];
+  const evs = stepPellets(arena2, guestList, [enemyBrick], 0.05, 50, [], { authoritative: false });
+  assert.equal(enemyBrick.hp, 2, 'non-authoritative guest must not mutate brick HP');
+  assert.equal(guestList.length, 0, 'guest predicted pellet stops cleanly at impact point');
+  assert.equal(evs[0]?.type, 'predicted_hit');
+  assert.ok(initialSpeed > 450);
 });

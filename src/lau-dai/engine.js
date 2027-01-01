@@ -15,13 +15,22 @@ export const GRAB_RANGE = 78;
 export const PELLET_RADIUS = 7.5;
 export const MAX_PULL = 140;
 export const MIN_PULL_RATIO = 0.16;
-export const MIN_SHOT_SPEED = 460;
-export const MAX_SHOT_SPEED = 1020;
-export const SHOT_COOLDOWN_MS = 750;
-export const PELLET_TTL_MS = 2_800;
+export const MIN_SHOT_SPEED = 470;
+export const MAX_SHOT_SPEED = 1040;
+export const SHOT_COOLDOWN_MS = 720;
+export const PELLET_TTL_MS = 3_000;
+export const FIXED_DT = 1 / 120;
+export const SLING_HEIGHT = 24;
+export const PELLET_GRAVITY = 420;
+export const PELLET_AIR_DRAG = 0.045;
+export const WALL_RESTITUTION = 0.86;
+export const GROUND_RESTITUTION = 0.5;
+export const GROUND_FRICTION = 0.78;
+export const MAX_GROUND_BOUNCES = 2;
 
-export const GATHER_MS = 60_000;
-export const BUILD_MS = 60_000;
+export const GATHER_MS = 90_000;
+export const BUILD_MS = 30_000;
+export const COUNTDOWN_MS = 3_200;
 
 export const OBSTACLE_HIT_RADIUS = 19;
 export const OBSTACLE_MAX_HP = 2;
@@ -320,6 +329,8 @@ export function createTruckState(arena, seat) {
     seat,
     x: p.x,
     y: p.y,
+    vx: 0,
+    vy: 0,
     tx: p.x,
     ty: p.y,
     angle,
@@ -356,16 +367,44 @@ export function clampPointInsideArena(arena, wx, wy, pad = TRUCK_RADIUS) {
 
 export function stepTruck(arena, truck, inputX, inputY, dtSec, solidCircles = []) {
   const dt = Math.min(Math.max(dtSec, 0), 0.05);
+  if (typeof truck.vx !== 'number') truck.vx = 0;
+  if (typeof truck.vy !== 'number') truck.vy = 0;
+
   const mag = Math.hypot(inputX, inputY);
-  if (mag <= 0.08) return 0;
-  const scale = Math.min(1, mag);
-  const nx = inputX / mag;
-  const ny = inputY / mag;
-  truck.angle = lerpAngle(truck.angle, Math.atan2(ny, nx), dt * 16);
+  let targetVx = 0;
+  let targetVy = 0;
+  if (mag > 0.08) {
+    const scale = Math.min(1, mag);
+    const nx = inputX / mag;
+    const ny = inputY / mag;
+    targetVx = nx * TRUCK_SPEED * scale;
+    targetVy = ny * TRUCK_SPEED * scale;
+  }
+
+  // Smooth physical acceleration & braking friction (prevents jerky starts/stops & jitter spin)
+  const response = mag > 0.08 ? 15 : 12;
+  const blend = 1 - Math.exp(-response * dt);
+  truck.vx += (targetVx - truck.vx) * blend;
+  truck.vy += (targetVy - truck.vy) * blend;
+
+  const spd = Math.hypot(truck.vx, truck.vy);
+  if (spd < 3 && mag <= 0.08) {
+    truck.vx = 0;
+    truck.vy = 0;
+    return 0;
+  }
+
+  // Rotate smoothly along velocity/input only when moving decisively (eliminates spin jitter)
+  if (mag > 0.14) {
+    truck.angle = lerpAngle(truck.angle, Math.atan2(inputY, inputX), 1 - Math.exp(-15 * dt));
+  } else if (spd > 28) {
+    truck.angle = lerpAngle(truck.angle, Math.atan2(truck.vy, truck.vx), 1 - Math.exp(-10 * dt));
+  }
+
   const prevX = truck.x;
   const prevY = truck.y;
-  let cx = truck.x + nx * TRUCK_SPEED * scale * dt;
-  let cy = truck.y + ny * TRUCK_SPEED * scale * dt;
+  let cx = truck.x + truck.vx * dt;
+  let cy = truck.y + truck.vy * dt;
 
   // Solid collision so truck can NEVER drive over bricks or yard obstacles
   for (let pass = 0; pass < 2; pass++) {
@@ -376,16 +415,22 @@ export function stepTruck(arena, truck, inputX, inputY, dtSec, solidCircles = []
       const distSq = dx * dx + dy * dy;
       if (distSq < minDist * minDist) {
         const dist = Math.sqrt(distSq);
-        if (dist > 0.001) {
-          const push = minDist - dist;
-          cx += (dx / dist) * push;
-          cy += (dy / dist) * push;
-        } else {
-          cx += minDist;
+        const nx = dist > 0.001 ? dx / dist : 1;
+        const ny = dist > 0.001 ? dy / dist : 0;
+        const push = minDist - dist;
+        cx += nx * push;
+        cy += ny * push;
+        // Project out inward velocity along normal for smooth sliding along bricks
+        const vn = truck.vx * nx + truck.vy * ny;
+        if (vn < 0) {
+          truck.vx -= vn * nx * 1.05;
+          truck.vy -= vn * ny * 1.05;
         }
       }
     }
     const clamped = clampPointInsideArena(arena, cx, cy, TRUCK_RADIUS + 4);
+    if (clamped.x !== cx) truck.vx *= 0.4;
+    if (clamped.y !== cy) truck.vy *= 0.4;
     cx = clamped.x;
     cy = clamped.y;
   }
@@ -448,7 +493,8 @@ export function generateYardObstacles(arena, seed = 1) {
   const usedSignatures = new Set();
 
   for (let seat = 0; seat < arena.capacity; seat++) {
-    const count = arena.capacity === 3 ? 3 : 3 + (((seed + seat * 17) >>> 0) % 2); // 3 for 3P, 3-4 for 2P/4P
+    // Strictly equal obstacle count for every player in the same match (3 for 3P, 4 for 2P/4P)
+    const count = arena.capacity === 3 ? 3 : 4;
     let seatItems = [];
 
     for (let attempt = 0; attempt < 8; attempt++) {
@@ -501,6 +547,48 @@ export function generateYardObstacles(arena, seed = 1) {
   }
 
   return result;
+}
+
+/**
+ * Clamp and separate a player-repositioned yard obstacle strictly inside own territory.
+ */
+export function clampAndSeparateObstacle(arena, seat, u, d, obstacles, castleBricks = [], ignoreId = null) {
+  let cu = Math.max(-0.88, Math.min(0.88, u));
+  let cd = Math.max(0.18, Math.min(0.86, d));
+  for (let pass = 0; pass < 3; pass++) {
+    const curW = zoneLocalToWorld(arena, seat, cu, cd);
+    for (const o of obstacles) {
+      if (o.id === ignoreId || o.seat !== seat || o.hp <= 0) continue;
+      const ow = zoneLocalToWorld(arena, seat, o.u, o.d);
+      const dx = curW.x - ow.x;
+      const dy = curW.y - ow.y;
+      const dist = Math.hypot(dx, dy);
+      const minGap = 46;
+      if (dist < minGap) {
+        const push = minGap - dist;
+        const ang = dist > 0.1 ? Math.atan2(dy, dx) : (pass * 1.1 + 0.3);
+        const nextLocal = worldToZoneLocal(arena, seat, curW.x + Math.cos(ang) * push, curW.y + Math.sin(ang) * push);
+        cu = Math.max(-0.88, Math.min(0.88, nextLocal.u));
+        cd = Math.max(0.18, Math.min(0.86, nextLocal.d));
+      }
+    }
+    for (const b of castleBricks) {
+      if (b.seat !== seat || b.hp <= 0) continue;
+      const bw = zoneLocalToWorld(arena, seat, b.u, b.d);
+      const dx = curW.x - bw.x;
+      const dy = curW.y - bw.y;
+      const dist = Math.hypot(dx, dy);
+      const minGap = 38;
+      if (dist < minGap) {
+        const push = minGap - dist;
+        const ang = dist > 0.1 ? Math.atan2(dy, dx) : (pass * 0.9 + 0.6);
+        const nextLocal = worldToZoneLocal(arena, seat, curW.x + Math.cos(ang) * push, curW.y + Math.sin(ang) * push);
+        cu = Math.max(-0.88, Math.min(0.88, nextLocal.u));
+        cd = Math.max(0.18, Math.min(0.86, nextLocal.d));
+      }
+    }
+  }
+  return { u: Math.round(cu * 1000) / 1000, d: Math.round(cd * 1000) / 1000 };
 }
 
 /**
@@ -605,7 +693,7 @@ export function autoPlaceBricks(arena, existingForSeat, count, seat, startSeq = 
   return { bricks: placed, nextSeq: seq };
 }
 
-export function launchPellet(arena, seat, pullX, pullY, seq, nowMs) {
+export function launchPellet(arena, seat, pullX, pullY, idOrSeq, nowMs) {
   const pullDist = Math.hypot(pullX, pullY);
   const ratio = Math.min(1, pullDist / MAX_PULL);
   if (ratio < MIN_PULL_RATIO) return null;
@@ -614,26 +702,44 @@ export function launchPellet(arena, seat, pullX, pullY, seq, nowMs) {
   const dirX = -pullX / (pullDist || 1);
   const dirY = -pullY / (pullDist || 1);
   const speed = MIN_SHOT_SPEED + (MAX_SHOT_SPEED - MIN_SHOT_SPEED) * ratio;
+  // Parabolic vertical loft proportional to pull power so shots arc gracefully across the arena
+  const vz = 165 + 160 * ratio;
+  const id = typeof idOrSeq === 'string' ? idOrSeq : `s-${seat}-${idOrSeq}`;
   return {
-    id: `s-${seat}-${seq}`,
+    id,
     seat,
     x: anchor.x,
     y: anchor.y,
+    z: SLING_HEIGHT,
     vx: dirX * speed,
     vy: dirY * speed,
+    vz,
+    rot: Math.atan2(dirY, dirX),
+    spin: (dirX >= 0 ? 1 : -1) * (8 + ratio * 10),
+    bounces: 0,
+    spawnedAtMs: nowMs,
     expiresAtMs: nowMs + PELLET_TTL_MS,
+    errX: 0,
+    errY: 0,
+    trail: [{ x: anchor.x, y: anchor.y, z: SLING_HEIGHT }],
   };
 }
 
 /**
- * Step slingshot pellets with substeps; bounces off 2P hard side walls,
- * ignores own bricks, deals 1 HP damage to enemy bricks (2 hits destroy 1 brick).
+ * Step slingshot pellets with true 3D parabolic gravity arc, air drag, ground skips,
+ * elastic 2P side-wall ricochet, and 2-hit enemy brick/obstacle destruction.
+ * Set options.authoritative = false on non-host clients for identical smooth local flight
+ * without mutating authoritative HP before host confirms.
  */
-export function stepPellets(arena, pellets, castleBricks, dtSec, nowMs, obstacles = []) {
+export function stepPellets(arena, pellets, castleBricks, dtSec, nowMs, obstacles = [], options = {}) {
+  const authoritative = options.authoritative !== false;
   const events = [];
   const totalDt = Math.min(Math.max(dtSec, 0), 0.05);
-  const substeps = Math.max(3, Math.ceil((MAX_SHOT_SPEED * totalDt) / 9));
+  if (totalDt <= 0 || pellets.length === 0) return events;
+
+  const substeps = Math.max(2, Math.ceil((MAX_SHOT_SPEED * totalDt) / 9));
   const dt = totalDt / substeps;
+  const dragFactor = Math.exp(-PELLET_AIR_DRAG * dt);
 
   for (let i = pellets.length - 1; i >= 0; i--) {
     const p = pellets[i];
@@ -642,12 +748,45 @@ export function stepPellets(arena, pellets, castleBricks, dtSec, nowMs, obstacle
       continue;
     }
 
+    // Backwards-compatible defaults for pellets constructed manually in tests or sync packets
+    if (typeof p.z !== 'number') p.z = SLING_HEIGHT;
+    if (typeof p.vz !== 'number') p.vz = 140;
+    if (typeof p.bounces !== 'number') p.bounces = 0;
+    if (typeof p.rot !== 'number') p.rot = 0;
+    if (typeof p.spin !== 'number') p.spin = 10;
+
     let consumed = false;
     for (let s = 0; s < substeps && !consumed; s++) {
+      // Horizontal motion with subtle realistic air drag
+      p.vx *= dragFactor;
+      p.vy *= dragFactor;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
 
-      // Hard side walls bounce (2P rectangle)
+      // Vertical ballistic gravity arc + realistic ground skip bounces
+      p.vz -= PELLET_GRAVITY * dt;
+      p.z += p.vz * dt;
+      p.rot += p.spin * dt;
+
+      if (p.z <= 0) {
+        p.z = 0;
+        const impactVz = Math.abs(p.vz);
+        if (p.bounces < MAX_GROUND_BOUNCES && impactVz > 45 && Math.hypot(p.vx, p.vy) > 110) {
+          p.bounces += 1;
+          p.vz = impactVz * GROUND_RESTITUTION;
+          p.vx *= GROUND_FRICTION;
+          p.vy *= GROUND_FRICTION;
+          p.spin *= 0.72;
+          events.push({ type: 'bounce', pelletId: p.id, seat: p.seat, x: p.x, y: p.y, intensity: Math.min(1, impactVz / 260) });
+        } else {
+          // Stone loses energy and settles into the courtyard sand
+          events.push({ type: 'settle', pelletId: p.id, seat: p.seat, x: p.x, y: p.y });
+          consumed = true;
+          break;
+        }
+      }
+
+      // Hard side walls ricochet (2P rectangle) with realistic restitution & spin flip
       for (const wall of arena.wallEdges) {
         const distOut = (p.x - wall.mid.x) * wall.normal.x + (p.y - wall.mid.y) * wall.normal.y;
         if (distOut > -PELLET_RADIUS) {
@@ -656,9 +795,10 @@ export function stepPellets(arena, pellets, castleBricks, dtSec, nowMs, obstacle
           p.y -= wall.normal.y * push;
           const vn = p.vx * wall.normal.x + p.vy * wall.normal.y;
           if (vn > 0) {
-            p.vx -= 2 * vn * wall.normal.x;
-            p.vy -= 2 * vn * wall.normal.y;
-            events.push({ type: 'wall', x: p.x, y: p.y });
+            p.vx = (p.vx - 2 * vn * wall.normal.x) * WALL_RESTITUTION;
+            p.vy = (p.vy - 2 * vn * wall.normal.y) * WALL_RESTITUTION;
+            p.spin = -p.spin * 0.85;
+            events.push({ type: 'wall', pelletId: p.id, x: p.x, y: p.y, z: p.z });
           }
         }
       }
@@ -681,17 +821,24 @@ export function stepPellets(arena, pellets, castleBricks, dtSec, nowMs, obstacle
         const dx = p.x - ow.x;
         const dy = p.y - ow.y;
         if (dx * dx + dy * dy <= obsHitDistSq) {
-          o.hp = Math.max(0, o.hp - 1);
-          events.push({
-            type: o.hp === 0 ? 'obstacle_break' : 'obstacle_crack',
-            obstacleId: o.id,
-            obstacleType: o.type,
-            shooterSeat: p.seat,
-            victimSeat: o.seat,
-            hpLeft: o.hp,
-            x: ow.x,
-            y: ow.y,
-          });
+          if (authoritative) {
+            o.hp = Math.max(0, o.hp - 1);
+            events.push({
+              type: o.hp === 0 ? 'obstacle_break' : 'obstacle_crack',
+              pelletId: p.id,
+              obstacleId: o.id,
+              obstacleType: o.type,
+              shooterSeat: p.seat,
+              victimSeat: o.seat,
+              hpLeft: o.hp,
+              x: ow.x,
+              y: ow.y,
+              vx: p.vx,
+              vy: p.vy,
+            });
+          } else {
+            events.push({ type: 'predicted_hit', pelletId: p.id, x: ow.x, y: ow.y });
+          }
           consumed = true;
           break;
         }
@@ -706,23 +853,38 @@ export function stepPellets(arena, pellets, castleBricks, dtSec, nowMs, obstacle
         const dx = p.x - bw.x;
         const dy = p.y - bw.y;
         if (dx * dx + dy * dy <= hitDistSq) {
-          b.hp = Math.max(0, b.hp - 1);
-          events.push({
-            type: b.hp === 0 ? 'brick_break' : 'brick_crack',
-            brickId: b.id,
-            shooterSeat: p.seat,
-            victimSeat: b.seat,
-            hpLeft: b.hp,
-            x: bw.x,
-            y: bw.y,
-          });
+          if (authoritative) {
+            b.hp = Math.max(0, b.hp - 1);
+            events.push({
+              type: b.hp === 0 ? 'brick_break' : 'brick_crack',
+              pelletId: p.id,
+              brickId: b.id,
+              shooterSeat: p.seat,
+              victimSeat: b.seat,
+              hpLeft: b.hp,
+              x: bw.x,
+              y: bw.y,
+              vx: p.vx,
+              vy: p.vy,
+            });
+          } else {
+            events.push({ type: 'predicted_hit', pelletId: p.id, x: bw.x, y: bw.y });
+          }
           consumed = true;
           break;
         }
       }
     }
 
-    if (consumed) pellets.splice(i, 1);
+    if (consumed) {
+      pellets.splice(i, 1);
+    } else if (Array.isArray(p.trail)) {
+      const last = p.trail[p.trail.length - 1];
+      if (!last || Math.hypot(p.x - last.x, p.y - last.y) >= 8) {
+        p.trail.push({ x: p.x, y: p.y, z: p.z });
+        if (p.trail.length > 12) p.trail.shift();
+      }
+    }
   }
   return events;
 }
