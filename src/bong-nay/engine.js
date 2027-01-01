@@ -192,8 +192,8 @@ export function createArena(capacity) {
     cornerPegs = true;
   }
 
-  const minDepth = 26;
-  const cornerClearance = cornerPegs ? 36 : 14;
+  const minDepth = capacity === 4 ? 22 : 24;
+  const cornerClearance = cornerPegs ? 20 : 14;
   const goalEdges = edges.filter((e) => e.seat !== null);
   const wallEdges = edges.filter((e) => e.seat === null);
 
@@ -218,13 +218,23 @@ export function getGoalEdge(arena, seat) {
   return arena.goalEdges.find((e) => e.seat === seat) ?? arena.goalEdges[0];
 }
 
-export function getPaddleMaxLateral(arena, edge) {
+export function getPaddleMaxLateral(arena, edge, depth = arena.minDepth) {
+  if (arena.capacity === 4) {
+    // Crisp 45°-mitered 4-player territory: flush with corner bumper at d=0, slides along 45° divider inward
+    const rBack = Math.max(0, depth - PADDLE_HALF_THICK);
+    const pillarChord = rBack < CORNER_RADIUS
+      ? Math.sqrt(Math.max(0, CORNER_RADIUS * CORNER_RADIUS - rBack * rBack))
+      : 0;
+    const cornerLimit = edge.halfLen - Math.max(pillarChord + 2, depth + 4);
+    return Math.max(24, cornerLimit - arena.paddleHalfWidth);
+  }
   return Math.max(20, edge.halfLen - arena.paddleHalfWidth - arena.cornerClearance);
 }
 
 /**
  * Convert normalized paddle coordinates (u in [-1, 1], d in [0, 1]) to world pose.
- * On 3P circular arenas, paddles glide smoothly along their 120° curved arc facing center!
+ * On 3P circular arenas, paddles glide smoothly along their 120° curved arc right up
+ * to the boundary bumper pillar & radial divider (closing any corner gap!).
  */
 export function getPaddleWorldPose(arena, paddle) {
   const edge = getGoalEdge(arena, paddle.seat);
@@ -234,7 +244,15 @@ export function getPaddleWorldPose(arena, paddle) {
 
   if (arena.isCircle) {
     const r = arena.circleRadius - depth;
-    const padAng = (arena.paddleHalfWidth + arena.cornerClearance) / Math.max(120, r);
+    const rBack = r + PADDLE_HALF_THICK;
+    const dr = arena.circleRadius - rBack;
+    // Exact chord width of the boundary bumper pillar at this paddle's back radius:
+    // near outer rim, paddle corner kisses the 20px pillar; deeper inside, glides right up to 4px from radial seam!
+    const pillarChord = dr < CORNER_RADIUS
+      ? Math.sqrt(Math.max(0, CORNER_RADIUS * CORNER_RADIUS - Math.max(0, dr) * Math.max(0, dr)))
+      : 0;
+    const tipClearance = Math.max(4, pillarChord + 1);
+    const padAng = Math.atan2(arena.paddleHalfWidth + tipClearance, Math.max(120, r));
     const maxArcHalf = Math.max(0.08, edge.arcSpan / 2 - padAng);
     const theta = edge.arcMid - u * maxArcHalf;
     const nx = Math.cos(theta);
@@ -255,7 +273,7 @@ export function getPaddleWorldPose(arena, paddle) {
     };
   }
 
-  const maxLat = getPaddleMaxLateral(arena, edge);
+  const maxLat = getPaddleMaxLateral(arena, edge, depth);
   return {
     x: edge.mid.x + edge.tangent.x * (u * maxLat) + edge.inward.x * depth,
     y: edge.mid.y + edge.tangent.y * (u * maxLat) + edge.inward.y * depth,

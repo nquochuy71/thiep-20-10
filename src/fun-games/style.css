@@ -55,7 +55,12 @@ body {
   font-size: 0.88rem;
   font-weight: 700;
   text-decoration: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 90ms ease, background-color 120ms ease;
 }
+.invite-badge:active { transform: scale(0.96); background: #fde68a; }
+.invite-badge:focus-visible { outline: 3px solid #0284c7; outline-offset: 2px; }
 
 .invite-badge svg {
   width: 17px;
@@ -89,13 +94,18 @@ body {
   box-shadow: 0 6px 20px rgba(15, 76, 92, 0.08);
   color: var(--ink);
   text-decoration: none;
-  transition: transform 0.16s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.14s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .fun-card:hover {
   border-color: #0f766e;
   box-shadow: 0 10px 26px rgba(15, 76, 92, 0.13);
   transform: translateY(-2px);
+}
+.fun-card:active {
+  transform: scale(0.985);
 }
 
 .fun-card-bounce {
@@ -221,6 +231,11 @@ body {
 }
 
 @media (max-width: 440px) {
+  .fun-main {
+    padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+    gap: 14px;
+  }
+
   .fun-hero {
     padding-right: 18px;
   }
@@ -230,10 +245,16 @@ body {
     width: 58%;
     right: -6%;
   }
+
+  .invite-badge {
+    width: 100%;
+    justify-content: center;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fun-card {
+  .fun-card,
+  .invite-badge {
     transition: none;
     transform: none !important;
   }

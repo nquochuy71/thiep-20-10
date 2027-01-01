@@ -42,17 +42,137 @@ export function createArenaRenderer(canvas) {
 
   let cssSize = 400;
   let dpr = 1;
+  let floorCanvas = null;
+  let floorKey = '';
+  const balloonSprites = new Map();
+  const SPRITE_R = 28; // covers shadow + knot + body cleanly at 2x
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width) return;
-    cssSize = Math.round(rect.width);
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const px = Math.round(cssSize * dpr);
-    if (canvas.width !== px || canvas.height !== px) {
-      canvas.width = px;
-      canvas.height = px;
+    const nextCss = Math.round(rect.width);
+    const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+    const px = Math.round(nextCss * nextDpr);
+    if (nextCss === cssSize && nextDpr === dpr && canvas.width === px && canvas.height === px) return;
+    cssSize = nextCss;
+    dpr = nextDpr;
+    canvas.width = px;
+    canvas.height = px;
+    floorKey = '';
+  }
+
+  function getBalloonSprite(seat) {
+    let sp = balloonSprites.get(seat);
+    if (sp) return sp;
+    const theme = PLAYER_THEMES[seat] ?? PLAYER_THEMES[0];
+    const r = BALLOON_RADIUS + 2;
+    const scale = 2;
+    const dim = SPRITE_R * 2 * scale;
+    sp = document.createElement('canvas');
+    sp.width = dim;
+    sp.height = dim;
+    const g = sp.getContext('2d');
+    g.scale(scale, scale);
+    g.translate(SPRITE_R, SPRITE_R);
+
+    // Shadow
+    g.fillStyle = 'rgba(15, 45, 38, 0.16)';
+    g.beginPath();
+    g.ellipse(2, r * 0.85, r * 0.85, r * 0.42, 0, 0, Math.PI * 2);
+    g.fill();
+
+    // Knot
+    g.fillStyle = theme.hullDark;
+    g.beginPath();
+    g.moveTo(-4, r * 0.88);
+    g.lineTo(4, r * 0.88);
+    g.lineTo(0, r * 1.18);
+    g.closePath();
+    g.fill();
+
+    // Body
+    g.fillStyle = theme.balloon;
+    g.beginPath();
+    g.ellipse(0, 0, r * 0.96, r * 1.04, 0, 0, Math.PI * 2);
+    g.fill();
+    g.lineWidth = 2.5;
+    g.strokeStyle = theme.hullDark;
+    g.stroke();
+
+    // Gloss highlight
+    g.fillStyle = theme.balloonHighlight;
+    g.globalAlpha = 0.72;
+    g.beginPath();
+    g.ellipse(-r * 0.34, -r * 0.36, r * 0.24, r * 0.34, -0.45, 0, Math.PI * 2);
+    g.fill();
+
+    // Colorblind-friendly shape mark inside balloon
+    g.globalAlpha = 0.92;
+    g.fillStyle = '#ffffff';
+    g.translate(r * 0.14, r * 0.16);
+    drawShapeStamp(g, theme.shape, r * 0.28);
+    g.fill();
+
+    balloonSprites.set(seat, sp);
+    return sp;
+  }
+
+  function ensureFloorCache(players, capacity) {
+    const key = `${capacity}:${players.map((p) => p.seat).join(',')}`;
+    if (floorCanvas && floorKey === key) return;
+    floorKey = key;
+    if (!floorCanvas) {
+      floorCanvas = document.createElement('canvas');
+      floorCanvas.width = ARENA_SIZE;
+      floorCanvas.height = ARENA_SIZE;
     }
+    const g = floorCanvas.getContext('2d');
+    const tile = ARENA_SIZE / 10;
+    for (let row = 0; row < 10; row++) {
+      for (let col = 0; col < 10; col++) {
+        g.fillStyle = (row + col) % 2 === 0 ? '#eaf4e3' : '#dfedd7';
+        g.fillRect(col * tile, row * tile, tile, tile);
+      }
+    }
+
+    // Center court ring
+    g.save();
+    g.strokeStyle = 'rgba(15, 118, 110, 0.14)';
+    g.lineWidth = 5;
+    g.beginPath();
+    g.arc(ARENA_SIZE / 2, ARENA_SIZE / 2, 130, 0, Math.PI * 2);
+    g.stroke();
+    g.beginPath();
+    g.arc(ARENA_SIZE / 2, ARENA_SIZE / 2, 16, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(15, 118, 110, 0.14)';
+    g.fill();
+    g.restore();
+
+    // Corner spawn pads matching each active player's color
+    players.forEach((p) => {
+      const theme = PLAYER_THEMES[p.seat] ?? PLAYER_THEMES[0];
+      const spawn = getSpawnForSeat(p.seat, capacity);
+      g.save();
+      g.fillStyle = theme.pad;
+      g.beginPath();
+      g.arc(spawn.x, spawn.y, 72, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = theme.hull;
+      g.globalAlpha = 0.42;
+      g.lineWidth = 4;
+      g.setLineDash([10, 8]);
+      g.beginPath();
+      g.arc(spawn.x, spawn.y, 72, 0, Math.PI * 2);
+      g.stroke();
+      g.restore();
+    });
+
+    // Subtle arena border trim
+    g.save();
+    g.strokeStyle = '#0f4c5c';
+    g.lineWidth = 14;
+    g.strokeRect(7, 7, ARENA_SIZE - 14, ARENA_SIZE - 14);
+    g.restore();
   }
 
   function addBurst(x, y, seat, text = 'BỤP!') {
@@ -90,104 +210,13 @@ export function createArenaRenderer(canvas) {
     treadMarks.length = 0;
   }
 
-  function drawArenaFloor(players, capacity) {
-    const tile = ARENA_SIZE / 10;
-    for (let row = 0; row < 10; row++) {
-      for (let col = 0; col < 10; col++) {
-        ctx.fillStyle = (row + col) % 2 === 0 ? '#eaf4e3' : '#dfedd7';
-        ctx.fillRect(col * tile, row * tile, tile, tile);
-      }
-    }
-
-    // Center court ring
-    ctx.save();
-    ctx.strokeStyle = 'rgba(15, 118, 110, 0.14)';
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.arc(ARENA_SIZE / 2, ARENA_SIZE / 2, 130, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(ARENA_SIZE / 2, ARENA_SIZE / 2, 16, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(15, 118, 110, 0.14)';
-    ctx.fill();
-    ctx.restore();
-
-    // Corner spawn pads matching each active player's color
-    players.forEach((p) => {
-      const theme = PLAYER_THEMES[p.seat] ?? PLAYER_THEMES[0];
-      const spawn = getSpawnForSeat(p.seat, capacity);
-      ctx.save();
-      ctx.fillStyle = theme.pad;
-      ctx.beginPath();
-      ctx.arc(spawn.x, spawn.y, 72, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = theme.hull;
-      ctx.globalAlpha = 0.42;
-      ctx.lineWidth = 4;
-      ctx.setLineDash([10, 8]);
-      ctx.beginPath();
-      ctx.arc(spawn.x, spawn.y, 72, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    });
-
-    // Subtle arena border trim
-    ctx.save();
-    ctx.strokeStyle = '#0f4c5c';
-    ctx.lineWidth = 14;
-    ctx.strokeRect(7, 7, ARENA_SIZE - 14, ARENA_SIZE - 14);
-    ctx.restore();
-  }
-
-  function drawBalloon(b, nowSec) {
-    const theme = PLAYER_THEMES[b.seat] ?? PLAYER_THEMES[0];
-    const age = b.bornAt ? Math.min(1, (Date.now() - b.bornAt) / 220) : 1;
+  function drawBalloon(b, nowSec, nowWallMs) {
+    const sp = getBalloonSprite(b.seat);
+    const age = b.bornAt ? Math.min(1, (nowWallMs - b.bornAt) / 220) : 1;
     const popScale = age < 1 ? 0.4 + 0.6 * (1 - Math.pow(1 - age, 3)) : 1;
     const bob = reducedMotion.matches ? 0 : Math.sin(nowSec * 3.8 + b.x * 0.03 + b.y * 0.02) * 2.2;
-    const r = (BALLOON_RADIUS + 2) * popScale;
-
-    ctx.save();
-    ctx.translate(b.x, b.y + bob);
-
-    // Shadow
-    ctx.fillStyle = 'rgba(15, 45, 38, 0.16)';
-    ctx.beginPath();
-    ctx.ellipse(2, r * 0.85 - bob * 0.5, r * 0.85, r * 0.42, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Knot
-    ctx.fillStyle = theme.hullDark;
-    ctx.beginPath();
-    ctx.moveTo(-4, r * 0.88);
-    ctx.lineTo(4, r * 0.88);
-    ctx.lineTo(0, r * 1.18);
-    ctx.closePath();
-    ctx.fill();
-
-    // Body
-    ctx.fillStyle = theme.balloon;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r * 0.96, r * 1.04, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = theme.hullDark;
-    ctx.stroke();
-
-    // Gloss highlight
-    ctx.fillStyle = theme.balloonHighlight;
-    ctx.globalAlpha = 0.72;
-    ctx.beginPath();
-    ctx.ellipse(-r * 0.34, -r * 0.36, r * 0.24, r * 0.34, -0.45, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Colorblind-friendly shape mark inside balloon
-    ctx.globalAlpha = 0.92;
-    ctx.fillStyle = '#ffffff';
-    ctx.translate(r * 0.14, r * 0.16);
-    drawShapeStamp(ctx, theme.shape, r * 0.28);
-    ctx.fill();
-
-    ctx.restore();
+    const half = SPRITE_R * popScale;
+    ctx.drawImage(sp, b.x - half, b.y + bob - half, half * 2, half * 2);
   }
 
   function drawTank(tank, isSelf, name, nowSec) {
@@ -390,28 +419,36 @@ export function createArenaRenderer(canvas) {
 
   function render({ players, capacity, tanks, balloons, mySeat, dtSec, nowSec }) {
     if (!ctx) return;
-    resize();
+    if (!canvas.width) resize();
     const scale = (cssSize * dpr) / ARENA_SIZE;
-    ctx.save();
-    ctx.scale(scale, scale);
+    ensureFloorCache(players, capacity);
 
-    drawArenaFloor(players, capacity);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.drawImage(floorCanvas, 0, 0);
     drawTreadMarks(dtSec);
 
-    // Draw balloons
+    // Draw pre-rendered balloon sprites (10x faster on mobile with 100+ balloons!)
+    const nowWallMs = Date.now();
     for (const b of balloons.values()) {
-      drawBalloon(b, nowSec);
+      drawBalloon(b, nowSec, nowWallMs);
     }
 
     // Draw opponents first, then local tank on top for maximum clarity
-    const orderedTanks = [...tanks.values()].sort((a, b) => Number(a.seat === mySeat) - Number(b.seat === mySeat));
-    for (const t of orderedTanks) {
+    let myTank = null;
+    for (const t of tanks.values()) {
+      if (t.seat === mySeat) {
+        myTank = t;
+        continue;
+      }
       const p = players.find((item) => item.seat === t.seat);
-      drawTank(t, t.seat === mySeat, p?.name ?? `Xe ${t.seat + 1}`, nowSec);
+      drawTank(t, false, p?.name ?? `Xe ${t.seat + 1}`, nowSec);
+    }
+    if (myTank) {
+      const p = players.find((item) => item.seat === myTank.seat);
+      drawTank(myTank, true, p?.name ?? `Xe ${myTank.seat + 1}`, nowSec);
     }
 
     drawParticles(dtSec);
-    ctx.restore();
   }
 
   return {

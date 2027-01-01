@@ -152,6 +152,8 @@ function syncConnIndicator() {
   if (!dot) return;
   const ok = signalLive && (room?.phase !== 'playing' || gameLive);
   dot.classList.toggle('is-live', ok);
+  dot.setAttribute('aria-label', ok ? 'Đã kết nối trực tiếp' : 'Đang đồng bộ kết nối');
+  dot.title = ok ? 'Kết nối trực tiếp ổn định' : 'Đang đồng bộ lại kết nối…';
 }
 
 function setActionBusy(op, isBusy) {
@@ -245,8 +247,7 @@ function syncActionDeck(force = false) {
     fill.style.width = `${pct}%`;
     label.textContent = 'KÉO LIÊN TỤC!';
     sub.textContent = `${done} / ${needed} lần (+${target.points}đ)`;
-    status.innerHTML = '';
-    status.append(
+    status.replaceChildren(
       node('span', `Đã móc: ${target.name}`),
       node('strong', `+${target.points} điểm`)
     );

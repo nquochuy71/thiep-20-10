@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyGoalScore,
+  BALL_RADIUS,
+  CORNER_RADIUS,
   createArena,
   createBallState,
   createPaddleState,
@@ -227,4 +229,56 @@ test('ball hitting either outer tip of paddle always bounces inward without slip
     assert.ok(!events.some((e) => e.type === 'goal'), `side ${side} tip must not let ball pass to goal`);
     assert.ok(ball.vy < 0, `side ${side} tip must bounce ball upward (got vy=${ball.vy})`);
   }
+});
+
+test('3P circular & 4P square paddles reach flush to neighbor boundaries with no ball-sized corner gap and no overlap', () => {
+  // 3P circle: paddle outer tip must close corner gap right next to the boundary pillar & radial seam
+  const a3 = createArena(3);
+  const edge0 = getGoalEdge(a3, 0);
+  for (const d of [0, 0.35, 1]) {
+    const poseR = getPaddleWorldPose(a3, { seat: 0, u: 1, d });
+    const tipX = poseR.x + poseR.edge.tangent.x * a3.paddleHalfWidth;
+    const tipY = poseR.y + poseR.edge.tangent.y * a3.paddleHalfWidth;
+    const tipAngle = Math.atan2(tipY, tipX);
+    const angleGap = tipAngle - edge0.arcStart;
+    assert.ok(angleGap > 0, `3P d=${d}: paddle must not cross into neighbor arc (gap=${angleGap})`);
+    const arcGapPx = Math.hypot(tipX, tipY) * angleGap;
+    if (d === 0) {
+      // Right next to the 20px bumper pillar: open gap between pillar surface and tip must be smaller than a ball!
+      const openBetweenTipAndPillar = arcGapPx - CORNER_RADIUS;
+      assert.ok(
+        openBetweenTipAndPillar < BALL_RADIUS * 0.5,
+        `3P d=0: corner gap must be closed (arcGapPx=${arcGapPx.toFixed(1)}, pillar=${CORNER_RADIUS})`
+      );
+    } else {
+      assert.ok(arcGapPx <= 8, `3P d=${d}: tip must glide flush to radial divider (arcGapPx=${arcGapPx.toFixed(1)})`);
+    }
+  }
+
+  // Adjacent 3P paddles at maximum opposite edges must never overlap each other
+  const p0Max = getPaddleWorldPose(a3, { seat: 0, u: 1, d: 0.5 });
+  const p1Min = getPaddleWorldPose(a3, { seat: 1, u: -1, d: 0.5 });
+  const p0TipX = p0Max.x + p0Max.edge.tangent.x * a3.paddleHalfWidth;
+  const p0TipY = p0Max.y + p0Max.edge.tangent.y * a3.paddleHalfWidth;
+  const p1TipX = p1Min.x - p1Min.edge.tangent.x * a3.paddleHalfWidth;
+  const p1TipY = p1Min.y - p1Min.edge.tangent.y * a3.paddleHalfWidth;
+  assert.ok(Math.hypot(p0TipX - p1TipX, p0TipY - p1TipY) >= 4, 'adjacent 3P paddles must never collide/overlap');
+
+  // 4P square: d=0 reaches flush to corner bumper; d=1 stays strictly inside 45° miter line without overlapping neighbor
+  const a4 = createArena(4);
+  const h4 = a4.vertices[1].x;
+  const p4Back = getPaddleWorldPose(a4, { seat: 0, u: 1, d: 0 });
+  const p4BackTipX = p4Back.x + a4.paddleHalfWidth;
+  assert.ok(
+    h4 - p4BackTipX - CORNER_RADIUS < BALL_RADIUS,
+    `4P d=0: tip must reach right next to corner bumper (tipX=${p4BackTipX}, corner=${h4})`
+  );
+
+  const p4Front = getPaddleWorldPose(a4, { seat: 0, u: 1, d: 1 });
+  const p4FrontTipX = p4Front.x + a4.paddleHalfWidth;
+  const miterAtFront = h4 - p4Front.depth;
+  assert.ok(
+    p4FrontTipX <= miterAtFront && miterAtFront - p4FrontTipX <= 12,
+    `4P d=1: tip must track 45° miter line without crossing neighbor zone (tipX=${p4FrontTipX}, miter=${miterAtFront})`
+  );
 });

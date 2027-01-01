@@ -77,6 +77,12 @@ let lastTreadAt = 0;
 let lastFrameMs = 0;
 let rafId = null;
 let activeRoundKey = '';
+let cachedJoyRect = null;
+let lastClockShown = '';
+let lastScoreSig = '';
+let lastSentTank = { x: NaN, y: NaN, a: NaN };
+const othersBuf = [];
+const balloonsBuf = [];
 
 // Live arena state (only active during phase === 'playing')
 const tanks = new Map(); // seat -> { seat, x, y, angle, tx, ty, ta, speed, distSinceSpawn, treadPhase, nextSeq, spawned, popped }
@@ -148,6 +154,9 @@ function resetArenaState() {
   lastTickSecond = -1;
   lastBroadcastMs = 0;
   lastSyncReqMs = 0;
+  lastClockShown = '';
+  lastScoreSig = '';
+  lastSentTank = { x: NaN, y: NaN, a: NaN };
 
   if (!room) return;
   for (const p of room.players) {
@@ -169,12 +178,19 @@ function countBalloonsBySeat() {
   return counts;
 }
 
-function renderScoreboard() {
+function renderScoreboard(force = false) {
   if (!room || room.phase !== 'playing') return;
   const counts = countBalloonsBySeat();
-  const rows = [...room.players]
-    .sort((a, b) => (counts.get(b.seat) ?? 0) - (counts.get(a.seat) ?? 0) || a.seat - b.seat)
-    .map((p) => {
+  const sorted = [...room.players].sort(
+    (a, b) => (counts.get(b.seat) ?? 0) - (counts.get(a.seat) ?? 0) || a.seat - b.seat
+  );
+  const sig = sorted
+    .map((p) => `${p.seat}:${counts.get(p.seat) ?? 0}:${poppedBySeat.get(p.seat) ?? 0}:${p.left ? 1 : 0}`)
+    .join('|');
+  if (!force && sig === lastScoreSig) return;
+  lastScoreSig = sig;
+
+  const rows = sorted.map((p) => {
       const theme = PLAYER_THEMES[p.seat] ?? PLAYER_THEMES[0];
       const isSelf = p.seat === room.me;
       const li = node('li', '', 'score-row' + (isSelf ? ' is-self' : '') + (p.left ? ' is-left' : ''));
@@ -344,7 +360,8 @@ function render(previous) {
     }
 
     syncConnIndicator();
-    renderScoreboard();
+    renderer.resize();
+    renderScoreboard(true);
     startLoop();
   } else if (room.phase === 'finished') {
     stopLoop();
@@ -632,8 +649,11 @@ function frame(nowMs) {
 
   const remMs = getRemainingMs();
   const clockStr = formatMatchClock(remMs);
-  if ($('timerText').textContent !== clockStr) $('timerText').textContent = clockStr;
-  $('matchTimer').classList.toggle('is-urgent', remMs <= 15_000);
+  if (clockStr !== lastClockShown) {
+    lastClockShown = clockStr;
+    $('timerText').textContent = clockStr;
+    $('matchTimer').classList.toggle('is-urgent', remMs <= 15_000);
+  }
 
   const secLeft = Math.ceil(remMs / 1000);
   if (secLeft !== lastTickSecond) {
@@ -648,9 +668,13 @@ function frame(nowMs) {
     const myTank = tanks.get(mySeat);
     if (myTank) {
       const vec = getInputVector();
-      const others = [...tanks.values()].filter((t) => t.seat !== mySeat);
-      const allBalloons = [...balloons.values()];
-      const { moved, spawnedBalloon } = stepLocalTank(myTank, vec.x, vec.y, dtSec, others, allBalloons);
+      othersBuf.length = 0;
+      for (const t of tanks.values()) {
+        if (t.seat !== mySeat) othersBuf.push(t);
+      }
+      balloonsBuf.length = 0;
+      for (const b of balloons.values()) balloonsBuf.push(b);
+      const { moved, spawnedBalloon } = stepLocalTank(myTank, vec.x, vec.y, dtSec, othersBuf, balloonsBuf);
 
       if (moved > 0.25 && nowMs - lastTreadAt > 110) {
         lastTreadAt = nowMs;
@@ -685,9 +709,16 @@ function frame(nowMs) {
         renderScoreboard();
       }
 
-      // Broadcast tank position ~18 Hz
-      if (nowMs - lastBroadcastMs >= 55) {
+      // Delta-gated tank broadcast (~20 Hz while moving, 1.2s heartbeat when idle)
+      const tankMoved =
+        !Number.isFinite(lastSentTank.x) ||
+        Math.abs(myTank.x - lastSentTank.x) > 1.5 ||
+        Math.abs(myTank.y - lastSentTank.y) > 1.5 ||
+        Math.abs(myTank.angle - lastSentTank.a) > 0.03;
+      const sinceTankSend = nowMs - lastBroadcastMs;
+      if ((tankMoved && sinceTankSend >= 50) || sinceTankSend >= 1200) {
         lastBroadcastMs = nowMs;
+        lastSentTank = { x: myTank.x, y: myTank.y, a: myTank.angle };
         sendBroadcast('tank', {
           seat: mySeat,
           x: Math.round(myTank.x * 10) / 10,
@@ -701,15 +732,15 @@ function frame(nowMs) {
     }
   }
 
-  // Smoothly interpolate remote tanks
+  // Frame-rate independent smooth interpolation for remote tanks
+  const remoteAlpha = 1 - Math.exp(-14 * dtSec);
   for (const t of tanks.values()) {
     if (t.seat === mySeat) continue;
     const prevX = t.x;
     const prevY = t.y;
-    const alpha = Math.min(1, dtSec * 12);
-    t.x += (t.tx - t.x) * alpha;
-    t.y += (t.ty - t.y) * alpha;
-    t.angle = lerpAngle(t.angle, t.ta, alpha);
+    t.x += (t.tx - t.x) * remoteAlpha;
+    t.y += (t.ty - t.y) * remoteAlpha;
+    t.angle = lerpAngle(t.angle, t.ta, remoteAlpha);
     const step = Math.hypot(t.x - prevX, t.y - prevY);
     if (step > 0.15) {
       t.treadPhase = (t.treadPhase + step * 0.14) % 1000;
@@ -853,9 +884,10 @@ function resetJoystick() {
 }
 
 function updateJoystickFromEvent(e) {
-  const maxTravel = Math.max(30, joystick.getBoundingClientRect().width * 0.34);
-  const cx = joyOrigin ? joyOrigin.x : joystick.getBoundingClientRect().left + joystick.getBoundingClientRect().width / 2;
-  const cy = joyOrigin ? joyOrigin.y : joystick.getBoundingClientRect().top + joystick.getBoundingClientRect().height / 2;
+  const rect = cachedJoyRect || joystick.getBoundingClientRect();
+  const maxTravel = Math.max(30, rect.width * 0.34);
+  const cx = joyOrigin ? joyOrigin.x : rect.left + rect.width / 2;
+  const cy = joyOrigin ? joyOrigin.y : rect.top + rect.height / 2;
   const dx = e.clientX - cx;
   const dy = e.clientY - cy;
   const dist = Math.hypot(dx, dy);
@@ -878,11 +910,11 @@ controlsBox.addEventListener('pointerdown', (e) => {
   audio.unlock();
   joyActive = true;
   joyPointerId = e.pointerId;
-  const rect = joystick.getBoundingClientRect();
+  cachedJoyRect = joystick.getBoundingClientRect();
   // Anchor stick to center when tapping near the ring, or to the thumb when tapping outer pad
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-  const nearCenter = Math.hypot(e.clientX - cx, e.clientY - cy) <= rect.width * 0.65;
+  const cx = cachedJoyRect.left + cachedJoyRect.width / 2;
+  const cy = cachedJoyRect.top + cachedJoyRect.height / 2;
+  const nearCenter = Math.hypot(e.clientX - cx, e.clientY - cy) <= cachedJoyRect.width * 0.65;
   joyOrigin = nearCenter ? { x: cx, y: cy } : { x: e.clientX, y: e.clientY };
   controlsBox.classList.add('is-active');
   controlsBox.setPointerCapture?.(e.pointerId);
@@ -963,7 +995,10 @@ async function boot() {
     userId = session.userId;
     ready = true;
     window.addEventListener('online', refresh);
-    window.addEventListener('resize', () => renderer.resize(), { passive: true });
+    window.addEventListener('resize', () => {
+      cachedJoyRect = null;
+      renderer.resize();
+    }, { passive: true });
     window.addEventListener('pageshow', (e) => { if (e.persisted) refresh(); });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {

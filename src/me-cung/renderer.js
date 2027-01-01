@@ -29,6 +29,7 @@ export function createMazeRenderer(canvas) {
   const floaters = [];
   const rings = [];
   const recoil = new Map(); // seat -> 0..1
+  const playerBySeat = new Map();
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -400,7 +401,7 @@ export function createMazeRenderer(canvas) {
 
   function render({ maze, players, capacity, tanks, bullets, gifts, mySeat, dtSec, nowSec, simNowMs, themeId = null }) {
     if (!ctx) return;
-    resize();
+    if (!canvas.width) resize();
 
     const activeTheme = mazeThemeById(themeId ?? maze?.themeId);
     if (!staticLayer || cachedMazeSeed !== maze?.seed || cachedCapacity !== capacity || cachedThemeId !== activeTheme.id) {
@@ -450,7 +451,10 @@ export function createMazeRenderer(canvas) {
     for (const g of gifts) drawGift(g, nowSec);
 
     // Dead tanks under live tanks
-    const playerBySeat = new Map((players ?? []).map((p) => [p.seat, p]));
+    playerBySeat.clear();
+    if (players) {
+      for (const p of players) playerBySeat.set(p.seat, p);
+    }
     for (const t of tanks.values()) {
       if (!t.alive) drawTank(t, playerBySeat.get(t.seat), t.seat === mySeat, simNowMs, nowSec);
     }

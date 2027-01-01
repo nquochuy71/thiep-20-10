@@ -1516,15 +1516,18 @@ canvasEl.addEventListener('pointerdown', (e) => {
   const mySeat = room.me;
 
   if (stage === 'gather') {
-    const w = renderer.screenToWorld(e.clientX, e.clientY);
-    // Only own dropped bricks can be dragged to arrange protective walls; the 5 protected items are locked in place!
+    cachedCanvasRect = canvasEl.getBoundingClientRect();
+    const w = renderer.screenToWorld(e.clientX, e.clientY, cachedCanvasRect);
+    // Pick the closest own brick within generous mobile touch radius; the 5 protected items are locked in place!
     let hitBrick = null;
+    let bestDist = BRICK_HIT_RADIUS + 24;
     for (const b of castleBricks) {
       if (b.seat !== mySeat || b.hp <= 0) continue;
       const bw = zoneLocalToWorld(arena, mySeat, b.u, b.d);
-      if (Math.hypot(bw.x - w.x, bw.y - w.y) <= BRICK_HIT_RADIUS + 16) {
+      const d = Math.hypot(bw.x - w.x, bw.y - w.y);
+      if (d <= bestDist) {
+        bestDist = d;
         hitBrick = b;
-        break;
       }
     }
     if (hitBrick) {
@@ -1556,7 +1559,7 @@ canvasEl.addEventListener('pointermove', (e) => {
   const mySeat = room.me;
 
   if (stage === 'gather' && dragPointerId === e.pointerId && dragBrickId) {
-    const w = renderer.screenToWorld(e.clientX, e.clientY);
+    const w = renderer.screenToWorld(e.clientX, e.clientY, cachedCanvasRect);
     if (dragStartW && Math.hypot(w.x - dragStartW.x, w.y - dragStartW.y) > 4) dragMoved = true;
     const local = worldToZoneLocal(arena, mySeat, w.x, w.y);
     const brick = castleBricks.find((b) => b.id === dragBrickId && b.seat === mySeat);
@@ -1576,8 +1579,8 @@ canvasEl.addEventListener('pointermove', (e) => {
       aim.pullY = 0;
       return;
     }
-    // Clamp lateral angle smoothly within ±68° of straight-back pull
-    const maxLat = rawDy * 2.45;
+    // Wider smooth lateral cone on 3P/4P (±76°) so left/right flank rivals are effortless to aim at directly!
+    const maxLat = rawDy * (arena.capacity >= 3 ? 4.0 : 2.6);
     const sdx = Math.max(-maxLat, Math.min(maxLat, rawDx));
     const sdy = rawDy;
     const dist = Math.hypot(sdx, sdy);
@@ -1678,8 +1681,16 @@ window.addEventListener('blur', () => {
   dragBrickId = null;
 });
 
-// Buttons
-$('grabBtn').addEventListener('click', tryGrabOrDropBrick);
+// Buttons (zero-delay mobile tap on Lấy/Thả gạch + keyboard Enter/Space support)
+$('grabBtn').addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 && e.pointerType === 'mouse') return;
+  if ($('grabBtn').disabled) return;
+  e.preventDefault();
+  tryGrabOrDropBrick();
+});
+$('grabBtn').addEventListener('click', (e) => {
+  if (e.detail === 0) tryGrabOrDropBrick();
+});
 $('viewModeBtn').addEventListener('click', () => {
   const order = ['top', 'fp', 'auto'];
   battleViewMode = order[(order.indexOf(battleViewMode) + 1) % order.length];

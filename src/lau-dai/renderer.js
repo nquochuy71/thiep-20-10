@@ -7,6 +7,7 @@ import {
   BRICK_W,
   getSlingshotAnchor,
   getZoneEdge,
+  isTruckFullyInOwnZone,
   MAX_PULL,
   MAX_SHOT_SPEED,
   MIN_PULL_RATIO,
@@ -212,8 +213,8 @@ export function createCastleRenderer(canvas) {
   }
 
   // Convert screen pointer coordinates (clientX, clientY) back to centered world coords
-  function screenToWorld(clientX, clientY) {
-    const rect = canvas.getBoundingClientRect();
+  function screenToWorld(clientX, clientY, cachedRect = null) {
+    const rect = cachedRect || canvas.getBoundingClientRect();
     const cx = (clientX - rect.left) * dpr - lastTransform.px / 2;
     const cy = (clientY - rect.top) * dpr - lastTransform.px / 2;
     const sx = cx / lastTransform.scale;
@@ -288,17 +289,17 @@ export function createCastleRenderer(canvas) {
       ? Math.max(-1, Math.min(1, -(aim.pullX * edge.tangent.x + aim.pullY * edge.tangent.y) / MAX_PULL))
       : 0;
     const cam = {
-      x: anchor.x - edge.inward.x * 78,
-      y: anchor.y - edge.inward.y * 78,
+      x: anchor.x - edge.inward.x * (arena.capacity >= 3 ? 98 : 78),
+      y: anchor.y - edge.inward.y * (arena.capacity >= 3 ? 98 : 78),
       ix: edge.inward.x,
       iy: edge.inward.y,
       tx: edge.tangent.x,
       ty: edge.tangent.y,
-      latShift: aimNormX * 85,
+      latShift: aimNormX * (arena.capacity >= 3 ? 155 : 85),
     };
     const horizonY = px * 0.34;
-    const focal = px * 0.88;
-    const camHeight = 148;
+    const focal = arena.capacity >= 3 ? px * 0.68 : px * 0.88;
+    const camHeight = arena.capacity >= 3 ? 162 : 148;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (fpBgPx !== px) {
@@ -326,19 +327,63 @@ export function createCastleRenderer(canvas) {
     // Advance damped impact wobbles & sling recoils
     stepVisualEffects(dtSec);
 
-    // Projected territory floor patches
+    // Projected territory floor patches with near-plane clipping so ALL 3P/4P flank yards show cleanly!
+    const nearZ = 38;
+    function clipWorldPolyToNearPlane(pts) {
+      const out = [];
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % pts.length];
+        const fa = (a.x - cam.x) * cam.ix + (a.y - cam.y) * cam.iy;
+        const fb = (b.x - cam.x) * cam.ix + (b.y - cam.y) * cam.iy;
+        const inA = fa >= nearZ;
+        const inB = fb >= nearZ;
+        if (inA) out.push(a);
+        if (inA !== inB) {
+          const t = (nearZ - fa) / (fb - fa);
+          out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+        }
+      }
+      return out;
+    }
+
     for (const e of arena.goalEdges) {
       const theme = PLAYER_THEMES[e.seat] ?? PLAYER_THEMES[0];
-      const corners = [
-        projectFP(e.a.x, e.a.y, 0, cam, px, horizonY, focal, camHeight),
-        projectFP(e.b.x, e.b.y, 0, cam, px, horizonY, focal, camHeight),
-        projectFP(e.b.x + e.inward.x * arena.zoneDepth, e.b.y + e.inward.y * arena.zoneDepth, 0, cam, px, horizonY, focal, camHeight),
-        projectFP(e.a.x + e.inward.x * arena.zoneDepth, e.a.y + e.inward.y * arena.zoneDepth, 0, cam, px, horizonY, focal, camHeight),
-      ];
-      if (corners.some((pt) => !pt)) continue;
+      const worldPoly = [];
+      if (arena.isCircle) {
+        const segs = 8;
+        const innerR = arena.circleRadius - arena.zoneDepth;
+        for (let k = 0; k <= segs; k++) {
+          const th = e.arcStart + ((e.arcEnd - e.arcStart) * k) / segs;
+          worldPoly.push({ x: arena.circleRadius * Math.cos(th), y: arena.circleRadius * Math.sin(th) });
+        }
+        for (let k = segs; k >= 0; k--) {
+          const th = e.arcStart + ((e.arcEnd - e.arcStart) * k) / segs;
+          worldPoly.push({ x: innerR * Math.cos(th), y: innerR * Math.sin(th) });
+        }
+      } else if (arena.capacity === 4) {
+        const innerHalf = e.halfLen - arena.zoneDepth;
+        worldPoly.push(
+          { x: e.mid.x - e.tangent.x * e.halfLen, y: e.mid.y - e.tangent.y * e.halfLen },
+          { x: e.mid.x + e.tangent.x * e.halfLen, y: e.mid.y + e.tangent.y * e.halfLen },
+          { x: e.mid.x + e.tangent.x * innerHalf + e.inward.x * arena.zoneDepth, y: e.mid.y + e.tangent.y * innerHalf + e.inward.y * arena.zoneDepth },
+          { x: e.mid.x - e.tangent.x * innerHalf + e.inward.x * arena.zoneDepth, y: e.mid.y - e.tangent.y * innerHalf + e.inward.y * arena.zoneDepth }
+        );
+      } else {
+        worldPoly.push(
+          e.a,
+          e.b,
+          { x: e.b.x + e.inward.x * arena.zoneDepth, y: e.b.y + e.inward.y * arena.zoneDepth },
+          { x: e.a.x + e.inward.x * arena.zoneDepth, y: e.a.y + e.inward.y * arena.zoneDepth }
+        );
+      }
+      const clipped = clipWorldPolyToNearPlane(worldPoly);
+      if (clipped.length < 3) continue;
+      const proj = clipped.map((pt) => projectFP(pt.x, pt.y, 0, cam, px, horizonY, focal, camHeight)).filter(Boolean);
+      if (proj.length < 3) continue;
       ctx.fillStyle = theme.soft;
       ctx.beginPath();
-      corners.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+      proj.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = theme.main;
@@ -693,11 +738,11 @@ export function createCastleRenderer(canvas) {
     arenaCacheCtx.scale(scale, scale);
     arenaCacheCtx.rotate(camAngle);
     arenaCacheCtx.translate(tx, ty);
-    drawArenaBase(arenaCacheCtx, arena, mySeat, phase);
+    drawArenaBase(arenaCacheCtx, arena, mySeat, phase, camAngle);
     arenaCacheCtx.restore();
   }
 
-  function drawArenaBase(tctx, arena, mySeat, phase) {
+  function drawArenaBase(tctx, arena, mySeat, phase, camAngle = 0) {
     tctx.save();
     tctx.beginPath();
     if (arena.isCircle) {
@@ -706,16 +751,20 @@ export function createCastleRenderer(canvas) {
       arena.vertices.forEach((v, i) => (i === 0 ? tctx.moveTo(v.x, v.y) : tctx.lineTo(v.x, v.y)));
       tctx.closePath();
     }
-    tctx.fillStyle = '#fefbf2';
+    const groundGrad = tctx.createRadialGradient(0, 0, 30, 0, 0, arena.isCircle ? arena.circleRadius : 590);
+    groundGrad.addColorStop(0, '#fffdf7');
+    groundGrad.addColorStop(0.68, '#fef8e7');
+    groundGrad.addColorStop(1, '#f5ead2');
+    tctx.fillStyle = groundGrad;
     tctx.fill();
     tctx.clip();
 
     // Subtle courtyard paving circle at center
-    tctx.fillStyle = phase === 'gather' ? 'rgba(217, 119, 6, 0.1)' : 'rgba(148, 163, 184, 0.08)';
+    tctx.fillStyle = phase === 'gather' ? 'rgba(217, 119, 6, 0.11)' : 'rgba(148, 163, 184, 0.08)';
     tctx.beginPath();
     tctx.arc(0, 0, arena.pileRadius + 16, 0, Math.PI * 2);
     tctx.fill();
-    tctx.strokeStyle = 'rgba(180, 83, 9, 0.22)';
+    tctx.strokeStyle = 'rgba(180, 83, 9, 0.24)';
     tctx.lineWidth = 3;
     tctx.setLineDash([12, 10]);
     tctx.beginPath();
@@ -723,13 +772,13 @@ export function createCastleRenderer(canvas) {
     tctx.stroke();
     tctx.setLineDash([]);
 
-    // Player territory zones (3 equal 120° curved wedges on 3P circle, wide bands on 2P/4P)
+    // Player territory zones (3 equal 120° curved yards on 3P circle, 4 crisp 45°-mitered trapezoids on 4P square!)
     for (const edge of arena.goalEdges) {
       const theme = PLAYER_THEMES[edge.seat] ?? PLAYER_THEMES[0];
       const isSelf = edge.seat === mySeat;
       tctx.save();
       tctx.fillStyle = theme.soft;
-      tctx.globalAlpha = isSelf ? 0.95 : 0.62;
+      tctx.globalAlpha = isSelf ? 1.05 : 0.64;
       if (arena.isCircle) {
         const innerR = arena.circleRadius - arena.zoneDepth;
         tctx.beginPath();
@@ -739,11 +788,40 @@ export function createCastleRenderer(canvas) {
         tctx.fill();
 
         tctx.strokeStyle = theme.main;
-        tctx.globalAlpha = isSelf ? 0.76 : 0.34;
+        tctx.globalAlpha = isSelf ? 0.8 : 0.36;
         tctx.lineWidth = isSelf ? 4.5 : 2.5;
         tctx.setLineDash([14, 10]);
         tctx.beginPath();
         tctx.arc(0, 0, innerR, edge.arcStart, edge.arcEnd);
+        tctx.stroke();
+      } else if (arena.capacity === 4) {
+        // Non-overlapping 45°-mitered trapezoid yard!
+        const innerHalf = edge.halfLen - arena.zoneDepth;
+        const pOutA = { x: edge.mid.x - edge.tangent.x * edge.halfLen, y: edge.mid.y - edge.tangent.y * edge.halfLen };
+        const pOutB = { x: edge.mid.x + edge.tangent.x * edge.halfLen, y: edge.mid.y + edge.tangent.y * edge.halfLen };
+        const pInB = {
+          x: edge.mid.x + edge.tangent.x * innerHalf + edge.inward.x * arena.zoneDepth,
+          y: edge.mid.y + edge.tangent.y * innerHalf + edge.inward.y * arena.zoneDepth,
+        };
+        const pInA = {
+          x: edge.mid.x - edge.tangent.x * innerHalf + edge.inward.x * arena.zoneDepth,
+          y: edge.mid.y - edge.tangent.y * innerHalf + edge.inward.y * arena.zoneDepth,
+        };
+        tctx.beginPath();
+        tctx.moveTo(pOutA.x, pOutA.y);
+        tctx.lineTo(pOutB.x, pOutB.y);
+        tctx.lineTo(pInB.x, pInB.y);
+        tctx.lineTo(pInA.x, pInA.y);
+        tctx.closePath();
+        tctx.fill();
+
+        tctx.strokeStyle = theme.main;
+        tctx.globalAlpha = isSelf ? 0.78 : 0.34;
+        tctx.lineWidth = isSelf ? 4.5 : 2.5;
+        tctx.setLineDash([14, 10]);
+        tctx.beginPath();
+        tctx.moveTo(pInA.x, pInA.y);
+        tctx.lineTo(pInB.x, pInB.y);
         tctx.stroke();
       } else {
         tctx.beginPath();
@@ -766,14 +844,31 @@ export function createCastleRenderer(canvas) {
       tctx.restore();
     }
 
-    // Subtle 3-way sector seam lines on 3P circular arena
+    // Crisp yard boundary divider seams on 3P circular & 4P square arenas
     if (arena.isCircle) {
-      tctx.strokeStyle = 'rgba(120, 53, 15, 0.22)';
-      tctx.lineWidth = 3;
-      tctx.setLineDash([10, 10]);
+      const innerR = arena.circleRadius - arena.zoneDepth;
+      tctx.strokeStyle = 'rgba(120, 53, 15, 0.3)';
+      tctx.lineWidth = 3.5;
+      tctx.setLineDash([10, 8]);
       for (const v of arena.vertices) {
+        const len = Math.hypot(v.x, v.y) || 1;
         tctx.beginPath();
-        tctx.moveTo(v.x * 0.56, v.y * 0.56);
+        tctx.moveTo((v.x / len) * innerR, (v.y / len) * innerR);
+        tctx.lineTo(v.x, v.y);
+        tctx.stroke();
+      }
+      tctx.setLineDash([]);
+    } else if (arena.capacity === 4) {
+      const h = arena.vertices[1].x;
+      const innerH = h - arena.zoneDepth;
+      tctx.strokeStyle = 'rgba(120, 53, 15, 0.28)';
+      tctx.lineWidth = 3.5;
+      tctx.setLineDash([10, 8]);
+      for (const v of arena.vertices) {
+        const sx = Math.sign(v.x);
+        const sy = Math.sign(v.y);
+        tctx.beginPath();
+        tctx.moveTo(sx * innerH, sy * innerH);
         tctx.lineTo(v.x, v.y);
         tctx.stroke();
       }
@@ -803,15 +898,15 @@ export function createCastleRenderer(canvas) {
       const theme = PLAYER_THEMES[edge.seat] ?? PLAYER_THEMES[0];
       const isSelf = edge.seat === mySeat;
       tctx.strokeStyle = theme.main;
-      tctx.lineWidth = isSelf ? 14 : 10;
+      tctx.lineWidth = isSelf ? 15 : 10;
       tctx.beginPath();
       if (arena.isCircle) tctx.arc(0, 0, arena.circleRadius, edge.arcStart, edge.arcEnd);
       else { tctx.moveTo(edge.a.x, edge.a.y); tctx.lineTo(edge.b.x, edge.b.y); }
       tctx.stroke();
 
       if (isSelf) {
-        const bx = edge.mid.x + edge.normal.x * 26;
-        const by = edge.mid.y + edge.normal.y * 26;
+        const bx = edge.mid.x + edge.normal.x * 24;
+        const by = edge.mid.y + edge.normal.y * 24;
         const angle = Math.atan2(edge.inward.y, edge.inward.x);
         tctx.save();
         tctx.translate(bx, by);
@@ -825,6 +920,43 @@ export function createCastleRenderer(canvas) {
         tctx.closePath();
         tctx.fill();
         tctx.restore();
+      } else if (arena.capacity >= 3) {
+        const lx = edge.mid.x + edge.normal.x * 22;
+        const ly = edge.mid.y + edge.normal.y * 22;
+        tctx.save();
+        tctx.translate(lx, ly);
+        tctx.rotate(-camAngle);
+        tctx.fillStyle = theme.main;
+        tctx.strokeStyle = '#ffffff';
+        tctx.lineWidth = 2.5;
+        tctx.beginPath();
+        tctx.roundRect(-20, -11, 40, 22, 11);
+        tctx.fill();
+        tctx.stroke();
+        tctx.fillStyle = '#ffffff';
+        tctx.font = `800 13px ${FONT_STACK}`;
+        tctx.textAlign = 'center';
+        tctx.textBaseline = 'middle';
+        tctx.fillText(`P${edge.seat + 1}`, 0, 0.5);
+        tctx.restore();
+      }
+    }
+
+    // Timber corner posts at 3P/4P yard junctions so yard boundaries pop cleanly
+    if (arena.capacity >= 3) {
+      for (const v of arena.vertices) {
+        tctx.fillStyle = '#fffbeb';
+        tctx.beginPath();
+        tctx.arc(v.x, v.y, 15, 0, Math.PI * 2);
+        tctx.fill();
+        tctx.fillStyle = '#78350f';
+        tctx.beginPath();
+        tctx.arc(v.x, v.y, 11.5, 0, Math.PI * 2);
+        tctx.fill();
+        tctx.fillStyle = '#f59e0b';
+        tctx.beginPath();
+        tctx.arc(v.x - 2.5, v.y - 2.5, 4.5, 0, Math.PI * 2);
+        tctx.fill();
       }
     }
     tctx.restore();
@@ -1742,9 +1874,9 @@ export function createCastleRenderer(canvas) {
     let tx = 0;
     let ty = 0;
     if (phase === 'battle') {
-      span = arena.capacity === 2 ? 1060 : arena.capacity === 3 ? 1100 : 1095;
+      span = arena.capacity === 2 ? 1055 : arena.capacity === 3 ? 1068 : 1064;
     } else {
-      span = arena.capacity === 2 ? 1015 : arena.capacity === 3 ? 1070 : 1065;
+      span = arena.capacity === 2 ? 1010 : arena.capacity === 3 ? 1052 : 1048;
     }
     const scale = px / span;
     lastTransform = { px, scale, camAngle, tx, ty };
@@ -1762,18 +1894,58 @@ export function createCastleRenderer(canvas) {
     ctx.rotate(camAngle);
     ctx.translate(tx, ty);
 
-    // Phase 1: Scattered 50-brick center pile + trucks
+    // Phase 1: Scattered 50-brick center pile + live drop-zone highlight + trucks
     if (phase === 'gather') {
+      const myTruck = mySeat !== null && mySeat !== undefined ? trucks.get(mySeat) : null;
+      if (myTruck?.carrying) {
+        const readyToDrop = isTruckFullyInOwnZone(arena, mySeat, myTruck.x, myTruck.y);
+        const pulse = reducedMotion ? 0.72 : 0.52 + 0.3 * Math.sin(nowSec * 7);
+        const myEdge = getZoneEdge(arena, mySeat);
+        ctx.save();
+        ctx.strokeStyle = readyToDrop ? '#16a34a' : '#f59e0b';
+        ctx.globalAlpha = readyToDrop ? 0.88 : pulse;
+        ctx.lineWidth = readyToDrop ? 7 : 5;
+        ctx.setLineDash(readyToDrop ? [] : [14, 10]);
+        if (arena.isCircle) {
+          const innerR = arena.circleRadius - arena.zoneDepth;
+          ctx.beginPath();
+          ctx.arc(0, 0, innerR, myEdge.arcStart + 0.02, myEdge.arcEnd - 0.02);
+          ctx.stroke();
+        } else if (arena.capacity === 4) {
+          const innerHalf = myEdge.halfLen - arena.zoneDepth;
+          const pOutA = { x: myEdge.mid.x - myEdge.tangent.x * myEdge.halfLen, y: myEdge.mid.y - myEdge.tangent.y * myEdge.halfLen };
+          const pOutB = { x: myEdge.mid.x + myEdge.tangent.x * myEdge.halfLen, y: myEdge.mid.y + myEdge.tangent.y * myEdge.halfLen };
+          const pInB = {
+            x: myEdge.mid.x + myEdge.tangent.x * innerHalf + myEdge.inward.x * arena.zoneDepth,
+            y: myEdge.mid.y + myEdge.tangent.y * innerHalf + myEdge.inward.y * arena.zoneDepth,
+          };
+          const pInA = {
+            x: myEdge.mid.x - myEdge.tangent.x * innerHalf + myEdge.inward.x * arena.zoneDepth,
+            y: myEdge.mid.y - myEdge.tangent.y * innerHalf + myEdge.inward.y * arena.zoneDepth,
+          };
+          ctx.beginPath();
+          ctx.moveTo(pOutA.x, pOutA.y);
+          ctx.lineTo(pInA.x, pInA.y);
+          ctx.lineTo(pInB.x, pInB.y);
+          ctx.lineTo(pOutB.x, pOutB.y);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(myEdge.a.x + myEdge.inward.x * arena.zoneDepth, myEdge.a.y + myEdge.inward.y * arena.zoneDepth);
+          ctx.lineTo(myEdge.b.x + myEdge.inward.x * arena.zoneDepth, myEdge.b.y + myEdge.inward.y * arena.zoneDepth);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       for (const b of pileBricks) {
         if (b.taken) continue;
         drawBrickShape(b.x, b.y, b.rot, '#c87c4b', '#7c2d12', '#fdba74', 2, b.id === grabTargetId, false);
       }
-      // Show collected count inside own yard subtly
       for (const t of trucks.values()) {
         if (t.seat === mySeat) continue;
         drawTruck(t, false, nowSec);
       }
-      const myTruck = mySeat !== null && mySeat !== undefined ? trucks.get(mySeat) : null;
       if (myTruck) drawTruck(myTruck, true, nowSec);
     }
 
@@ -1789,7 +1961,19 @@ export function createCastleRenderer(canvas) {
       const wb = getWobbleOffset(b.id);
       const bAngle = Math.atan2(w.edge.tangent.y, w.edge.tangent.x);
       const theme = PLAYER_THEMES[b.seat] ?? PLAYER_THEMES[0];
-      drawBrickShape(w.x + wb.x, w.y + wb.y, bAngle, theme.main, theme.dark, theme.light, b.hp, false, b.id === dragBrickId);
+      const isDrag = b.id === dragBrickId;
+      if (isDrag) {
+        ctx.save();
+        ctx.strokeStyle = '#facc15';
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(w.x, w.y, 26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      drawBrickShape(w.x + wb.x, w.y + wb.y, bAngle, theme.main, theme.dark, theme.light, b.hp, false, isDrag);
     }
 
     // Phase 3: Slingshots & 3D parabolic flying stone pellets

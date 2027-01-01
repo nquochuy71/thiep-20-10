@@ -331,7 +331,11 @@ export function getZoneEdge(arena, seat) {
 export function zoneHalfWidthAtDepth(arena, edge, depth) {
   if (arena.isCircle) {
     const r = Math.max(120, arena.circleRadius - depth);
-    return Math.max(80, r * (edge.arcSpan / 2 - 0.09));
+    return Math.max(90, r * (edge.arcSpan / 2 - 0.055));
+  }
+  if (arena.capacity === 4) {
+    // Crisp 45°-mitered 4-player yard so adjacent players' territories never overlap in corners!
+    return Math.max(96, edge.halfLen - depth - 24);
   }
   return Math.max(64, edge.halfLen - arena.cornerTrim);
 }
@@ -344,7 +348,7 @@ export function zoneLocalToWorld(arena, seat, u, d) {
 
   if (arena.isCircle) {
     const r = arena.circleRadius - depth;
-    const usableHalf = edge.arcSpan / 2 - 0.09;
+    const usableHalf = edge.arcSpan / 2 - 0.055;
     const theta = edge.arcMid - clampedU * usableHalf;
     const nx = Math.cos(theta);
     const ny = Math.sin(theta);
@@ -378,7 +382,7 @@ export function worldToZoneLocal(arena, seat, wx, wy) {
     const r = Math.hypot(wx, wy);
     const depth = arena.circleRadius - r;
     const clampedD = Math.max(0.08, Math.min(0.92, depth / arena.zoneDepth));
-    const usableHalf = edge.arcSpan / 2 - 0.09;
+    const usableHalf = edge.arcSpan / 2 - 0.055;
     const diff = normalizeAngle(Math.atan2(wy, wx) - edge.arcMid);
     const clampedU = Math.max(-1, Math.min(1, -diff / usableHalf));
     const hw = zoneHalfWidthAtDepth(arena, edge, clampedD * arena.zoneDepth);
@@ -408,6 +412,9 @@ export function isPointInOwnZone(arena, seat, wx, wy) {
   const depth = relX * edge.inward.x + relY * edge.inward.y;
   const lat = relX * edge.tangent.x + relY * edge.tangent.y;
   if (depth < 0 || depth > arena.zoneDepth + 12) return false;
+  if (arena.capacity === 4) {
+    return Math.abs(lat) <= Math.max(80, edge.halfLen - depth) + 10;
+  }
   const hw = zoneHalfWidthAtDepth(arena, edge, depth) + 28;
   return Math.abs(lat) <= hw;
 }
@@ -431,6 +438,9 @@ export function isTruckFullyInOwnZone(arena, seat, wx, wy, radius = TRUCK_RADIUS
   const depth = relX * edge.inward.x + relY * edge.inward.y;
   const lat = relX * edge.tangent.x + relY * edge.tangent.y;
   if (depth < radius * 0.9 || depth > arena.zoneDepth - radius * 0.85) return false;
+  if (arena.capacity === 4) {
+    return Math.abs(lat) <= Math.max(70, edge.halfLen - depth) - radius * 0.9;
+  }
   const hw = zoneHalfWidthAtDepth(arena, edge, depth);
   return Math.abs(lat) <= hw - radius * 0.45;
 }

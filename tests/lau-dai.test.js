@@ -329,3 +329,29 @@ test('50 center bricks contain exact shuffled reward counts and special powers (
   assert.equal(nearB.hp, 1, 'bomb splash must damage nearby brick');
   assert.equal(nearO.hp, 1, 'bomb splash must damage nearby protected item');
 });
+
+test('3P circular and 4P 45°-mitered castle yards never overlap adjacent players at outer corners', () => {
+  for (const cap of [3, 4]) {
+    const arena = createCastleArena(cap);
+    for (let seat = 0; seat < cap; seat++) {
+      for (const u of [-1, 0, 1]) {
+        for (const d of [0.16, 0.5, 0.88]) {
+          const w = zoneLocalToWorld(arena, seat, u, d);
+          assert.equal(
+            isPointInOwnZone(arena, seat, w.x, w.y),
+            true,
+            `cap=${cap} seat=${seat} (${u},${d}) must sit inside own yard`
+          );
+          for (let other = 0; other < cap; other++) {
+            if (other === seat) continue;
+            assert.equal(
+              isPointInOwnZone(arena, other, w.x, w.y),
+              false,
+              `cap=${cap} seat=${seat} (${u},${d}) must not overlap seat=${other} yard`
+            );
+          }
+        }
+      }
+    }
+  }
+});

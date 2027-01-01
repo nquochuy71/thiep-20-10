@@ -87,8 +87,10 @@ body.is-playing .notice {
   font-weight: 700;
   cursor: pointer;
   touch-action: manipulation;
+  transition: transform 90ms ease, filter 90ms ease;
 }
 .btn svg { width: 18px; height: 18px; flex: none; }
+.btn:not(:disabled):active { transform: scale(0.97); filter: brightness(0.96); }
 .btn:disabled { opacity: 0.52; cursor: default; }
 .btn.primary { background: var(--jade); border-color: var(--jade); color: #fff; box-shadow: 0 3px 0 #094f4a; }
 .btn.mini { min-height: 44px; padding: 6px 12px; font-size: 0.82rem; }
@@ -296,12 +298,18 @@ dialog:not([open]) {
   height: 10px;
   border-radius: 50%;
   background: #d97706;
-  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.18);
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.22);
   flex: none;
+  animation: connPulse 1.3s ease-in-out infinite;
 }
 .conn-dot.is-live {
   background: #16a34a;
   box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
+  animation: none;
+}
+@keyframes connPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.25); opacity: 0.6; }
 }
 
 .match-timer {
@@ -332,7 +340,9 @@ dialog:not([open]) {
   cursor: pointer;
   flex: none;
   touch-action: manipulation;
+  transition: transform 90ms ease;
 }
+.hud-leave-btn:active { transform: scale(0.92); }
 .hud-leave-btn svg { width: 18px; height: 18px; }
 
 .arena-layout {
@@ -467,6 +477,7 @@ dialog:not([open]) {
   border: 3px solid #ffffff;
   box-shadow: 0 6px 14px rgba(15, 76, 92, 0.3);
   transform: translate3d(0, 0, 0);
+  will-change: transform;
 }
 .controls-box.is-active .joy-knob {
   background: linear-gradient(145deg, #0d9488, #115e59);
@@ -614,4 +625,9 @@ dialog code { background: #eaf4f2; padding: 1px 5px; border-radius: 6px; font-we
   .joystick { width: 106px; height: 106px; }
   .joy-knob { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
   .controls-tip { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conn-dot { animation: none; }
+  .btn, .hud-leave-btn { transition: none; }
 }

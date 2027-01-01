@@ -27,6 +27,14 @@ export function createSafariRenderer(canvas) {
   const bgCtx = bgCanvas.getContext('2d');
   let bgKey = '';
 
+  // Pre-rendered 2.5x offscreen sprites for all 10 species (68 animals -> 68 fast drawImage blits)
+  const SPRITE_RES = 2.5;
+  const SPRITE_W = 176;
+  const SPRITE_H = 140;
+  const SPRITE_CX = 88;
+  const SPRITE_CY = 74;
+  const animalSprites = new Map();
+
   const sparks = [];
   const floaters = [];
   const rings = [];
@@ -221,9 +229,351 @@ export function createSafariRenderer(canvas) {
     b.restore();
   }
 
-  // Handcrafted charming vector sprites for all 10 species
+  // Pre-render each of the 10 handcrafted vector species once onto an offscreen canvas
+  function getAnimalSprite(species) {
+    let sprite = animalSprites.get(species);
+    if (sprite) return sprite;
+
+    sprite = document.createElement('canvas');
+    sprite.width = SPRITE_W;
+    sprite.height = SPRITE_H;
+    const s = sprite.getContext('2d');
+    s.translate(SPRITE_CX, SPRITE_CY);
+    s.scale(SPRITE_RES, SPRITE_RES);
+
+    if (species === 'elephant') {
+      // Voi (50đ) - majestic gray elephant with ivory tusks & flapping ear
+      s.fillStyle = '#475569';
+      s.fillRect(-13, 6, 7, 11);
+      s.fillRect(4, 6, 7, 11);
+      s.fillStyle = '#64748b';
+      s.strokeStyle = '#334155';
+      s.lineWidth = 2;
+      s.beginPath();
+      s.ellipse(-2, 0, 18, 14, 0, 0, Math.PI * 2);
+      s.fill();
+      s.stroke();
+      // Big head
+      s.beginPath();
+      s.arc(13, -4, 11, 0, Math.PI * 2);
+      s.fill();
+      s.stroke();
+      // Flapping ear
+      s.fillStyle = '#94a3b8';
+      s.beginPath();
+      s.ellipse(4, -3, 7.5, 10, -0.2, 0, Math.PI * 2);
+      s.fill();
+      s.stroke();
+      // Trunk
+      s.strokeStyle = '#64748b';
+      s.lineWidth = 5;
+      s.lineCap = 'round';
+      s.beginPath();
+      s.moveTo(21, -2); s.quadraticCurveTo(28, 5, 22, 13);
+      s.stroke();
+      // Ivory tusk
+      s.strokeStyle = '#fef9c3';
+      s.lineWidth = 3;
+      s.beginPath();
+      s.moveTo(18, 2); s.quadraticCurveTo(26, 4, 28, -2);
+      s.stroke();
+      s.fillStyle = '#0f172a';
+      s.beginPath();
+      s.arc(17, -7, 1.8, 0, Math.PI * 2);
+      s.fill();
+    } else if (species === 'rhino') {
+      // Tê giác (45đ) - armored slate body + iconic sharp curved horn
+      s.fillStyle = '#334155';
+      s.fillRect(-13, 6, 6, 10);
+      s.fillRect(5, 6, 6, 10);
+      s.fillStyle = '#475569';
+      s.strokeStyle = '#1e293b';
+      s.lineWidth = 2;
+      s.beginPath();
+      s.roundRect(-18, -10, 32, 20, 9);
+      s.fill();
+      s.stroke();
+      // Armor fold line
+      s.strokeStyle = '#94a3b8';
+      s.beginPath();
+      s.moveTo(-4, -9); s.lineTo(-4, 9);
+      s.stroke();
+      // Head + large ivory horn
+      s.fillStyle = '#64748b';
+      s.strokeStyle = '#1e293b';
+      s.beginPath();
+      s.roundRect(8, -9, 15, 14, 5);
+      s.fill();
+      s.stroke();
+      s.fillStyle = '#fef3c7';
+      s.beginPath();
+      s.moveTo(20, -6); s.lineTo(29, -17); s.lineTo(24, -2); s.closePath();
+      s.fill();
+      s.stroke();
+      s.fillStyle = '#0f172a';
+      s.beginPath();
+      s.arc(17, -4, 1.7, 0, Math.PI * 2);
+      s.fill();
+    } else if (species === 'hippo') {
+      // Hà mã (40đ) - chubby violet-slate body + wide snout & tiny ears
+      s.fillStyle = '#5b21b6';
+      s.fillRect(-13, 7, 6, 9);
+      s.fillRect(5, 7, 6, 9);
+      s.fillStyle = '#7c3aed';
+      s.strokeStyle = '#4c1d95';
+      s.lineWidth = 2;
+      s.beginPath();
+      s.ellipse(-2, 1, 18, 13, 0, 0, Math.PI * 2);
+      s.fill();
+      s.stroke();
+      s.fillStyle = '#8b5cf6';
+      s.beginPath();
+      s.roundRect(8, -8, 17, 15, 7);
+      s.fill();
+      s.stroke();
+      // Nostrils & tiny teeth
+      s.fillStyle = '#4c1d95';
+      s.beginPath();
+      s.arc(21, -4, 1.6, 0, Math.PI * 2);
+      s.arc(16, -5, 1.6, 0, Math.PI * 2);
+      s.fill();
+      s.fillStyle = '#ffffff';
+      s.fillRect(19, 4, 3, 4);
+      s.fillStyle = '#a78bfa';
+      s.beginPath();
+      s.arc(10, -10, 3.2, 0, Math.PI * 2);
+      s.fill();
+    } else if (species === 'tiger') {
+      // Hổ (30đ) - bright orange coat + bold black stripes
+      s.strokeStyle = '#ea580c';
+      s.lineWidth = 3.5;
+      s.lineCap = 'round';
+      s.beginPath();
+      s.moveTo(-15, 0); s.quadraticCurveTo(-24, -8, -19, -15);
+      s.stroke();
+      s.fillStyle = '#c2410c';
+      s.fillRect(-12, 6, 5, 9);
+      s.fillRect(5, 6, 5, 9);
+      s.fillStyle = '#f97316';
+      s.strokeStyle = '#9a3412';
+      s.lineWidth = 2;
+      s.beginPath();
+      s.roundRect(-16, -8, 29, 17, 8);
+      s.fill();
+      s.stroke();
+      // Black tiger stripes
+      s.strokeStyle = '#0f172a';
+      s.lineWidth = 2.4;
+      s.beginPath();
+      s.moveTo(-8, -8); s.lineTo(-6, 1);
+      s.moveTo(-1, -8); s.lineTo(1, 2);
+      s.moveTo(5, -7); s.lineTo(6, 0);
+      s.stroke();
+      // Head
+      s.fillStyle = '#f97316';
+      s.strokeStyle = '#9a3412';
+      s.lineWidth = 2;
+      s.beginPath();
+      s.arc(15, -5, 9, 0, Math.PI * 2);
+      s.fill();
+      s.stroke();
+      s.fillStyle = '#fff7ed';
+      s.beginPath();
+      s.ellipse(18, -2, 5, 3.5, 0, 0, Math.PI * 2);
+      s.fill();
+      s.fillStyle = '#0f172a';
+      s.beginPath();
+      s.arc(18, -7, 1.7, 0, Math.PI * 2);
+      s.fill();
+    } else if (species === 'lion') {
+      // Sư tử (30đ) - golden body + lush chestnut mane
+      s.strokeStyle = '#d97706';
+      s.lineWidth = 3;
+      s.beginPath();
+      s.moveTo(-15, 1); s.quadraticCurveTo(-24, -4, -21, -12);
+      s.stroke();
+      s.fillStyle = '#92400e';
+      s.beginPath();
+      s.arc(-21, -12, 3.5, 0, Math.PI * 2);
+      s.fill();
+      s.fillStyle = '#b45309';
+      s.fillRect(-12, 6, 5, 9);
+      s.fillRect(4, 6, 5, 9);
+      s.fillStyle = '#fbbf24';
+      s.strokeStyle = '#92400e';
+      s.lineWidth = 2;
+      s.beginPath();
+      s.roundRect(-16, -7, 28, 16, 8);
+      s.fill();
+      s.stroke();
+      // Mane
+      s.fillStyle = '#92400e';
+      s.beginPath();
+      s.arc(13, -5, 12.5, 0, Math.PI * 2);
+      s.fill();
+      // Face
+      s.fillStyle = '#fcd34d';
+      s.beginPath();
+      s.arc(15, -5, 8.2, 0, Math.PI * 2);
+      s.fill();
+      s.fillStyle = '#0f172a';
+      s.beginPath();
+      s.arc(18, -7, 1.6, 0, Math.PI * 2);
+      s.arc(21, -4, 2, 0, Math.PI * 2);
+      s.fill();
+    } else if (species === 'bear') {
+      // Gấu (25đ) - sturdy brown bear with round ears & tan muzzle
+      s.fillStyle = '#451a03';
+      s.fillRect(-12, 6, 6, 9);
+      s.fillRect(5, 6, 6, 9);
+      s.fillStyle = '#78350f';
+      s.strokeStyle = '#451a03';
+      s.lineWidth = 2;
+      s.beginPath();
+      s.ellipse(-2, 1, 17, 13, 0, 0, Math.PI * 2);
+      s.fill();
+      s.stroke();
+      // Ears
+      s.beginPath();
+      s.arc(9, -13, 4.5, 0, Math.PI * 2);
+      s.arc(18, -12, 4.5, 0, Math.PI * 2);
+      s.fill();
+      s.stroke();
+      // Head + tan muzzle
+      s.beginPath();
+      s.arc(14, -5, 9.5, 0, Math.PI * 2);
+      s.fill();
+      s.stroke();
+      s.fillStyle = '#d6a472';
+      s.beginPath();
+      s.ellipse(20, -3, 5, 4, 0, 0, Math.PI * 2);
+      s.fill();
+      s.fillStyle = '#0f172a';
+      s.beginPath();
+      s.arc(23, -4, 2, 0, Math.PI * 2);
+      s.arc(16, -7, 1.6, 0, Math.PI * 2);
+      s.fill();
+    } else if (species === 'buffalo') {
+      // Trâu (20đ) - dark slate buffalo + wide crescent horns
+      s.fillStyle = '#1e293b';
+      s.fillRect(-12, 6, 5, 9);
+      s.fillRect(5, 6, 5, 9);
+      s.fillStyle = '#475569';
+      s.strokeStyle = '#1e293b';
+      s.lineWidth = 2;
+      s.beginPath();
+      s.roundRect(-17, -8, 31, 18, 8);
+      s.fill();
+      s.stroke();
+      s.fillStyle = '#334155';
+      s.beginPath();
+      s.arc(15, -4, 8.5, 0, Math.PI * 2);
+      s.fill();
+      s.strokeStyle = '#e2e8f0';
+      s.lineWidth = 3;
+      s.lineCap = 'round';
+      s.beginPath();
+      s.moveTo(11, -10); s.quadraticCurveTo(2, -20, 13, -20);
+      s.moveTo(18, -10); s.quadraticCurveTo(27, -20, 17, -20);
+      s.stroke();
+      s.fillStyle = '#0f172a';
+      s.beginPath();
+      s.arc(18, -5, 1.6, 0, Math.PI * 2);
+      s.fill();
+    } else if (species === 'cow') {
+      // Bò (15đ) - cream cow with brown patches & pink snout
+      s.fillStyle = '#451a03';
+      s.fillRect(-12, 6, 5, 9);
+      s.fillRect(5, 6, 5, 9);
+      s.fillStyle = '#fffbeb';
+      s.strokeStyle = '#78350f';
+      s.lineWidth = 2;
+      s.beginPath();
+      s.roundRect(-16, -7, 30, 17, 8);
+      s.fill();
+      s.stroke();
+      s.fillStyle = '#92400e';
+      s.beginPath();
+      s.ellipse(-4, -1, 6, 4.5, 0.3, 0, Math.PI * 2);
+      s.ellipse(6, 3, 4.5, 3.5, -0.2, 0, Math.PI * 2);
+      s.fill();
+      s.fillStyle = '#fffbeb';
+      s.beginPath();
+      s.arc(14, -5, 8.2, 0, Math.PI * 2);
+      s.fill();
+      s.stroke();
+      s.fillStyle = '#fda4af';
+      s.beginPath();
+      s.ellipse(19, -2, 4.5, 3.5, 0, 0, Math.PI * 2);
+      s.fill();
+      s.fillStyle = '#0f172a';
+      s.beginPath();
+      s.arc(16, -7, 1.5, 0, Math.PI * 2);
+      s.fill();
+    } else if (species === 'pig') {
+      // Heo (10đ) - rosy pink pig
+      s.fillStyle = '#db2777';
+      s.fillRect(-11, 6, 5, 8);
+      s.fillRect(5, 6, 5, 8);
+      s.fillStyle = '#f9a8d4';
+      s.strokeStyle = '#be185d';
+      s.lineWidth = 2;
+      s.beginPath();
+      s.ellipse(-1, 0, 15, 11.5, 0, 0, Math.PI * 2);
+      s.fill();
+      s.stroke();
+      s.beginPath();
+      s.arc(12, -3, 8, 0, Math.PI * 2);
+      s.fill();
+      s.stroke();
+      s.fillStyle = '#f472b6';
+      s.beginPath();
+      s.ellipse(19, -1, 4.5, 3.5, 0, 0, Math.PI * 2);
+      s.fill();
+      s.stroke();
+      s.fillStyle = '#831843';
+      s.beginPath();
+      s.arc(14, -5, 1.5, 0, Math.PI * 2);
+      s.fill();
+    } else {
+      // Gà (5đ) - plump cream chicken with bright red comb
+      s.strokeStyle = '#d97706';
+      s.lineWidth = 2.4;
+      s.beginPath();
+      s.moveTo(-3, 7); s.lineTo(-3, 14);
+      s.moveTo(4, 7); s.lineTo(4, 14);
+      s.stroke();
+      s.fillStyle = '#fef3c7';
+      s.strokeStyle = '#b45309';
+      s.lineWidth = 2;
+      s.beginPath();
+      s.ellipse(-2, 1, 14, 10, 0, 0, Math.PI * 2);
+      s.fill();
+      s.stroke();
+      s.beginPath();
+      s.arc(10, -7, 7, 0, Math.PI * 2);
+      s.fill();
+      s.stroke();
+      s.fillStyle = '#ef4444';
+      s.beginPath();
+      s.arc(8, -14, 3.5, 0, Math.PI * 2);
+      s.arc(12, -13, 3, 0, Math.PI * 2);
+      s.fill();
+      s.fillStyle = '#f59e0b';
+      s.beginPath();
+      s.moveTo(16, -8); s.lineTo(22, -6); s.lineTo(16, -4); s.closePath();
+      s.fill();
+      s.fillStyle = '#0f172a';
+      s.beginPath();
+      s.arc(12, -8, 1.5, 0, Math.PI * 2);
+      s.fill();
+    }
+
+    animalSprites.set(species, sprite);
+    return sprite;
+  }
+
   function drawAnimalSprite(a, camAngle, nowSec) {
-    const sp = SPECIES_BY_ID.get(a.species);
     const scale = a.radius / 20;
     const bob = reducedMotion ? 0 : Math.sin(a.bobPhase) * 2.2;
     const hooked = a.state === 'hooked';
@@ -243,338 +593,18 @@ export function createSafariRenderer(canvas) {
     ctx.ellipse(0, a.radius * 0.65, a.radius * 0.92, a.radius * 0.36, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    // Single cached sprite blit
+    const sprite = getAnimalSprite(a.species);
     ctx.save();
     ctx.translate(0, bob);
     ctx.scale(flipX * scale, scale);
-
-    if (a.species === 'elephant') {
-      // Voi (50đ) - majestic gray elephant with ivory tusks & flapping ear
-      ctx.fillStyle = '#475569';
-      ctx.fillRect(-13, 6, 7, 11);
-      ctx.fillRect(4, 6, 7, 11);
-      ctx.fillStyle = '#64748b';
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(-2, 0, 18, 14, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Big head
-      ctx.beginPath();
-      ctx.arc(13, -4, 11, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Flapping ear
-      ctx.fillStyle = '#94a3b8';
-      ctx.beginPath();
-      ctx.ellipse(4, -3, 7.5, 10, -0.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Trunk
-      ctx.strokeStyle = '#64748b';
-      ctx.lineWidth = 5;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(21, -2); ctx.quadraticCurveTo(28, 5, 22, 13);
-      ctx.stroke();
-      // Ivory tusk
-      ctx.strokeStyle = '#fef9c3';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(18, 2); ctx.quadraticCurveTo(26, 4, 28, -2);
-      ctx.stroke();
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(17, -7, 1.8, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (a.species === 'rhino') {
-      // Tê giác (45đ) - armored slate body + iconic sharp curved horn
-      ctx.fillStyle = '#334155';
-      ctx.fillRect(-13, 6, 6, 10);
-      ctx.fillRect(5, 6, 6, 10);
-      ctx.fillStyle = '#475569';
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(-18, -10, 32, 20, 9);
-      ctx.fill();
-      ctx.stroke();
-      // Armor fold line
-      ctx.strokeStyle = '#94a3b8';
-      ctx.beginPath();
-      ctx.moveTo(-4, -9); ctx.lineTo(-4, 9);
-      ctx.stroke();
-      // Head + large ivory horn
-      ctx.fillStyle = '#64748b';
-      ctx.strokeStyle = '#1e293b';
-      ctx.beginPath();
-      ctx.roundRect(8, -9, 15, 14, 5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#fef3c7';
-      ctx.beginPath();
-      ctx.moveTo(20, -6); ctx.lineTo(29, -17); ctx.lineTo(24, -2); ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(17, -4, 1.7, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (a.species === 'hippo') {
-      // Hà mã (40đ) - chubby violet-slate body + wide snout & tiny ears
-      ctx.fillStyle = '#5b21b6';
-      ctx.fillRect(-13, 7, 6, 9);
-      ctx.fillRect(5, 7, 6, 9);
-      ctx.fillStyle = '#7c3aed';
-      ctx.strokeStyle = '#4c1d95';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(-2, 1, 18, 13, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#8b5cf6';
-      ctx.beginPath();
-      ctx.roundRect(8, -8, 17, 15, 7);
-      ctx.fill();
-      ctx.stroke();
-      // Nostrils & tiny teeth
-      ctx.fillStyle = '#4c1d95';
-      ctx.beginPath();
-      ctx.arc(21, -4, 1.6, 0, Math.PI * 2);
-      ctx.arc(16, -5, 1.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(19, 4, 3, 4);
-      ctx.fillStyle = '#a78bfa';
-      ctx.beginPath();
-      ctx.arc(10, -10, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (a.species === 'tiger') {
-      // Hổ (30đ) - bright orange coat + bold black stripes
-      ctx.strokeStyle = '#ea580c';
-      ctx.lineWidth = 3.5;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-15, 0); ctx.quadraticCurveTo(-24, -8, -19, -15);
-      ctx.stroke();
-      ctx.fillStyle = '#c2410c';
-      ctx.fillRect(-12, 6, 5, 9);
-      ctx.fillRect(5, 6, 5, 9);
-      ctx.fillStyle = '#f97316';
-      ctx.strokeStyle = '#9a3412';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(-16, -8, 29, 17, 8);
-      ctx.fill();
-      ctx.stroke();
-      // Black tiger stripes
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(-8, -8); ctx.lineTo(-6, 1);
-      ctx.moveTo(-1, -8); ctx.lineTo(1, 2);
-      ctx.moveTo(5, -7); ctx.lineTo(6, 0);
-      ctx.stroke();
-      // Head
-      ctx.fillStyle = '#f97316';
-      ctx.strokeStyle = '#9a3412';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(15, -5, 9, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#fff7ed';
-      ctx.beginPath();
-      ctx.ellipse(18, -2, 5, 3.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(18, -7, 1.7, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (a.species === 'lion') {
-      // Sư tử (30đ) - golden body + lush chestnut mane
-      ctx.strokeStyle = '#d97706';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(-15, 1); ctx.quadraticCurveTo(-24, -4, -21, -12);
-      ctx.stroke();
-      ctx.fillStyle = '#92400e';
-      ctx.beginPath();
-      ctx.arc(-21, -12, 3.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#b45309';
-      ctx.fillRect(-12, 6, 5, 9);
-      ctx.fillRect(4, 6, 5, 9);
-      ctx.fillStyle = '#fbbf24';
-      ctx.strokeStyle = '#92400e';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(-16, -7, 28, 16, 8);
-      ctx.fill();
-      ctx.stroke();
-      // Mane
-      ctx.fillStyle = '#92400e';
-      ctx.beginPath();
-      ctx.arc(13, -5, 12.5, 0, Math.PI * 2);
-      ctx.fill();
-      // Face
-      ctx.fillStyle = '#fcd34d';
-      ctx.beginPath();
-      ctx.arc(15, -5, 8.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(18, -7, 1.6, 0, Math.PI * 2);
-      ctx.arc(21, -4, 2, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (a.species === 'bear') {
-      // Gấu (25đ) - sturdy brown bear with round ears & tan muzzle
-      ctx.fillStyle = '#451a03';
-      ctx.fillRect(-12, 6, 6, 9);
-      ctx.fillRect(5, 6, 6, 9);
-      ctx.fillStyle = '#78350f';
-      ctx.strokeStyle = '#451a03';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(-2, 1, 17, 13, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Ears
-      ctx.beginPath();
-      ctx.arc(9, -13, 4.5, 0, Math.PI * 2);
-      ctx.arc(18, -12, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Head + tan muzzle
-      ctx.beginPath();
-      ctx.arc(14, -5, 9.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#d6a472';
-      ctx.beginPath();
-      ctx.ellipse(20, -3, 5, 4, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(23, -4, 2, 0, Math.PI * 2);
-      ctx.arc(16, -7, 1.6, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (a.species === 'buffalo') {
-      // Trâu (20đ) - dark slate buffalo + wide crescent horns
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(-12, 6, 5, 9);
-      ctx.fillRect(5, 6, 5, 9);
-      ctx.fillStyle = '#475569';
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(-17, -8, 31, 18, 8);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#334155';
-      ctx.beginPath();
-      ctx.arc(15, -4, 8.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 3;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(11, -10); ctx.quadraticCurveTo(2, -20, 13, -20);
-      ctx.moveTo(18, -10); ctx.quadraticCurveTo(27, -20, 17, -20);
-      ctx.stroke();
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(18, -5, 1.6, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (a.species === 'cow') {
-      // Bò (15đ) - cream cow with brown patches & pink snout
-      ctx.fillStyle = '#451a03';
-      ctx.fillRect(-12, 6, 5, 9);
-      ctx.fillRect(5, 6, 5, 9);
-      ctx.fillStyle = '#fffbeb';
-      ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(-16, -7, 30, 17, 8);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#92400e';
-      ctx.beginPath();
-      ctx.ellipse(-4, -1, 6, 4.5, 0.3, 0, Math.PI * 2);
-      ctx.ellipse(6, 3, 4.5, 3.5, -0.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fffbeb';
-      ctx.beginPath();
-      ctx.arc(14, -5, 8.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#fda4af';
-      ctx.beginPath();
-      ctx.ellipse(19, -2, 4.5, 3.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(16, -7, 1.5, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (a.species === 'pig') {
-      // Heo (10đ) - rosy pink pig
-      ctx.fillStyle = '#db2777';
-      ctx.fillRect(-11, 6, 5, 8);
-      ctx.fillRect(5, 6, 5, 8);
-      ctx.fillStyle = '#f9a8d4';
-      ctx.strokeStyle = '#be185d';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(-1, 0, 15, 11.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(12, -3, 8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#f472b6';
-      ctx.beginPath();
-      ctx.ellipse(19, -1, 4.5, 3.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#831843';
-      ctx.beginPath();
-      ctx.arc(14, -5, 1.5, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      // Gà (5đ) - plump cream chicken with bright red comb
-      ctx.strokeStyle = '#d97706';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(-3, 7); ctx.lineTo(-3, 14);
-      ctx.moveTo(4, 7); ctx.lineTo(4, 14);
-      ctx.stroke();
-      ctx.fillStyle = '#fef3c7';
-      ctx.strokeStyle = '#b45309';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(-2, 1, 14, 10, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(10, -7, 7, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ef4444';
-      ctx.beginPath();
-      ctx.arc(8, -14, 3.5, 0, Math.PI * 2);
-      ctx.arc(12, -13, 3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#f59e0b';
-      ctx.beginPath();
-      ctx.moveTo(16, -8); ctx.lineTo(22, -6); ctx.lineTo(16, -4); ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(12, -8, 1.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
+    ctx.drawImage(
+      sprite,
+      -SPRITE_CX / SPRITE_RES,
+      -SPRITE_CY / SPRITE_RES,
+      SPRITE_W / SPRITE_RES,
+      SPRITE_H / SPRITE_RES
+    );
     ctx.restore();
 
     // Subtle species point tag on high-value animals (>= 20 pts) so players spot big prizes instantly!
@@ -659,7 +689,13 @@ export function createSafariRenderer(canvas) {
     ctx.setLineDash([]);
 
     // Lasso loop at the tip (or cinched around the hooked animal!)
-    const hookedAnimal = lasso.animalId !== null ? animals.find((a) => a.id === lasso.animalId) : null;
+    const directAnimal = lasso.animalId !== null ? animals[lasso.animalId] : null;
+    const hookedAnimal =
+      directAnimal && directAnimal.id === lasso.animalId
+        ? directAnimal
+        : lasso.animalId !== null
+          ? animals.find((a) => a.id === lasso.animalId)
+          : null;
     const loopR = hookedAnimal ? hookedAnimal.radius + 5 : LASSO_LOOP_RADIUS;
 
     ctx.strokeStyle = theme.main;
@@ -738,7 +774,7 @@ export function createSafariRenderer(canvas) {
     ctx.setLineDash([]);
 
     // Target spinning lasso preview at finger/cursor aim point
-    const previewDist = Math.max(90, Math.min(MAX_LASSO_RANGE * 0.9, aim.dist || 260));
+    const previewDist = Math.max(90, Math.min(rangeLimit * 0.9, aim.dist || 260));
     const px = post.x + aim.dirX * previewDist;
     const py = post.y + aim.dirY * previewDist;
     ctx.strokeStyle = '#ffffff';

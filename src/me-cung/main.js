@@ -93,6 +93,12 @@ let rafId = null;
 let activeRoundKey = '';
 let maze = null;
 let selectedThemeOverride = null; // null = auto-synced from room.mazeSeed across all players
+let cachedJoyRect = null;
+let lastSentTank = { x: NaN, y: NaN, a: NaN };
+let stateSeq = 0;
+let lastRecvStateSeq = 0;
+let lastScoreSig = '';
+let lastBuffSig = '';
 
 // Authoritative / local mirror state during phase === 'playing'
 const tanks = new Map(); // seat -> TankState
@@ -167,6 +173,11 @@ function resetArenaState(nowMs = performance.now()) {
   lastTankBroadcastMs = 0;
   lastStateBroadcastMs = 0;
   lastScoreboardPaintMs = 0;
+  lastSentTank = { x: NaN, y: NaN, a: NaN };
+  stateSeq = 0;
+  lastRecvStateSeq = 0;
+  lastScoreSig = '';
+  lastBuffSig = '';
   renderer.clearFx();
 
   if (!room) {
@@ -238,43 +249,55 @@ function stepBulletKinematics(dtSec, simNowMs) {
   }
 }
 
-function renderBuffChips(simNowMs) {
+function renderBuffChips(simNowMs, force = false) {
   const el = $('myBuffs');
   if (!el || !room || room.phase !== 'playing') return;
   const myTank = room.me !== null && room.me !== undefined ? tanks.get(room.me) : null;
   if (!myTank || !myTank.alive) {
-    el.replaceChildren();
+    if (force || lastBuffSig !== '') {
+      lastBuffSig = '';
+      el.replaceChildren();
+    }
     return;
   }
+  const sh = myTank.shieldUntilMs > simNowMs ? Math.ceil((myTank.shieldUntilMs - simNowMs) / 1000) : 0;
+  const rp = myTank.rapidUntilMs > simNowMs ? Math.ceil((myTank.rapidUntilMs - simNowMs) / 1000) : 0;
+  const dm = myTank.dmgUntilMs > simNowMs ? Math.ceil((myTank.dmgUntilMs - simNowMs) / 1000) : 0;
+  const db = myTank.doubleUntilMs > simNowMs ? Math.ceil((myTank.doubleUntilMs - simNowMs) / 1000) : 0;
+  const sig = `${sh}|${rp}|${dm}|${db}`;
+  if (!force && sig === lastBuffSig) return;
+  lastBuffSig = sig;
+
   const chips = [];
-  if (myTank.shieldUntilMs > simNowMs) {
-    const s = Math.ceil((myTank.shieldUntilMs - simNowMs) / 1000);
-    chips.push(node('span', `Khiên ${s}s`, 'buff-chip buff-shield'));
-  }
-  if (myTank.rapidUntilMs > simNowMs) {
-    const s = Math.ceil((myTank.rapidUntilMs - simNowMs) / 1000);
-    chips.push(node('span', `0.75s ${s}s`, 'buff-chip buff-rapid'));
-  }
-  if (myTank.dmgUntilMs > simNowMs) {
-    const s = Math.ceil((myTank.dmgUntilMs - simNowMs) / 1000);
-    chips.push(node('span', `x2 ${s}s`, 'buff-chip buff-dmg'));
-  }
-  if (myTank.doubleUntilMs > simNowMs) {
-    const s = Math.ceil((myTank.doubleUntilMs - simNowMs) / 1000);
-    chips.push(node('span', `2 đạn ${s}s`, 'buff-chip buff-double'));
-  }
+  if (sh > 0) chips.push(node('span', `Khiên ${sh}s`, 'buff-chip buff-shield'));
+  if (rp > 0) chips.push(node('span', `0.75s ${rp}s`, 'buff-chip buff-rapid'));
+  if (dm > 0) chips.push(node('span', `x2 ${dm}s`, 'buff-chip buff-dmg'));
+  if (db > 0) chips.push(node('span', `2 đạn ${db}s`, 'buff-chip buff-double'));
   el.replaceChildren(...chips);
 }
 
-function renderScoreboard() {
+function renderScoreboard(force = false) {
   if (!room || room.phase !== 'playing') return;
-  const rows = [...room.players]
-    .sort((a, b) => {
-      const ha = tanks.get(a.seat)?.hp ?? a.hp ?? 0;
-      const hb = tanks.get(b.seat)?.hp ?? b.hp ?? 0;
-      return hb - ha || a.seat - b.seat;
-    })
+  const sorted = [...room.players].sort((a, b) => {
+    const ha = tanks.get(a.seat)?.hp ?? a.hp ?? 0;
+    const hb = tanks.get(b.seat)?.hp ?? b.hp ?? 0;
+    return hb - ha || a.seat - b.seat;
+  });
+
+  const myTank = room.me !== null && room.me !== undefined ? tanks.get(room.me) : null;
+  const eliminated = Boolean(myTank && !myTank.alive);
+  const sig = sorted
     .map((p) => {
+      const t = tanks.get(p.seat);
+      const hp = t ? Math.round(t.hp) : p.hp ?? MAX_HP;
+      const alive = t ? (t.alive ? 1 : 0) : (hp > 0 ? 1 : 0);
+      return `${p.seat}:${hp}:${alive}`;
+    })
+    .join('|') + `#${eliminated ? 1 : 0}`;
+  if (!force && sig === lastScoreSig) return;
+  lastScoreSig = sig;
+
+  const rows = sorted.map((p) => {
       const theme = PLAYER_THEMES[p.seat] ?? PLAYER_THEMES[0];
       const t = tanks.get(p.seat);
       const hp = t ? Math.round(t.hp) : p.hp ?? MAX_HP;
@@ -303,8 +326,6 @@ function renderScoreboard() {
 
   $('scoreboard').replaceChildren(...rows);
 
-  const myTank = room.me !== null && room.me !== undefined ? tanks.get(room.me) : null;
-  const eliminated = Boolean(myTank && !myTank.alive);
   $('elimBanner').hidden = !eliminated;
   $('controlsBox').hidden = myTank === null || eliminated;
 }
@@ -465,8 +486,9 @@ function render(previous) {
     }
 
     syncConnIndicator();
-    renderScoreboard();
-    renderBuffChips(performance.now());
+    renderer.resize();
+    renderScoreboard(true);
+    renderBuffChips(performance.now(), true);
     startLoop();
   } else if (room.phase === 'finished') {
     stopLoop();
@@ -585,6 +607,7 @@ function broadcastHostSnapshot(simNowMs) {
   ]);
   sendBroadcast('state', {
     r: room.round,
+    seq: ++stateSeq,
     t: tankRows,
     b: bulletRows,
     g: gifts,
@@ -622,6 +645,9 @@ function connectGameChannel() {
     .on('broadcast', { event: 'state' }, ({ payload }) => {
       if (!room || room.id !== targetId || room.phase !== 'playing' || room.isHost) return;
       if (payload?.r !== room.round) return;
+      const seq = Number(payload?.seq) || 0;
+      if (seq > 0 && seq < lastRecvStateSeq) return;
+      if (seq > 0) lastRecvStateSeq = seq;
       const nowMs = performance.now();
 
       if (Array.isArray(payload.t)) {
@@ -797,8 +823,15 @@ function frame(nowMs) {
     if (myTank?.alive) {
       const vec = getInputVector();
       stepTankInMaze(myTank, vec.x, vec.y, dtSec, maze.walls);
-      if (nowMs - lastTankBroadcastMs >= 52) {
+      const tankMoved =
+        !Number.isFinite(lastSentTank.x) ||
+        Math.abs(myTank.x - lastSentTank.x) > 1.5 ||
+        Math.abs(myTank.y - lastSentTank.y) > 1.5 ||
+        Math.abs(myTank.angle - lastSentTank.a) > 0.03;
+      const sinceTankSend = nowMs - lastTankBroadcastMs;
+      if ((tankMoved && sinceTankSend >= 50) || sinceTankSend >= 1200) {
         lastTankBroadcastMs = nowMs;
+        lastSentTank = { x: myTank.x, y: myTank.y, a: myTank.angle };
         sendBroadcast('tank', {
           seat: mySeat,
           x: Math.round(myTank.x * 10) / 10,
@@ -809,15 +842,15 @@ function frame(nowMs) {
     }
   }
 
-  // 2. Smoothly interpolate remote tanks
+  // 2. Smoothly interpolate remote tanks (frame-rate independent)
+  const remoteAlpha = 1 - Math.exp(-15 * dtSec);
   for (const t of tanks.values()) {
     if (t.seat === mySeat) continue;
     const prevX = t.x;
     const prevY = t.y;
-    const alpha = Math.min(1, dtSec * 14);
-    t.x += (t.tx - t.x) * alpha;
-    t.y += (t.ty - t.y) * alpha;
-    t.angle = lerpAngle(t.angle, t.ta, alpha);
+    t.x += (t.tx - t.x) * remoteAlpha;
+    t.y += (t.ty - t.y) * remoteAlpha;
+    t.angle = lerpAngle(t.angle, t.ta, remoteAlpha);
     const moved = Math.hypot(t.x - prevX, t.y - prevY);
     if (moved > 0.15) t.treadPhase = (t.treadPhase + moved * 0.16) % 1000;
   }
@@ -1074,7 +1107,7 @@ function resetJoystick() {
 }
 
 function updateJoystickFromEvent(e) {
-  const rect = joystick.getBoundingClientRect();
+  const rect = cachedJoyRect || joystick.getBoundingClientRect();
   const maxTravel = Math.max(30, rect.width * 0.34);
   const cx = joyOrigin ? joyOrigin.x : rect.left + rect.width / 2;
   const cy = joyOrigin ? joyOrigin.y : rect.top + rect.height / 2;
@@ -1100,10 +1133,10 @@ controlsBox.addEventListener('pointerdown', (e) => {
   audio.unlock();
   joyActive = true;
   joyPointerId = e.pointerId;
-  const rect = joystick.getBoundingClientRect();
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-  const nearCenter = Math.hypot(e.clientX - cx, e.clientY - cy) <= rect.width * 0.65;
+  cachedJoyRect = joystick.getBoundingClientRect();
+  const cx = cachedJoyRect.left + cachedJoyRect.width / 2;
+  const cy = cachedJoyRect.top + cachedJoyRect.height / 2;
+  const nearCenter = Math.hypot(e.clientX - cx, e.clientY - cy) <= cachedJoyRect.width * 0.65;
   joyOrigin = nearCenter ? { x: cx, y: cy } : { x: e.clientX, y: e.clientY };
   controlsBox.classList.add('is-active');
   controlsBox.setPointerCapture?.(e.pointerId);
@@ -1197,13 +1230,17 @@ async function boot() {
     userId = session.userId;
     ready = true;
     window.addEventListener('online', refresh);
-    window.addEventListener('resize', () => renderer.resize(), { passive: true });
+    window.addEventListener('resize', () => {
+      cachedJoyRect = null;
+      renderer.resize();
+    }, { passive: true });
     window.addEventListener('pageshow', (e) => { if (e.persisted) refresh(); });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         keys.clear();
         resetJoystick();
       } else {
+        lastSentTank = { x: NaN, y: NaN, a: NaN };
         refresh();
       }
     });

@@ -129,7 +129,7 @@ export function createBounceRenderer(canvas) {
     g.scale(scale, scale);
     g.rotate(camAngle);
 
-    // Base floor (full circle for 3P, polygon for 2P/4P)
+    // Crisp lit arena court floor (full circle for 3P, polygon for 2P/4P)
     g.save();
     g.beginPath();
     if (arena.isCircle) {
@@ -141,31 +141,36 @@ export function createBounceRenderer(canvas) {
       });
       g.closePath();
     }
-    g.fillStyle = '#f8fafc';
+    const floorGrad = g.createRadialGradient(0, 0, 24, 0, 0, arena.isCircle ? arena.circleRadius : 560);
+    floorGrad.addColorStop(0, '#ffffff');
+    floorGrad.addColorStop(0.68, '#f8fafc');
+    floorGrad.addColorStop(1, '#eef2f7');
+    g.fillStyle = floorGrad;
     g.fill();
     g.clip();
 
-    // Subtle concentric arena courts
-    g.strokeStyle = 'rgba(15, 23, 42, 0.06)';
-    g.lineWidth = 4;
+    // Subtle concentric arena courts & center emblem
+    g.strokeStyle = 'rgba(15, 23, 42, 0.065)';
+    g.lineWidth = 3.5;
     g.beginPath();
-    g.arc(0, 0, 125, 0, Math.PI * 2);
+    g.arc(0, 0, 120, 0, Math.PI * 2);
     g.stroke();
     g.beginPath();
-    g.arc(0, 0, 275, 0, Math.PI * 2);
+    g.arc(0, 0, arena.isCircle ? 250 : 268, 0, Math.PI * 2);
     g.stroke();
     g.beginPath();
-    g.arc(0, 0, 12, 0, Math.PI * 2);
-    g.fillStyle = 'rgba(15, 23, 42, 0.09)';
+    g.arc(0, 0, 11, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(15, 23, 42, 0.1)';
     g.fill();
 
-    // Tinted player defense zones ("trong phạm vi mình")
+    // Tinted non-overlapping player defense zones ("trong phạm vi mình")
+    // 3P: 3 equal 120° annular sectors; 4P: 4 crisp 45°-mitered trapezoids (zero overlapping corners!)
     for (const edge of arena.goalEdges) {
       const theme = PLAYER_THEMES[edge.seat] ?? PLAYER_THEMES[0];
       const isSelf = edge.seat === mySeat;
       g.save();
       g.fillStyle = theme.soft;
-      g.globalAlpha = isSelf ? 1 : 0.6;
+      g.globalAlpha = isSelf ? 1.15 : 0.62;
       if (arena.isCircle) {
         const innerR = arena.circleRadius - arena.zoneDepth;
         g.beginPath();
@@ -174,12 +179,70 @@ export function createBounceRenderer(canvas) {
         g.closePath();
         g.fill();
 
+        // Subtle curved movement guide track inside local player's arc
+        if (isSelf) {
+          g.strokeStyle = theme.main;
+          g.globalAlpha = 0.18;
+          g.lineWidth = 10;
+          g.beginPath();
+          g.arc(0, 0, arena.circleRadius - arena.minDepth - 14, edge.arcStart + 0.06, edge.arcEnd - 0.06);
+          g.stroke();
+        }
+
         g.strokeStyle = theme.main;
-        g.globalAlpha = isSelf ? 0.56 : 0.28;
-        g.lineWidth = isSelf ? 4 : 2.5;
+        g.globalAlpha = isSelf ? 0.68 : 0.3;
+        g.lineWidth = isSelf ? 4.5 : 2.5;
         g.setLineDash([14, 10]);
         g.beginPath();
         g.arc(0, 0, innerR, edge.arcStart, edge.arcEnd);
+        g.stroke();
+      } else if (arena.capacity === 4) {
+        // 45°-mitered trapezoid: inner corners pull inward by zoneDepth along BOTH normal and tangent
+        const innerHalf = edge.halfLen - arena.zoneDepth;
+        const pInA = {
+          x: edge.mid.x - edge.tangent.x * innerHalf + edge.inward.x * arena.zoneDepth,
+          y: edge.mid.y - edge.tangent.y * innerHalf + edge.inward.y * arena.zoneDepth,
+        };
+        const pInB = {
+          x: edge.mid.x + edge.tangent.x * innerHalf + edge.inward.x * arena.zoneDepth,
+          y: edge.mid.y + edge.tangent.y * innerHalf + edge.inward.y * arena.zoneDepth,
+        };
+        const pOutA = {
+          x: edge.mid.x - edge.tangent.x * edge.halfLen,
+          y: edge.mid.y - edge.tangent.y * edge.halfLen,
+        };
+        const pOutB = {
+          x: edge.mid.x + edge.tangent.x * edge.halfLen,
+          y: edge.mid.y + edge.tangent.y * edge.halfLen,
+        };
+        g.beginPath();
+        g.moveTo(pOutA.x, pOutA.y);
+        g.lineTo(pOutB.x, pOutB.y);
+        g.lineTo(pInB.x, pInB.y);
+        g.lineTo(pInA.x, pInA.y);
+        g.closePath();
+        g.fill();
+
+        if (isSelf) {
+          const trackDepth = arena.minDepth + 12;
+          const trackHalf = edge.halfLen - trackDepth - 14;
+          g.strokeStyle = theme.main;
+          g.globalAlpha = 0.18;
+          g.lineWidth = 10;
+          g.lineCap = 'round';
+          g.beginPath();
+          g.moveTo(edge.mid.x - edge.tangent.x * trackHalf + edge.inward.x * trackDepth, edge.mid.y - edge.tangent.y * trackHalf + edge.inward.y * trackDepth);
+          g.lineTo(edge.mid.x + edge.tangent.x * trackHalf + edge.inward.x * trackDepth, edge.mid.y + edge.tangent.y * trackHalf + edge.inward.y * trackDepth);
+          g.stroke();
+        }
+
+        g.strokeStyle = theme.main;
+        g.globalAlpha = isSelf ? 0.66 : 0.28;
+        g.lineWidth = isSelf ? 4.5 : 2.5;
+        g.setLineDash([14, 10]);
+        g.beginPath();
+        g.moveTo(pInA.x, pInA.y);
+        g.lineTo(pInB.x, pInB.y);
         g.stroke();
       } else {
         g.beginPath();
@@ -191,7 +254,7 @@ export function createBounceRenderer(canvas) {
         g.fill();
 
         g.strokeStyle = theme.main;
-        g.globalAlpha = isSelf ? 0.52 : 0.25;
+        g.globalAlpha = isSelf ? 0.56 : 0.25;
         g.lineWidth = isSelf ? 4 : 2.5;
         g.setLineDash([14, 10]);
         g.beginPath();
@@ -202,14 +265,31 @@ export function createBounceRenderer(canvas) {
       g.restore();
     }
 
-    // Subtle 3-way sector boundary lines on circular 3P arena
+    // Crisp sector boundary divider lines on 3P circle & 4P square
     if (arena.isCircle) {
-      g.strokeStyle = 'rgba(15, 23, 42, 0.1)';
-      g.lineWidth = 2.5;
-      g.setLineDash([10, 10]);
+      const innerR = arena.circleRadius - arena.zoneDepth;
+      g.strokeStyle = 'rgba(15, 23, 42, 0.2)';
+      g.lineWidth = 3.2;
+      g.setLineDash([10, 8]);
       for (const v of arena.vertices) {
+        const len = Math.hypot(v.x, v.y) || 1;
         g.beginPath();
-        g.moveTo(v.x * 0.55, v.y * 0.55);
+        g.moveTo((v.x / len) * innerR, (v.y / len) * innerR);
+        g.lineTo(v.x, v.y);
+        g.stroke();
+      }
+      g.setLineDash([]);
+    } else if (arena.capacity === 4) {
+      const h = arena.vertices[1].x;
+      const innerH = h - arena.zoneDepth;
+      g.strokeStyle = 'rgba(15, 23, 42, 0.18)';
+      g.lineWidth = 3;
+      g.setLineDash([10, 8]);
+      for (const v of arena.vertices) {
+        const sx = Math.sign(v.x);
+        const sy = Math.sign(v.y);
+        g.beginPath();
+        g.moveTo(sx * innerH, sy * innerH);
         g.lineTo(v.x, v.y);
         g.stroke();
       }
@@ -236,7 +316,7 @@ export function createBounceRenderer(canvas) {
       g.stroke();
     }
 
-    // Color-coded goal arcs/edges + yellow chevron beneath local player's edge
+    // Color-coded goal arcs/edges + subtle upright seat labels on 3P/4P & yellow chevron on own goal
     for (const edge of arena.goalEdges) {
       const theme = PLAYER_THEMES[edge.seat] ?? PLAYER_THEMES[0];
       const isSelf = edge.seat === mySeat;
@@ -248,7 +328,7 @@ export function createBounceRenderer(canvas) {
       g.stroke();
 
       g.strokeStyle = '#ffffff';
-      g.globalAlpha = 0.52;
+      g.globalAlpha = isSelf ? 0.65 : 0.45;
       g.lineWidth = 3;
       g.setLineDash([16, 14]);
       g.beginPath();
@@ -259,8 +339,8 @@ export function createBounceRenderer(canvas) {
       g.setLineDash([]);
 
       if (isSelf) {
-        const bx = edge.mid.x + edge.normal.x * 28;
-        const by = edge.mid.y + edge.normal.y * 28;
+        const bx = edge.mid.x + edge.normal.x * 26;
+        const by = edge.mid.y + edge.normal.y * 26;
         const angle = Math.atan2(edge.inward.y, edge.inward.x);
         g.save();
         g.translate(bx, by);
@@ -274,19 +354,42 @@ export function createBounceRenderer(canvas) {
         g.closePath();
         g.fill();
         g.restore();
+      } else if (arena.capacity >= 3) {
+        // Upright pill tag outside opponent goals so players spot targets instantly in 3P/4P
+        const lx = edge.mid.x + edge.normal.x * 22;
+        const ly = edge.mid.y + edge.normal.y * 22;
+        g.save();
+        g.translate(lx, ly);
+        g.rotate(-camAngle);
+        g.fillStyle = theme.main;
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 2.5;
+        roundRect(g, -20, -11, 40, 22, 11);
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#ffffff';
+        g.font = '800 13px "Be Vietnam Pro", system-ui, sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(`P${edge.seat + 1}`, 0, 0.5);
+        g.restore();
       }
     }
 
-    // Rounded corner pegs (3P triangle & 4P square)
+    // High-contrast metallic boundary bumper pegs (3P circle junctions & 4P square corners)
     if (arena.cornerPegs) {
       for (const v of arena.vertices) {
+        g.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        g.beginPath();
+        g.arc(v.x, v.y, CORNER_RADIUS + 4, 0, Math.PI * 2);
+        g.fill();
         g.fillStyle = '#0f172a';
         g.beginPath();
         g.arc(v.x, v.y, CORNER_RADIUS, 0, Math.PI * 2);
         g.fill();
-        g.fillStyle = '#64748b';
+        g.fillStyle = '#94a3b8';
         g.beginPath();
-        g.arc(v.x - 4, v.y - 4, CORNER_RADIUS * 0.42, 0, Math.PI * 2);
+        g.arc(v.x - 4.5, v.y - 4.5, CORNER_RADIUS * 0.42, 0, Math.PI * 2);
         g.fill();
       }
     }
@@ -508,7 +611,7 @@ export function createBounceRenderer(canvas) {
     const sy = shake && !reducedMotion.matches ? (Math.random() - 0.5) * shake : 0;
 
     const px = canvas.width;
-    const span = arena.capacity === 2 ? WORLD_HALF * 1.98 : arena.capacity === 3 ? 1030 : 1035;
+    const span = arena.capacity === 2 ? WORLD_HALF * 1.98 : arena.capacity === 3 ? 1022 : 1020;
     const scale = px / span;
     const nextKey = `${arena.capacity}:${mySeat ?? 'spec'}:${px}`;
     if (!staticCanvas || staticKey !== nextKey) {

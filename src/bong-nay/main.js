@@ -104,6 +104,7 @@ const scoresMap = new Map(); // seat -> { score, scored, conceded }
 const keys = new Set();
 let dragPointerId = null;
 let dragEl = null;
+let dragRect = null;
 let dragStartX = 0;
 let dragStartY = 0;
 let dragStartU = 0;
@@ -775,12 +776,15 @@ function frame(nowMs) {
     if (p.seat === mySeat) {
       const thumb = $('padThumb');
       if (thumb) {
+        const arcLift = arena.isCircle ? (p.u * p.u) * 10 : 0;
+        const arcRot = arena.isCircle ? -p.u * 24 : 0;
         const tx = Math.round((0.5 + p.u * 0.4) * padWidth * 10) / 10;
-        const ty = Math.round((1 - (0.14 + p.d * 0.6)) * padHeight * 10) / 10;
-        const key = `${tx},${ty}`;
+        const ty = Math.round(((1 - (0.14 + p.d * 0.6)) * padHeight - arcLift) * 10) / 10;
+        const rot = Math.round(arcRot * 10) / 10;
+        const key = `${tx},${ty},${rot}`;
         if (key !== lastThumbKey) {
           lastThumbKey = key;
-          thumb.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+          thumb.style.transform = `translate3d(${tx}px, ${ty}px, 0) rotate(${rot}deg)`;
         }
       }
     }
@@ -1061,10 +1065,11 @@ function endDrag() {
   if (dragEl) dragEl.classList.remove('is-active');
   dragPointerId = null;
   dragEl = null;
+  dragRect = null;
 }
 
 function applyAbsoluteTouchPad(el, clientX, clientY, myPaddle) {
-  const rect = el.getBoundingClientRect();
+  const rect = dragRect || el.getBoundingClientRect();
   const padX = rect.width * 0.12;
   const usableW = Math.max(80, rect.width - padX * 2);
   const padTop = rect.height * 0.14;
@@ -1086,6 +1091,7 @@ function bindDragSurface(el) {
     if (!myPaddle) return;
     dragPointerId = e.pointerId;
     dragEl = el;
+    dragRect = el.getBoundingClientRect();
     dragStartX = e.clientX;
     dragStartY = e.clientY;
     dragStartU = myPaddle.tu;
@@ -1104,9 +1110,9 @@ function bindDragSurface(el) {
       applyAbsoluteTouchPad(el, e.clientX, e.clientY, myPaddle);
       return;
     }
-    const rect = el.getBoundingClientRect();
-    const spanX = Math.max(88, rect.width * 0.34);
-    const spanY = Math.max(44, rect.height * 0.24);
+    const rect = dragRect || el.getBoundingClientRect();
+    const spanX = Math.max(74, rect.width * 0.28);
+    const spanY = Math.max(40, rect.height * 0.2);
     myPaddle.tu = Math.max(-1, Math.min(1, dragStartU + (e.clientX - dragStartX) / spanX));
     myPaddle.td = Math.max(0, Math.min(1, dragStartD - (e.clientY - dragStartY) / spanY));
   });
@@ -1138,8 +1144,15 @@ window.addEventListener('blur', () => {
   endDrag();
 });
 
-// UI Buttons
-$('serveBtn').addEventListener('click', triggerServe);
+// UI Buttons (zero-delay serve tap on mobile + keyboard Enter/Space support)
+$('serveBtn').addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 && e.pointerType === 'mouse') return;
+  e.preventDefault();
+  triggerServe();
+});
+$('serveBtn').addEventListener('click', (e) => {
+  if (e.detail === 0) triggerServe();
+});
 $('soundBtn').addEventListener('click', () => {
   const next = audio.setEnabled(!audio.isEnabled());
   $('soundBtn').setAttribute('aria-pressed', String(next));
@@ -1196,6 +1209,7 @@ async function boot() {
     ready = true;
     window.addEventListener('online', refresh);
     window.addEventListener('resize', () => {
+      dragRect = null;
       renderer.resize();
       const padRect = $('touchPad')?.getBoundingClientRect();
       if (padRect?.width > 0) {

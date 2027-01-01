@@ -89,6 +89,7 @@ body.is-playing .notice {
   transition: transform 0.12s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
 .btn svg { width: 18px; height: 18px; flex: none; }
+.btn:not(:disabled):active { transform: scale(0.97); filter: brightness(0.96); }
 .btn:disabled { opacity: 0.48; cursor: default; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 3px 0 var(--accent-dark); }
 .btn.mini { min-height: 44px; padding: 6px 12px; font-size: 0.82rem; }
@@ -277,13 +278,23 @@ dialog:not([open]) { display: none; }
 }
 
 .conn-dot {
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: #f59e0b;
+  background: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.22);
   flex: none;
+  animation: connPulse 1.3s ease-in-out infinite;
 }
-.conn-dot.is-live { background: #16a34a; }
+.conn-dot.is-live {
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
+  animation: none;
+}
+@keyframes connPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.25); opacity: 0.6; }
+}
 
 .stage-timer {
   display: inline-flex;
@@ -303,15 +314,19 @@ dialog:not([open]) { display: none; }
 .hud-leave-btn {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
   border: 1px solid #fecdd3;
   background: #fff1f2;
   color: #be123c;
   cursor: pointer;
+  flex: none;
+  touch-action: manipulation;
+  transition: transform 90ms ease;
 }
-.hud-leave-btn svg { width: 17px; height: 17px; }
+.hud-leave-btn:active { transform: scale(0.92); }
+.hud-leave-btn svg { width: 18px; height: 18px; }
 
 .arena-layout {
   flex: 1 1 auto;
@@ -436,6 +451,7 @@ dialog:not([open]) { display: none; }
   background: rgba(254, 240, 138, 0.36);
   pointer-events: none;
   transition: width 0.08s linear;
+  will-change: width;
 }
 .pull-btn-label, .pull-btn-sub { position: relative; z-index: 1; }
 .pull-btn-sub { font-size: 0.76rem; font-weight: 700; opacity: 0.92; }
@@ -475,8 +491,10 @@ dialog:not([open]) { display: none; }
   justify-content: center;
   gap: 3px;
   touch-action: manipulation;
+  transition: transform 90ms ease, background-color 120ms ease;
 }
 .release-btn svg { width: 18px; height: 18px; }
+.release-btn:not(:disabled):active { transform: scale(0.94); background: #ffe4e6; }
 .release-btn:disabled { opacity: 0.4; cursor: default; }
 
 .species-strip {
@@ -505,9 +523,9 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.46); backdrop-filter: blur(3px
 .icon-btn-close {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   border: 1px solid #d1fae5;
   background: #f0fdf4;
   color: #14532d;
@@ -537,18 +555,16 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.46); backdrop-filter: blur(3px
   .side-panel { display: contents; }
   .scoreboard {
     order: 1;
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 5px;
-    overflow-x: auto;
-    scrollbar-width: none;
   }
-  .scoreboard::-webkit-scrollbar { display: none; }
-  .score-row { flex: 1 1 0; padding: 5px 8px; font-size: 0.75rem; gap: 5px; min-width: 96px; }
+  .score-row { padding: 5px 8px; font-size: 0.75rem; gap: 5px; min-width: 0; }
   .score-dot { width: 18px; height: 18px; font-size: 0.68rem; }
 
   .arena-wrap {
     order: 2;
-    width: min(100%, calc(100dvh - 242px));
+    width: min(100%, calc(100dvh - 256px));
     max-height: 100%;
     border-radius: 18px;
   }
@@ -563,13 +579,62 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.46); backdrop-filter: blur(3px
   .pull-btn, .release-btn { min-height: 62px; }
 }
 
+@media (max-width: 600px) {
+  #lobby:has(#setupForm:not([hidden])) .bdv-hero {
+    display: none;
+  }
+}
+
 @media (max-width: 440px) {
   .bdv-hero { padding-right: 18px; }
   .bdv-hero img { opacity: 0.22; width: 58%; right: -6%; }
   .herd-chip { display: none; }
+  .my-badge { font-size: 0.74rem; padding: 4px 9px; }
+  .stage-timer { font-size: 0.82rem; padding: 4px 9px; }
+}
+
+/* Landscape Phone: Thảo nguyên bên trái, bảng điểm + nút Kéo/Thả bên phải */
+@media (orientation: landscape) and (max-height: 540px) {
+  body.is-playing #arenaSection { gap: 4px; }
+  .arena-layout {
+    display: grid;
+    grid-template-columns: minmax(0, calc(100dvh - 104px)) minmax(200px, 1fr);
+    grid-template-rows: auto;
+    align-items: center;
+    gap: 10px;
+  }
+  .arena-wrap {
+    order: unset;
+    width: 100%;
+    max-width: calc(100dvh - 104px);
+    border-radius: 16px;
+  }
+  .side-panel {
+    display: grid;
+    gap: 6px;
+    align-content: center;
+  }
+  .scoreboard {
+    order: unset;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .score-row { padding: 4px 8px; font-size: 0.74rem; }
+  .action-deck {
+    order: unset;
+    padding: 8px;
+    gap: 5px;
+    border-radius: 14px;
+  }
+  .hook-status { font-size: 0.74rem; min-height: 18px; }
+  .pull-btn, .release-btn { min-height: 54px; }
+  .pull-btn { font-size: 0.94rem; }
+  .release-btn { min-width: 66px; font-size: 0.8rem; }
+  .species-strip { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stage-timer.is-urgent, .pull-btn.is-hooked { animation: none; }
-  .btn, .pull-btn-fill { transition: none; }
+  .stage-timer.is-urgent, .pull-btn.is-hooked, .conn-dot { animation: none; }
+  .btn, .pull-btn-fill, .release-btn, .hud-leave-btn { transition: none; }
 }
