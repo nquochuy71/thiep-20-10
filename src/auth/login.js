@@ -7,6 +7,7 @@ const destinations = {
   '/tro-choi-tet': 'Trò chơi ngày Tết',
   '/tro-choi-vui-ve': 'Trò chơi vui vẻ',
   '/xe-tang': 'Xe tăng cán bóng',
+  '/bong-nay': 'Bóng nảy',
   '/quay-so': 'Quay số may mắn',
   '/bau-cua': 'Bầu cua tôm cá',
   '/rut-tham': 'Rút thăm may mắn',

@@ -92,7 +92,7 @@ function presentation(session, profile) {
       clock: isAdmin || profile.can_clock !== false,
       wheel: isAdmin || profile.can_wheel !== false,
     };
-    data.fun = isAdmin || profile.can_xe_tang === true;
+    data.fun = isAdmin || profile.can_xe_tang === true || profile.can_bong_nay === true;
   }
   return data;
 }
@@ -196,10 +196,12 @@ export async function protectRequest(request, env) {
         '/dong-ho': 'can_clock', '/dem-nguoc-tet': 'can_tet', '/api/time': 'can_tet',
         '/tro-choi-tet': 'can_loto', '/quay-so': 'can_wheel', '/bau-cua': 'can_bau',
         '/rut-tham': 'can_draw', '/tien-len': 'can_tien_len',
-        '/tro-choi-vui-ve': 'can_xe_tang', '/xe-tang': 'can_xe_tang',
+        '/xe-tang': 'can_xe_tang', '/bong-nay': 'can_bong_nay',
       }[route];
       const otherGames = result.profile.can_bau || result.profile.can_draw || result.profile.can_tien_len;
-      const denied = ['/bau-cua','/rut-tham','/tien-len','/tro-choi-vui-ve','/xe-tang'].includes(route) ? result.profile[permission] !== true
+      const canFun = result.profile.can_xe_tang === true || result.profile.can_bong_nay === true;
+      const denied = route === '/tro-choi-vui-ve' ? !canFun
+        : ['/bau-cua','/rut-tham','/tien-len','/xe-tang','/bong-nay'].includes(route) ? result.profile[permission] !== true
         : result.profile[permission] === false && !(route === '/tro-choi-tet' && otherGames);
       if (result.profile.role !== 'admin' && (route === '/tai-khoan' || denied)) {
         if (route === '/api/time') return { response: json(403, { error: 'forbidden' }, result.cookie) };

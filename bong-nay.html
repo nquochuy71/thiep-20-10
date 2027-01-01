@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="vi">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f4c5c">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="/app-icons/h9-180.png">
+  <title>Bóng nảy · Trò chơi vui vẻ</title>
+  <link rel="stylesheet" href="/src/bong-nay/style.css">
+</head>
+
+<body>
+  <header class="top-bar"><div class="top-bar-inner">
+    <a class="icon-button back-link" href="/tro-choi-vui-ve" aria-label="Sảnh Trò chơi vui vẻ">
+      <i data-lucide="arrow-left" aria-hidden="true"></i>
+    </a>
+    <span class="top-brand"><span class="brand-mark"><i data-lucide="circle-dot" aria-hidden="true"></i></span>Bóng nảy</span>
+    <div class="top-right">
+      <button class="icon-button" id="soundBtn" type="button" aria-label="Tắt âm thanh" aria-pressed="true" title="Âm thanh">
+        <i data-lucide="volume-2" aria-hidden="true"></i>
+      </button>
+      <button class="icon-button" id="helpBtn" type="button" aria-label="Cách chơi" aria-haspopup="dialog">
+        <i data-lucide="circle-help" aria-hidden="true"></i>
+      </button>
+    </div>
+  </div></header>
+
+  <main class="bn-main">
+    <div id="notice" class="notice" role="status"><span class="connecting">Đang tìm bàn của bạn…</span></div>
+    <button id="retryBtn" class="btn" type="button" hidden><i data-lucide="refresh-cw" aria-hidden="true"></i> Kết nối lại</button>
+
+    <!-- Sảnh chờ / Quản trị tạo bàn -->
+    <section id="lobby" hidden>
+      <div class="festival-hero bn-hero">
+        <span class="eyebrow">2–4 người · Chữ nhật · Tam giác · Vuông</span>
+        <h1>Bóng nảy<br>đối kháng</h1>
+        <p>Đỡ bóng bằng thanh ngang, đánh vào cạnh đối thủ để ghi điểm!</p>
+        <img src="/src/bong-nay/bounce-hero.svg" alt="">
+      </div>
+
+      <div class="panel" id="invitationPanel" hidden>
+        <h2>Chờ quản trị viên mời vào bàn</h2>
+        <p>Khi quản trị viên chọn bạn vào trận 2–4 người, bàn chơi sẽ tự hiện tại đây.</p>
+        <button id="checkInviteBtn" class="btn primary" type="button">
+          <i data-lucide="refresh-cw" aria-hidden="true"></i> Kiểm tra lời mời
+        </button>
+      </div>
+
+      <form class="panel" id="setupForm" hidden>
+        <div class="line">
+          <h2>Tạo bàn mới (2–4 người)</h2>
+          <button id="refreshDirBtn" class="btn mini" type="button">
+            <i data-lucide="refresh-cw" aria-hidden="true"></i> Làm mới
+          </button>
+        </div>
+
+        <div class="target-config">
+          <label class="target-label" for="targetScoreInput">
+            <span>Điểm thắng</span>
+            <input id="targetScoreInput" type="number" inputmode="numeric" min="1" max="30" value="5" required>
+          </label>
+          <div class="preset-row" role="group" aria-label="Chọn nhanh điểm thắng">
+            <button type="button" class="score-chip" data-score="3" aria-pressed="false">3</button>
+            <button type="button" class="score-chip" data-score="5" aria-pressed="true">5</button>
+            <button type="button" class="score-chip" data-score="7" aria-pressed="false">7</button>
+            <button type="button" class="score-chip" data-score="10" aria-pressed="false">10</button>
+          </div>
+        </div>
+
+        <div class="line">
+          <span>Chọn thành viên từ danh sách</span>
+          <strong id="pickedCount">0 / 4 người</strong>
+        </div>
+        <input id="searchInput" type="search" placeholder="Tìm người chơi…" aria-label="Tìm người chơi" enterkeyhint="done">
+        <div id="peopleList" class="people-list" role="group" aria-label="Chọn 2 đến 4 người chơi"></div>
+
+        <div class="setup-sticky-footer">
+          <p id="setupSummary" class="summary" role="status"></p>
+          <p class="hint-text">2 người: hình chữ nhật (2 bên cứng) · 3 người: tam giác đều · 4 người: hình vuông.</p>
+          <button id="createBtn" class="btn primary full" type="submit" disabled>
+            <i data-lucide="users" aria-hidden="true"></i> Tạo bàn & mời vào trận
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Phòng chơi -->
+    <div id="room" hidden>
+      <div class="room-bar" id="roomBar">
+        <strong id="roomTitle"></strong>
+        <button id="leaveBtn" class="btn danger-ghost" type="button">
+          <i data-lucide="log-out" aria-hidden="true"></i>
+          <span id="leaveLabel">Rời bàn</span>
+        </button>
+      </div>
+
+      <!-- Chờ sẵn sàng -->
+      <section id="waitingPanel" class="panel center-panel" hidden>
+        <img src="/src/bong-nay/bounce-hero.svg" width="146" height="118" alt="">
+        <h1 id="waitingTitle">Bàn chơi</h1>
+        <p id="waitingRules"></p>
+        <ul id="waitingRoster" class="roster"></ul>
+        <button id="readyBtn" class="btn primary" type="button">Sẵn sàng</button>
+        <button id="startBtn" class="btn primary" type="button">Bắt đầu trận</button>
+        <p id="waitHint" class="summary" role="status"></p>
+      </section>
+
+      <!-- Đấu trường Bóng nảy -->
+      <section id="arenaSection" hidden>
+        <div class="hud-top">
+          <div id="myBadge" class="my-badge" role="status"></div>
+          <div class="hud-right">
+            <span id="connDot" class="conn-dot" role="img" aria-label="Đang kết nối" title="Trạng thái kết nối"></span>
+            <div id="targetPill" class="target-pill">Tới 5 đ</div>
+            <button id="hudLeaveBtn" class="hud-leave-btn" type="button" aria-label="Rời hoặc đóng bàn" title="Rời hoặc đóng bàn">
+              <i data-lucide="log-out" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="arena-layout">
+          <div class="arena-wrap">
+            <canvas id="arenaCanvas" class="arena-canvas" aria-label="Sân chơi Bóng nảy"></canvas>
+            <button id="serveBtn" class="btn primary serve-btn" type="button" hidden>
+              <i data-lucide="play" aria-hidden="true"></i>
+              <span id="serveLabel">Phát bóng!</span>
+            </button>
+          </div>
+
+          <div class="side-panel">
+            <ul id="scoreboard" class="scoreboard" aria-label="Bảng điểm hiện tại"></ul>
+
+            <div class="control-deck" id="controlDeck">
+              <p id="serveHint" class="serve-hint" role="status"></p>
+              <div id="touchPad" class="touch-pad" role="application" aria-label="Vùng kéo thanh đỡ (trái, phải, lên trong phạm vi mình)">
+                <span class="pad-label" aria-hidden="true">← Trái · Phải · Lên →</span>
+                <span id="padThumb" class="pad-thumb" aria-hidden="true"></span>
+              </div>
+              <p class="controls-tip controls-tip-kbd">Kéo trên sân, kéo ô dưới hoặc dùng <strong>W A S D / mũi tên</strong>. <strong>Space</strong> phát bóng.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Kết quả -->
+      <section id="resultsPanel" class="panel center-panel" hidden>
+        <i data-lucide="trophy" class="cup" aria-hidden="true"></i>
+        <h1 id="resultHeadline">Kết quả</h1>
+        <p id="resultSub"></p>
+        <ol id="resultRanking" class="roster"></ol>
+        <label id="rematchTargetWrap" class="rematch-target" hidden>
+          <span>Điểm thắng ván mới</span>
+          <input id="rematchTargetInput" type="number" inputmode="numeric" min="1" max="30" value="5">
+        </label>
+        <button id="rematchBtn" class="btn primary" type="button">
+          <i data-lucide="refresh-cw" aria-hidden="true"></i> Chơi ván mới
+        </button>
+        <button id="closeAfterBtn" class="btn" type="button">Đóng bàn & chọn lại người</button>
+        <p id="waitHostHint" class="summary" role="status">Đang chờ quản trị viên mở ván mới.</p>
+      </section>
+    </div>
+  </main>
+
+  <!-- Hướng dẫn -->
+  <dialog id="guideDialog" aria-labelledby="guideTitle">
+    <form method="dialog" class="dialog-head">
+      <h2 id="guideTitle">Luật chơi Bóng nảy</h2>
+      <button class="icon-btn-close" aria-label="Đóng"><i data-lucide="x" aria-hidden="true"></i></button>
+    </form>
+    <ul>
+      <li><strong>Sân chơi tự đổi theo số người</strong>: 2 người (hình chữ nhật, 2 cạnh hông cứng), 3 người (tam giác đều), 4 người (hình vuông).</li>
+      <li><strong>Góc nhìn thuận tay</strong>: trên màn hình mỗi người, thanh ngang và cạnh sau lưng của bạn <strong>luôn nằm ở phía dưới</strong>.</li>
+      <li><strong>Điều khiển</strong>: kéo trực tiếp trên sân hoặc ô kéo bên dưới (hoặc phím <code>W A S D</code> / mũi tên) để di chuyển trái–phải và đẩy lên trong phạm vi màu của mình.</li>
+      <li><strong>Vật lý & hiệu ứng</strong>: bóng chạm thanh ai sẽ đổi sang màu người đó kèm vệt sáng mờ và hiệu ứng va chạm nổi bật.</li>
+      <li><strong>Tính điểm</strong>: đánh bóng qua cạnh sau lưng đối thủ thì người ghi bàn <strong>+1</strong>, người bị lọt bóng <strong>−1</strong> (bắn pháo màu của người ghi bàn). Nếu lọt lưới mà chưa ai chạm / tự phản lưới ở bàn 3–4 người thì chỉ người để lọt bị −1.</li>
+      <li><strong>Phát bóng & thắng</strong>: người vừa để lọt bóng sẽ phát bóng lại. Ai đạt <strong>điểm thắng</strong> trước (mặc định 5 điểm, tùy chỉnh được) sẽ chiến thắng!</li>
+    </ul>
+    <form method="dialog"><button class="btn primary full">Đã hiểu</button></form>
+  </dialog>
+
+  <!-- Xác nhận rời / đóng bàn -->
+  <dialog id="confirmDialog" aria-labelledby="confirmTitle">
+    <h2 id="confirmTitle">Rời bàn?</h2>
+    <p id="confirmText"></p>
+    <form method="dialog" class="dialog-pair">
+      <button class="btn">Ở lại</button>
+      <button id="confirmLeaveBtn" class="btn danger">Xác nhận</button>
+    </form>
+  </dialog>
+
+  <script type="module" src="/src/fullscreen/feature-entry.js"></script>
+  <script type="module" src="/src/bong-nay/main.js"></script>
+</body>
+
+</html>

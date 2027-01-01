@@ -24,15 +24,33 @@ async function checkInvite() {
   try {
     const { data, error } = await bounded(supabase.rpc('fun_game_menu'));
     if (error) throw error;
-    if (!data?.xe_tang && !data?.admin) {
+    const isAdmin = data?.admin === true;
+    const canTank = isAdmin || data?.xe_tang === true;
+    const canBounce = isAdmin || data?.bong_nay === true;
+    if (!canTank && !canBounce) {
       location.replace('/');
       return;
     }
-    inviteBadge.hidden = !data?.has_table;
+    const tankCard = document.querySelector('[data-game="xe_tang"]');
+    const bounceCard = document.querySelector('[data-game="bong_nay"]');
+    if (tankCard) tankCard.hidden = !canTank;
+    if (bounceCard) bounceCard.hidden = !canBounce;
+
+    if (data?.has_bn_table && canBounce) {
+      inviteBadge.href = '/bong-nay';
+      inviteBadge.querySelector('span').textContent = 'Vào bàn Bóng nảy';
+      inviteBadge.hidden = false;
+    } else if (data?.has_table && canTank) {
+      inviteBadge.href = '/xe-tang';
+      inviteBadge.querySelector('span').textContent = 'Vào bàn Xe tăng';
+      inviteBadge.hidden = false;
+    } else {
+      inviteBadge.hidden = true;
+    }
   } catch (error) {
     const missingRpc = error?.code === 'PGRST202' || error?.code === '42883' || /fun_game_menu/.test(error?.message ?? '');
     statusNote.textContent = missingRpc
-      ? 'Chưa chạy migration Xe tăng cán bóng trên Supabase (thiếu hàm fun_game_menu).'
+      ? 'Chưa chạy migration trên Supabase (thiếu hàm fun_game_menu).'
       : 'Chưa kiểm tra được bàn đang chờ. Bạn vẫn có thể bấm vào chơi.';
     statusNote.hidden = false;
   }

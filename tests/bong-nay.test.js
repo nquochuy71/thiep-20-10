@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  applyGoalScore,
+  createArena,
+  createBallState,
+  createPaddleState,
+  getGoalEdge,
+  getPaddleWorldPose,
+  launchServe,
+  stepBallPhysics,
+} from '../src/bong-nay/engine.js';
+
+test('arenas match required shapes: 2P rectangle, 3P triangle, 4P square with outward normals', () => {
+  const a2 = createArena(2);
+  assert.equal(a2.shapeName, 'Hình chữ nhật');
+  assert.equal(a2.goalEdges.length, 2);
+  assert.equal(a2.wallEdges.length, 2);
+
+  const a3 = createArena(3);
+  assert.equal(a3.shapeName, 'Hình tam giác');
+  assert.equal(a3.goalEdges.length, 3);
+  assert.equal(a3.wallEdges.length, 0);
+
+  const a4 = createArena(4);
+  assert.equal(a4.shapeName, 'Hình vuông');
+  assert.equal(a4.goalEdges.length, 4);
+  assert.equal(a4.wallEdges.length, 0);
+
+  for (const arena of [a2, a3, a4]) {
+    for (const edge of arena.goalEdges) {
+      // Outward normal dotted with edge midpoint must be strictly positive
+      const dot = edge.normal.x * edge.mid.x + edge.normal.y * edge.mid.y;
+      assert.ok(dot > 0, `Edge ${edge.seat} normal must point outward`);
+      // Camera rotation must rotate outward normal to (0, +1) (bottom of screen)
+      const c = Math.cos(edge.cameraAngle);
+      const s = Math.sin(edge.cameraAngle);
+      const rx = edge.normal.x * c - edge.normal.y * s;
+      const ry = edge.normal.x * s + edge.normal.y * c;
+      assert.ok(Math.abs(rx) < 1e-6 && Math.abs(ry - 1) < 1e-6, `Seat ${edge.seat} rotates to bottom`);
+    }
+  }
+});
+
+test('paddle hit bounces ball back into arena and changes ball color to hitting player', () => {
+  const arena = createArena(2);
+  const p0 = createPaddleState(0);
+  const p1 = createPaddleState(1);
+  p0.u = 0;
+  p0.d = 0.2;
+  const pose = getPaddleWorldPose(arena, p0);
+
+  const ball = createBallState(arena, 1);
+  ball.waitingServe = false;
+  ball.colorSeat = 1;
+  ball.lastHitter = 1;
+  ball.x = pose.x;
+  ball.y = pose.y - 24;
+  ball.vx = 0;
+  ball.vy = 500;
+
+  const events = stepBallPhysics(arena, ball, new Map([[0, p0], [1, p1]]), 0.03);
+  assert.ok(events.some((e) => e.type === 'hit' && e.seat === 0));
+  assert.equal(ball.colorSeat, 0);
+  assert.equal(ball.lastHitter, 0);
+  assert.ok(ball.vy < 0, 'ball should bounce upward after hitting bottom paddle');
+});
+
+test('2-player rectangle hard side walls bounce ball without scoring', () => {
+  const arena = createArena(2);
+  const paddles = new Map([[0, createPaddleState(0)], [1, createPaddleState(1)]]);
+  const ball = createBallState(arena, 0);
+  ball.waitingServe = false;
+  ball.x = 305;
+  ball.y = 0;
+  ball.vx = 520;
+  ball.vy = 0;
+
+  const events = stepBallPhysics(arena, ball, paddles, 0.04);
+  assert.ok(events.some((e) => e.type === 'wall'));
+  assert.ok(!events.some((e) => e.type === 'goal'));
+  assert.ok(ball.vx < 0, 'ball should rebound left off right wall');
+});
+
+test('goal detection awards +1 to scorer, -1 to conceder, and triggers win at target score', () => {
+  const arena = createArena(4);
+  const paddles = new Map([
+    [0, createPaddleState(0)],
+    [1, createPaddleState(1)],
+    [2, createPaddleState(2)],
+    [3, createPaddleState(3)],
+  ]);
+  const ball = createBallState(arena, 0);
+  ball.waitingServe = false;
+  ball.lastHitter = 2; // Seat 2 hit it
+  ball.colorSeat = 2;
+  const edge0 = getGoalEdge(arena, 0);
+  ball.x = edge0.mid.x;
+  ball.y = edge0.mid.y - 2;
+  ball.vx = 0;
+  ball.vy = 500;
+
+  const events = stepBallPhysics(arena, ball, paddles, 0.04);
+  const goal = events.find((e) => e.type === 'goal');
+  assert.ok(goal);
+  assert.equal(goal.concededSeat, 0);
+  assert.equal(goal.scorerSeat, 2);
+
+  const initial = new Map([
+    [0, { score: 0, scored: 0, conceded: 0 }],
+    [1, { score: 0, scored: 0, conceded: 0 }],
+    [2, { score: 4, scored: 4, conceded: 0 }],
+    [3, { score: 0, scored: 0, conceded: 0 }],
+  ]);
+  const res = applyGoalScore(initial, 0, 2, 5);
+  assert.equal(res.scores.get(0).score, -1);
+  assert.equal(res.scores.get(2).score, 5);
+  assert.equal(res.winnerSeat, 2);
+
+  // Serve launch moves ball inward toward arena center
+  assert.equal(launchServe(arena, createBallState(arena, 0), paddles.get(0), 0), true);
+});
