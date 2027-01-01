@@ -85,12 +85,15 @@ function presentation(session, profile) {
   const data = {
     expiresAt: session.expiresAt, serverNow: Date.now(), persistent: session.persistent !== false, isAdmin,
   };
-  if (profile) data.features = {
-    games: isAdmin || profile.can_loto !== false || !!(profile.can_bau || profile.can_draw || profile.can_tien_len),
-    tet: isAdmin || profile.can_tet !== false,
-    clock: isAdmin || profile.can_clock !== false,
-    wheel: isAdmin || profile.can_wheel !== false,
-  };
+  if (profile) {
+    data.features = {
+      games: isAdmin || profile.can_loto !== false || !!(profile.can_bau || profile.can_draw || profile.can_tien_len),
+      tet: isAdmin || profile.can_tet !== false,
+      clock: isAdmin || profile.can_clock !== false,
+      wheel: isAdmin || profile.can_wheel !== false,
+    };
+    data.fun = isAdmin || profile.can_xe_tang === true;
+  }
   return data;
 }
 
@@ -193,9 +196,10 @@ export async function protectRequest(request, env) {
         '/dong-ho': 'can_clock', '/dem-nguoc-tet': 'can_tet', '/api/time': 'can_tet',
         '/tro-choi-tet': 'can_loto', '/quay-so': 'can_wheel', '/bau-cua': 'can_bau',
         '/rut-tham': 'can_draw', '/tien-len': 'can_tien_len',
+        '/tro-choi-vui-ve': 'can_xe_tang', '/xe-tang': 'can_xe_tang',
       }[route];
       const otherGames = result.profile.can_bau || result.profile.can_draw || result.profile.can_tien_len;
-      const denied = ['/bau-cua','/rut-tham','/tien-len'].includes(route) ? result.profile[permission] !== true
+      const denied = ['/bau-cua','/rut-tham','/tien-len','/tro-choi-vui-ve','/xe-tang'].includes(route) ? result.profile[permission] !== true
         : result.profile[permission] === false && !(route === '/tro-choi-tet' && otherGames);
       if (result.profile.role !== 'admin' && (route === '/tai-khoan' || denied)) {
         if (route === '/api/time') return { response: json(403, { error: 'forbidden' }, result.cookie) };

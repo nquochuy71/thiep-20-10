@@ -98,6 +98,7 @@ button:disabled { cursor: default; opacity: .65; }
   transition: border-color .2s, box-shadow .2s, transform .2s;
 }
 .tool-games { --tint: #ffe6df; --accent: #b43d25; }
+.tool-fun { --tint: #dcf7f0; --accent: #0f766e; }
 .tool-countdown { --tint: #fff0cf; --accent: #96570a; }
 .tool-clock { --tint: #dcecff; --accent: #235eaa; }
 .tool-wheel { --tint: #eee4ff; --accent: #6b41bc; }
@@ -110,7 +111,9 @@ button:disabled { cursor: default; opacity: .65; }
 .site-admin svg { margin-left:auto; flex:none }
 .site-admin:is(:hover,:focus-visible) { border-color:var(--brand) }
 @media (min-width:761px) {
-  .tool-grid:has(.tool-wheel:not([hidden])) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .tool-grid:has(.tool-wheel:not([hidden])),
+  .tool-grid:has(.tool-fun:not([hidden])) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .tool-grid:has(.tool-wheel:not([hidden])):has(.tool-fun:not([hidden])) { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 .tool-icon { width: 90px; height: auto; filter: drop-shadow(0 5px 5px #233d441a); }
 .tool-arrow { grid-area: 1 / 2; width: 38px; height: 38px; padding: 9px; color: var(--accent); background: #ffffffc4; border-radius: 50%; }

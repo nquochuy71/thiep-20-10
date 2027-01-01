@@ -52,10 +52,12 @@ document.addEventListener('visibilitychange', updateToday);
 updateToday();
 
 const wheelLink = menu.querySelector('.tool-wheel');
+const funLink = menu.querySelector('.tool-fun');
 let wheelWatch;
 let followWheel = false;
-function applyMenu(show, features, admin) {
+function applyMenu(show, features, admin, showFun = !funLink.hidden) {
   wheelLink.hidden = !show;
+  funLink.hidden = !showFun;
   for (const link of menu.querySelectorAll('[data-feature]')) {
     link.hidden = !admin && features?.[link.dataset.feature] === false;
   }
@@ -65,22 +67,23 @@ function applyMenu(show, features, admin) {
 // A remembered layout is already visible. Only start live updates after the
 // server has verified the current session.
 installControl.setSignedIn(!signOutButton.hidden);
-const refreshSession = watchPublicSession((signedIn, isAdmin, features) => {
+const refreshSession = watchPublicSession((signedIn, isAdmin, features, canFun) => {
   const watching = followWheel;
   // Admins always have the wheel link. Other feature flags already come from
   // the live profile, so only eligible players need the realtime client.
   followWheel = signedIn && !isAdmin && features?.wheel !== false;
   document.querySelector('.site-admin').hidden = !signedIn || !isAdmin;
   if (!signedIn) {
-    applyMenu(false);
+    applyMenu(false, undefined, false, false);
   } else {
     const show = isAdmin || (!wheelLink.hidden && features?.wheel !== false);
-    applyMenu(show, features, isAdmin);
+    const showFun = isAdmin || canFun === true;
+    applyMenu(show, features, isAdmin, showFun);
     rememberMenu({ ...features, visible:show });
     if (followWheel && !wheelWatch) {
       wheelWatch = import('../wheel/menu.js').then(({ watchWheelLink }) =>
         watchWheelLink(() => followWheel, (visible, access) => {
-          applyMenu(visible, access, access.admin);
+          applyMenu(visible, access, access.admin, showFun);
           rememberMenu(access);
         })).catch(() => { wheelWatch = null; });
     } else if (followWheel && !watching) {

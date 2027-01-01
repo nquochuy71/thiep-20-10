@@ -162,7 +162,7 @@ export function watchPublicSession(onChange = () => {}, onError = () => {}) {
       expiryTimer = setTimeout(() => {
         if (!document.hidden) refresh(true);
       }, Math.max(1000, session.deadline - performance.now()));
-      onChange(true, session.isAdmin === true, session.features);
+      onChange(true, session.isAdmin === true, session.features, session.fun === true);
     }).catch(() => {
       if (version === sessionVersion) onError();
     }).finally(() => {

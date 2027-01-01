@@ -1,6 +1,5 @@
 import {
   Ban,
-  ChevronRight,
   createElement,
   createIcons,
   Flower2,
@@ -9,7 +8,6 @@ import {
   Leaf,
   Maximize,
   Minimize,
-  MoonStar,
   Music,
   Palette,
   RefreshCw,
@@ -104,17 +102,9 @@ import { createTetFlipClock } from './flipClock.js';
   const glassMenuDrawer = $('#glassMenuDrawer');
   const drawerCloseBtn = $('#drawerCloseBtn');
 
-  const drawerTabSolar = $('#drawerTabSolar');
-  const drawerTabLunar = $('#drawerTabLunar');
-  const quickTabSolar = $('#quickTabSolar');
-  const quickTabLunar = $('#quickTabLunar');
-
   const targetTitle = $('#targetTitle');
   const targetDateText = $('#targetDateText');
   const celebrationBanner = $('#celebrationBanner');
-  const compareTarget = $('#compareTarget');
-  const otherTarget = $('#otherTarget');
-  const otherTime = $('#otherTime');
 
   const syncDot = $('#syncDot');
   const syncStatus = $('#syncStatus');
@@ -166,12 +156,11 @@ import { createTetFlipClock } from './flipClock.js';
 
   const seasonEffect = createSeasonEffect(seasonCanvas);
 
-  let activeTab = 'solar';
   let drawerOpen = false;
   let isFallbackFullpage = false;
   let hudIdleTimer = null;
   let lastRenderedSecond = -1;
-  let lastTabTargetMs = { solar: null, lunar: null };
+  let lastLunarTargetMs = null;
   let hiddenAtMs = 0;
   let lastSyncedCycleSlot = null;
   let lastWindSlot = null;
@@ -584,12 +573,8 @@ import { createTetFlipClock } from './flipClock.js';
   }
 
   // =========================================================
-  // HIỂN THỊ ĐẾM NGƯỢC & ĐỒNG BỘ GIỜ VIỆT NAM
+  // HIỂN THỊ ĐẾM NGƯỢC TẾT NGUYÊN ĐÁN & ĐỒNG BỘ GIỜ VIỆT NAM
   // =========================================================
-  function formatCompactRemaining(rem) {
-    return `${rem.days} ngày ${pad2(rem.hours)}:${pad2(rem.minutes)}:${pad2(rem.seconds)}`;
-  }
-
   function renderSyncMeta(sync) {
     const hasRemoteTime = sync.status === 'synced' || sync.status === 'partial';
     syncDot.classList.toggle('is-synced', hasRemoteTime);
@@ -608,30 +593,17 @@ import { createTetFlipClock } from './flipClock.js';
     const isInitialRender = lastRenderedSecond === -1;
     lastRenderedSecond = secStamp;
 
-    if (lastTabTargetMs.solar !== null && lastTabTargetMs.solar !== countdown.solar.targetEpochMs) {
-      fx.launchSalvo(window.innerWidth * 0.25, window.innerHeight * 0.24, 4);
-      fx.launchSalvo(window.innerWidth * 0.75, window.innerHeight * 0.24, 4);
-    }
-    if (lastTabTargetMs.lunar !== null && lastTabTargetMs.lunar !== countdown.lunar.targetEpochMs) {
+    if (lastLunarTargetMs !== null && lastLunarTargetMs !== countdown.lunar.targetEpochMs) {
       fx.launchSalvo(window.innerWidth * 0.25, window.innerHeight * 0.24, 5);
       fx.launchSalvo(window.innerWidth * 0.75, window.innerHeight * 0.24, 5);
     }
-    lastTabTargetMs.solar = countdown.solar.targetEpochMs;
-    lastTabTargetMs.lunar = countdown.lunar.targetEpochMs;
+    lastLunarTargetMs = countdown.lunar.targetEpochMs;
 
-    const target = activeTab === 'solar' ? countdown.solar : countdown.lunar;
-    if (activeTab === 'solar') {
-      setText(targetTitle, `Tết Dương lịch ${countdown.solar.targetYear}`);
-      setText(targetDateText, `00:00 · ${countdown.solar.targetWeekday}, ${countdown.solar.targetDateStr}`);
-    } else {
-      setText(targetTitle, `Tết Nguyên đán ${countdown.lunar.canChi} ${countdown.lunar.targetYear}`);
-      setText(targetDateText, `Mùng 1 tháng Giêng · ${countdown.lunar.targetDateStr}`);
-    }
+    const target = countdown.lunar;
+    setText(targetTitle, `Tết Nguyên đán ${target.canChi} ${target.targetYear}`);
+    setText(targetDateText, `Mùng 1 tháng Giêng · ${target.targetDateStr}`);
 
-    if (activeTab === 'solar' && countdown.isTodaySolarNewYear) {
-      setText(celebrationBanner, `Hôm nay là Tết Dương lịch ${countdown.currentSolar.year}. Chúc mừng năm mới!`);
-      celebrationBanner.classList.remove('hidden');
-    } else if (activeTab === 'lunar' && countdown.isTodayLunarNewYear) {
+    if (countdown.isTodayLunarNewYear) {
       setText(celebrationBanner, `Hôm nay là mùng 1 Tết ${countdown.currentLunar.canChi}. Chúc mừng năm mới!`);
       celebrationBanner.classList.remove('hidden');
     } else {
@@ -649,34 +621,12 @@ import { createTetFlipClock } from './flipClock.js';
       !isInitialRender
     );
 
-    const other = activeTab === 'solar' ? countdown.lunar : countdown.solar;
-    setText(otherTarget, activeTab === 'solar' ? 'Tết Nguyên đán' : 'Tết Dương lịch');
-    setText(otherTime, formatCompactRemaining(other.remaining));
-
     setText(vnNowClock, countdown.currentSolar.timeStr);
     setText(vnNowDates, `${countdown.currentSolar.weekdayName}, ${countdown.currentSolar.dateStr}`);
     setText(vnLunar, `Âm lịch · ${countdown.currentLunar.dateStr} · ${countdown.currentLunar.canChi}`);
 
     renderSyncMeta(sync);
     syncEffectsWithClock(timeService, !force);
-  }
-
-  function switchTab(nextTab, fx, timeService) {
-    if ((nextTab !== 'solar' && nextTab !== 'lunar') || activeTab === nextTab) return;
-    activeTab = nextTab;
-    const isSolar = activeTab === 'solar';
-
-    drawerTabSolar.classList.toggle('active', isSolar);
-    drawerTabSolar.setAttribute('aria-selected', String(isSolar));
-    drawerTabSolar.tabIndex = isSolar ? 0 : -1;
-    drawerTabLunar.classList.toggle('active', !isSolar);
-    drawerTabLunar.setAttribute('aria-selected', String(!isSolar));
-    drawerTabLunar.tabIndex = isSolar ? -1 : 0;
-
-    quickTabSolar.setAttribute('aria-pressed', String(isSolar));
-    quickTabLunar.setAttribute('aria-pressed', String(!isSolar));
-
-    renderCountdown(fx, timeService, true);
   }
 
   async function triggerSync(fx, timeService) {
@@ -722,14 +672,12 @@ import { createTetFlipClock } from './flipClock.js';
     createIcons({
       icons: {
         Ban,
-        ChevronRight,
         Flower2,
         Home,
         Images,
         Leaf,
         Maximize,
         Minimize,
-        MoonStar,
         Music,
         Palette,
         RefreshCw,
@@ -832,28 +780,6 @@ import { createTetFlipClock } from './flipClock.js';
       } else if (lower === 'm') {
         setDrawerOpen(!drawerOpen);
       }
-    });
-
-    // Chuyển mốc Tết Dương lịch / Nguyên đán
-    [drawerTabSolar, quickTabSolar].forEach((btn) => {
-      btn.addEventListener('click', () => switchTab('solar', fx, timeService));
-    });
-    [drawerTabLunar, quickTabLunar].forEach((btn) => {
-      btn.addEventListener('click', () => switchTab('lunar', fx, timeService));
-    });
-    [drawerTabSolar, drawerTabLunar].forEach((btn) => {
-      btn.addEventListener('keydown', (e) => {
-        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-          e.preventDefault();
-          const next = activeTab === 'solar' ? 'lunar' : 'solar';
-          switchTab(next, fx, timeService);
-          (next === 'solar' ? drawerTabSolar : drawerTabLunar).focus();
-        }
-      });
-    });
-    compareTarget.addEventListener('click', () => {
-      const next = activeTab === 'solar' ? 'lunar' : 'solar';
-      switchTab(next, fx, timeService);
     });
 
     // Đồng bộ, pháo hoa, âm thanh

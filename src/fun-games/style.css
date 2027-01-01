@@ -1,0 +1,184 @@
+@import '../tet-games/festival.css';
+
+:root {
+  --pine: #0f4c5c;
+  --jade: #0f766e;
+  --jade-soft: #dff5f2;
+  --festive: radial-gradient(ellipse at 100% 0%, #0ea5a4, transparent 62%), linear-gradient(126deg, #0b4150, #0f766e);
+}
+
+body {
+  background: linear-gradient(#e4f7f5, transparent 360px), #f6faf9;
+}
+
+.fun-main {
+  width: min(100%, 960px);
+  margin: 0 auto;
+  padding: 18px max(16px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  display: grid;
+  gap: 18px;
+}
+
+.fun-hero {
+  min-height: clamp(190px, 28vw, 240px);
+}
+
+.fun-hero img {
+  width: 44%;
+  right: 2%;
+}
+
+.fun-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fun-heading h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  letter-spacing: -0.025em;
+}
+
+.invite-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #f59e0b;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.invite-badge svg {
+  width: 17px;
+  height: 17px;
+}
+
+.status-note {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: #fff1cf;
+  color: #7c4a0d;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.fun-list {
+  display: grid;
+  gap: 14px;
+}
+
+.fun-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: clamp(16px, 3vw, 24px);
+  border-radius: 22px;
+  border: 1px solid #cfe6e2;
+  background: linear-gradient(135deg, #e7faf6, #ffffff 70%);
+  box-shadow: 0 6px 20px rgba(15, 76, 92, 0.08);
+  color: var(--ink);
+  text-decoration: none;
+  transition: transform 0.16s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.fun-card:hover {
+  border-color: #0f766e;
+  box-shadow: 0 10px 26px rgba(15, 76, 92, 0.13);
+  transform: translateY(-2px);
+}
+
+.fun-card:focus-visible {
+  outline: 3px solid #0284c7;
+  outline-offset: 3px;
+}
+
+.fun-art {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 76px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid #d7ece8;
+}
+
+.fun-art img {
+  width: 72px;
+  height: auto;
+}
+
+.fun-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fun-copy strong {
+  font-size: clamp(1.08rem, 2.5vw, 1.32rem);
+  font-weight: 800;
+  color: #0f3d44;
+}
+
+.fun-copy span {
+  font-size: 0.9rem;
+  color: #466567;
+  line-height: 1.5;
+}
+
+.fun-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #ffffff;
+  font-size: 0.88rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.fun-cta svg {
+  width: 17px;
+  height: 17px;
+}
+
+@media (max-width: 600px) {
+  .fun-card {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .fun-art {
+    width: 68px;
+    height: 62px;
+  }
+
+  .fun-art img {
+    width: 58px;
+  }
+
+  .fun-cta {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fun-card {
+    transition: none;
+    transform: none !important;
+  }
+}

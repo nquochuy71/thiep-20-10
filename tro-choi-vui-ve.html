@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f5c63">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="/app-icons/h9-180.png">
+  <title>Trò chơi vui vẻ · H9</title>
+  <link rel="stylesheet" href="/src/fun-games/style.css">
+</head>
+<body>
+  <header class="top-bar"><div class="top-bar-inner">
+    <a class="icon-button back-link" href="/" aria-label="Về trang chủ"><i data-lucide="arrow-left" aria-hidden="true"></i></a>
+    <span class="top-brand"><span class="brand-mark"><i data-lucide="gamepad-2" aria-hidden="true"></i></span>Trò chơi vui vẻ</span>
+    <div class="top-right">
+      <button class="icon-button" type="button" id="logoutBtn" aria-label="Đăng xuất" title="Đăng xuất">
+        <i data-lucide="log-out" aria-hidden="true"></i>
+      </button>
+    </div>
+  </div></header>
+
+  <main class="fun-main">
+    <section class="festival-hero fun-hero">
+      <span class="eyebrow">Chơi cùng bạn bè · 2–4 người</span>
+      <h1>Trò chơi<br>vui vẻ</h1>
+      <p>Vào bàn, rượt đuổi và cười thả ga trong từng trận đấu nhanh!</p>
+      <img src="/src/xe-tang/tank-hero.svg" alt="">
+    </section>
+
+    <div class="fun-heading">
+      <h2>Chọn trò chơi</h2>
+      <a id="inviteBadge" class="invite-badge" href="/xe-tang" hidden>
+        <span>Vào bàn đang chờ</span>
+        <i data-lucide="arrow-right" aria-hidden="true"></i>
+      </a>
+    </div>
+
+    <p id="statusNote" class="status-note" role="status" hidden></p>
+
+    <div id="funList" class="fun-list">
+      <a class="fun-card" href="/xe-tang">
+        <span class="fun-art"><img src="/src/home/tank.svg" alt="" width="88" height="74"></span>
+        <span class="fun-copy">
+          <strong>Xe tăng cán bóng</strong>
+          <span>2–4 người · 2 phút · Cán bể bóng đối thủ, giữ nhiều bóng nhất để thắng!</span>
+        </span>
+        <span class="fun-cta">Vào chơi <i data-lucide="chevron-right" aria-hidden="true"></i></span>
+      </a>
+    </div>
+  </main>
+
+  <script type="module" src="/src/fullscreen/feature-entry.js"></script>
+  <script type="module" src="/src/fun-games/main.js"></script>
+</body>
+</html>

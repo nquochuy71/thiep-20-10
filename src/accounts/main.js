@@ -17,7 +17,7 @@ async function load() {
       .eq('role','player').order('username'),
     supabase.from('user_game_permissions')
       .select('user_id,can_access,can_pick_ticket,can_send_reactions,can_change_mark_mode,games!inner(code)')
-      .in('games.code',['loto_60','bau_cua','rut_tham','tien_len']),
+      .in('games.code',['loto_60','bau_cua','rut_tham','tien_len','xe_tang']),
   ]);
   if (profiles.error || access.error) throw profiles.error || access.error;
   const byId = new Map(access.data.filter(p=>p.games.code==='loto_60').map(p=>[p.user_id,p]));
@@ -25,8 +25,9 @@ async function load() {
   const bau = allowed('bau_cua');
   const draw = allowed('rut_tham');
   const tienLen = allowed('tien_len');
+  const xeTang = allowed('xe_tang');
   players = profiles.data.map(p => ({...p,...byId.get(p.id),can_bau:bau.has(p.id),
-    can_draw:draw.has(p.id),can_tien_len:tienLen.has(p.id)}));
+    can_draw:draw.has(p.id),can_tien_len:tienLen.has(p.id),can_xe_tang:xeTang.has(p.id)}));
   $('add').disabled = false;
   render();
 }

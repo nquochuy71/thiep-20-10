@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#4b0e1e">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="/app-icons/h9-180.png">
-  <meta name="description" content="Đếm ngược đến Tết Dương lịch và Tết Nguyên đán theo giờ Việt Nam với giao diện kính lỏng toàn màn hình.">
+  <meta name="description" content="Đếm ngược đến Tết Nguyên đán theo giờ Việt Nam với giao diện kính lỏng toàn màn hình.">
   <title>Đếm ngược Tết · H9</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -62,25 +62,8 @@
       </div>
     </div>
 
-    <!-- Mốc đếm ngược -->
-    <div class="drawer-block">
-      <span class="block-label">Mốc đếm ngược</span>
-      <nav class="mode-tabs" role="tablist" aria-label="Chọn mốc đếm ngược Tết">
-        <button id="drawerTabSolar" class="mode-tab active" type="button" role="tab" aria-selected="true"
-          data-target="solar">
-          <i data-lucide="sun" aria-hidden="true"></i>
-          <span>Tết Dương lịch</span>
-        </button>
-        <button id="drawerTabLunar" class="mode-tab" type="button" role="tab" aria-selected="false"
-          data-target="lunar" tabindex="-1">
-          <i data-lucide="moon-star" aria-hidden="true"></i>
-          <span>Tết Nguyên đán</span>
-        </button>
-      </nav>
-    </div>
-
     <!-- Giờ Việt Nam & đồng bộ -->
-    <div class="drawer-block drawer-divider">
+    <div class="drawer-block">
       <div class="block-head">
         <span class="block-label">Giờ Việt Nam (UTC+7)</span>
         <strong id="vnNowClock" class="drawer-clock">--:--:--</strong>
@@ -383,21 +366,7 @@
       </div>
     </section>
 
-    <button type="button" id="compareTarget" class="tet-compare">
-      <span id="otherTarget"></span>
-      <strong id="otherTime"></strong>
-      <i data-lucide="chevron-right" aria-hidden="true"></i>
-    </button>
-
     <nav class="tet-bottom-bar" aria-label="Điều khiển nhanh">
-      <button id="quickTabSolar" type="button" data-target="solar" aria-pressed="true">
-        <i data-lucide="sun" aria-hidden="true"></i>
-        <span>Dương lịch</span>
-      </button>
-      <button id="quickTabLunar" type="button" data-target="lunar" aria-pressed="false">
-        <i data-lucide="moon-star" aria-hidden="true"></i>
-        <span>Nguyên đán</span>
-      </button>
       <button id="launchFireworks" type="button">
         <i data-lucide="sparkles" aria-hidden="true"></i>
         <span>Pháo hoa</span>
