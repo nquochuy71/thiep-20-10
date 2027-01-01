@@ -82,6 +82,7 @@ let goalPauseUntilMs = 0;
 let autoServeDeadlineMs = 0;
 let finishSubmittedForRound = null;
 let ballState = null;
+let lastHostBallSeq = 0;
 
 const paddles = new Map(); // seat -> { seat, u, d, tu, td, vx, vy, hitFlash, recoil }
 const scoresMap = new Map(); // seat -> { score, scored, conceded }
@@ -176,6 +177,7 @@ function resetMatchState() {
   }
   const serveSeat = room.serveSeat ?? 0;
   ballState = createBallState(arena, serveSeat);
+  lastHostBallSeq = ballState.seq;
   autoServeDeadlineMs = performance.now() + 5000;
 }
 
@@ -465,6 +467,13 @@ function connectGameChannel() {
     })
     .on('broadcast', { event: 'ball' }, ({ payload }) => {
       if (!room || room.id !== targetId || room.phase !== 'playing' || room.isHost || !ballState) return;
+      const incomingSeq = Number(payload?.q);
+      // Reject stale out-of-order host packets unless serve/reset forced it
+      if (Number.isInteger(incomingSeq) && !payload.w && incomingSeq < lastHostBallSeq) return;
+      if (Number.isInteger(incomingSeq)) {
+        lastHostBallSeq = incomingSeq;
+        ballState.seq = incomingSeq;
+      }
       lastHostBallAtMs = performance.now();
       if (hostStallShown) {
         hostStallShown = false;
@@ -472,12 +481,12 @@ function connectGameChannel() {
       }
       if (Number.isFinite(payload.x) && Number.isFinite(payload.y)) {
         const distJump = Math.hypot(payload.x - ballState.x, payload.y - ballState.y);
-        if (distJump > 120 || payload.w) {
+        if (distJump > 95 || payload.w) {
           ballState.x = payload.x;
           ballState.y = payload.y;
         } else {
-          ballState.x += (payload.x - ballState.x) * 0.55;
-          ballState.y += (payload.y - ballState.y) * 0.55;
+          ballState.x += (payload.x - ballState.x) * 0.65;
+          ballState.y += (payload.y - ballState.y) * 0.65;
         }
       }
       if (Number.isFinite(payload.vx) && Number.isFinite(payload.vy)) {
@@ -532,6 +541,7 @@ function connectGameChannel() {
       try { navigator.vibrate?.(scorerSeat === room.me ? [20, 40, 20] : 30); } catch { /* Optional */ }
       goalPauseUntilMs = performance.now() + 1350;
       autoServeDeadlineMs = performance.now() + 6350;
+      lastHostBallSeq = 0;
       if (ballState) {
         ballState.waitingServe = true;
         ballState.serveSeat = concededSeat;
@@ -571,7 +581,9 @@ function doLaunchServe(seat) {
   if (!p) return;
   launchServe(arena, ballState, p);
   audio.playServe();
+  lastBallSendMs = performance.now();
   sendBroadcast('ball', {
+    q: ballState.seq,
     x: Math.round(ballState.x * 10) / 10,
     y: Math.round(ballState.y * 10) / 10,
     vx: Math.round(ballState.vx * 10) / 10,
@@ -634,10 +646,12 @@ function frame(nowMs) {
     }
   }
 
-  // Smoothly step paddles & track paddle velocity for physical smash momentum
+  // Smoothly step paddles & save prevU/prevD for swept anti-tunneling collision
   for (const p of paddles.values()) {
     const prevPose = getPaddleWorldPose(arena, p);
-    const alpha = p.seat === mySeat ? Math.min(1, dtSec * 28) : Math.min(1, dtSec * 18);
+    p.prevU = p.u;
+    p.prevD = p.d;
+    const alpha = p.seat === mySeat ? Math.min(1, dtSec * 42) : Math.min(1, dtSec * 28);
     p.u += (p.tu - p.u) * alpha;
     p.d += (p.td - p.d) * alpha;
     const nextPose = getPaddleWorldPose(arena, p);
@@ -648,14 +662,14 @@ function frame(nowMs) {
     if (p.seat === mySeat) {
       const thumb = $('padThumb');
       if (thumb) {
-        thumb.style.left = `${(50 + p.u * 38).toFixed(1)}%`;
-        thumb.style.bottom = `${(14 + p.d * 62).toFixed(1)}%`;
+        thumb.style.left = `${(50 + p.u * 40).toFixed(1)}%`;
+        thumb.style.bottom = `${(14 + p.d * 60).toFixed(1)}%`;
       }
     }
   }
 
-  // Send local paddle position ~30 Hz
-  if (mySeat !== null && mySeat !== undefined && nowMs - lastPaddleSendMs >= 33) {
+  // Send local paddle position ~55 Hz during movement so host always sees blocks promptly
+  if (mySeat !== null && mySeat !== undefined && nowMs - lastPaddleSendMs >= 18) {
     const mp = paddles.get(mySeat);
     if (mp) {
       lastPaddleSendMs = nowMs;
@@ -684,8 +698,10 @@ function frame(nowMs) {
       }
 
       const events = stepBallPhysics(arena, ballState, paddles, dtSec);
+      let forceBallSync = false;
       for (const ev of events) {
         if (ev.type === 'hit') {
+          forceBallSync = true;
           const p = paddles.get(ev.seat);
           if (p) {
             p.hitFlash = 1;
@@ -698,6 +714,7 @@ function frame(nowMs) {
           }
           sendBroadcast('hit', { seat: ev.seat, x: Math.round(ev.x), y: Math.round(ev.y) });
         } else if (ev.type === 'wall') {
+          forceBallSync = true;
           renderer.addWallFx(ev.x, ev.y);
           audio.playWall();
           sendBroadcast('wall', { x: Math.round(ev.x), y: Math.round(ev.y) });
@@ -747,9 +764,10 @@ function frame(nowMs) {
         }
       }
 
-      if (nowMs - lastBallSendMs >= 40) {
+      if (forceBallSync || nowMs - lastBallSendMs >= 32) {
         lastBallSendMs = nowMs;
         sendBroadcast('ball', {
+          q: ballState.seq,
           x: Math.round(ballState.x * 10) / 10,
           y: Math.round(ballState.y * 10) / 10,
           vx: Math.round(ballState.vx * 10) / 10,
@@ -762,9 +780,23 @@ function frame(nowMs) {
       }
     }
   } else if (!ballState.waitingServe) {
-    // Smooth client-side prediction between host updates
-    ballState.x += ballState.vx * dtSec;
-    ballState.y += ballState.vy * dtSec;
+    // Visual swept paddle/wall prediction on guests so ball NEVER ghosts through paddles locally
+    const predEvents = stepBallPhysics(arena, ballState, paddles, dtSec, {
+      ignoreGoals: true,
+      bumpSeq: false,
+    });
+    for (const ev of predEvents) {
+      if (ev.type === 'hit' && ev.seat === mySeat) {
+        const p = paddles.get(ev.seat);
+        if (p) {
+          p.hitFlash = 1;
+          p.recoil = 1;
+        }
+        renderer.addHitFx(ev.x, ev.y, ev.seat);
+        audio.playHit();
+        try { navigator.vibrate?.(8); } catch { /* Optional */ }
+      }
+    }
     if (lastHostBallAtMs > 0 && nowMs - lastHostBallAtMs > 2800 && !hostStallShown) {
       hostStallShown = true;
       showMessage('Đang chờ đồng bộ từ chủ phòng…');
@@ -836,7 +868,8 @@ async function request(args = { op: 'sync' }) {
       wasAdmin !== admin ||
       previous?.id !== room?.id ||
       previous?.revision !== room?.revision ||
-      previous?.phase !== room?.phase;
+      previous?.phase !== room?.phase ||
+      previous?.isHost !== room?.isHost;
     if (changed) render(previous);
   } catch (error) {
     if (error?.message === 'forbidden') {
@@ -878,7 +911,22 @@ function endDrag() {
   dragEl = null;
 }
 
+function applyAbsoluteTouchPad(el, clientX, clientY, myPaddle) {
+  const rect = el.getBoundingClientRect();
+  const padX = rect.width * 0.12;
+  const usableW = Math.max(80, rect.width - padX * 2);
+  const padTop = rect.height * 0.14;
+  const padBottom = rect.height * 0.16;
+  const usableH = Math.max(40, rect.height - padTop - padBottom);
+  const normX = (clientX - (rect.left + padX)) / usableW;
+  const normY = 1 - (clientY - (rect.top + padTop)) / usableH;
+  myPaddle.tu = Math.max(-1, Math.min(1, normX * 2 - 1));
+  myPaddle.td = Math.max(0, Math.min(1, normY));
+}
+
 function bindDragSurface(el) {
+  const isPad = el.id === 'touchPad';
+
   el.addEventListener('pointerdown', (e) => {
     if (!room || room.phase !== 'playing' || room.me === null || room.me === undefined) return;
     audio.unlock();
@@ -892,16 +940,21 @@ function bindDragSurface(el) {
     dragStartD = myPaddle.td;
     el.classList.add('is-active');
     el.setPointerCapture?.(e.pointerId);
+    // Absolute 1:1 tracking inside touchPad so thumb immediately places paddle accurately
+    if (isPad) applyAbsoluteTouchPad(el, e.clientX, e.clientY, myPaddle);
   });
 
   el.addEventListener('pointermove', (e) => {
     if (dragPointerId !== e.pointerId || !room || room.phase !== 'playing') return;
     const myPaddle = paddles.get(room.me);
     if (!myPaddle) return;
+    if (isPad) {
+      applyAbsoluteTouchPad(el, e.clientX, e.clientY, myPaddle);
+      return;
+    }
     const rect = el.getBoundingClientRect();
-    const isPad = el.id === 'touchPad';
-    const spanX = Math.max(96, rect.width * (isPad ? 0.36 : 0.42));
-    const spanY = Math.max(36, rect.height * (isPad ? 0.56 : 0.28));
+    const spanX = Math.max(88, rect.width * 0.34);
+    const spanY = Math.max(44, rect.height * 0.24);
     myPaddle.tu = Math.max(-1, Math.min(1, dragStartU + (e.clientX - dragStartX) / spanX));
     myPaddle.td = Math.max(0, Math.min(1, dragStartD - (e.clientY - dragStartY) / spanY));
   });

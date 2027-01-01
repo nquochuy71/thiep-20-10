@@ -109,6 +109,17 @@ body {
   background: #2563eb;
 }
 
+.fun-card-maze {
+  border-color: #ddd6fe;
+  background: linear-gradient(135deg, #f5f3ff, #ffffff 72%);
+}
+.fun-card-maze:hover {
+  border-color: #7c3aed;
+}
+.fun-card-maze .fun-cta {
+  background: #7c3aed;
+}
+
 .fun-card:focus-visible {
   outline: 3px solid #0284c7;
   outline-offset: 3px;

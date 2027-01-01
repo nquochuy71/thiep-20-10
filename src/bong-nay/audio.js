@@ -3,6 +3,7 @@
 export function createBounceAudio() {
   let ctx = null;
   let enabled = true;
+  let lastHitMs = 0;
   let lastWallMs = 0;
 
   function ensure() {
@@ -28,6 +29,9 @@ export function createBounceAudio() {
   }
 
   function playHit() {
+    const now = performance.now();
+    if (now - lastHitMs < 95) return;
+    lastHitMs = now;
     const audio = ensure();
     if (!audio || audio.state !== 'running') return;
     try {

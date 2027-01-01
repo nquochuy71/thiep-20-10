@@ -3,11 +3,12 @@
 
 export const WORLD_HALF = 500;
 export const BALL_RADIUS = 17;
-export const PADDLE_HALF_THICK = 12;
+export const PADDLE_HALF_THICK = 14;
 export const CORNER_RADIUS = 20;
 export const MIN_BALL_SPEED = 410;
 export const SERVE_SPEED = 470;
 export const MAX_BALL_SPEED = 860;
+export const MAX_PADDLE_VEL = 680;
 export const SPEED_BOOST_ON_HIT = 1.045;
 export const DEFAULT_TARGET_SCORE = 5;
 export const MIN_TARGET_SCORE = 1;
@@ -210,6 +211,8 @@ export function createPaddleState(seat) {
     seat,
     u: 0,
     d: 0.14,
+    prevU: 0,
+    prevD: 0.14,
     tu: 0,
     td: 0.14,
     vx: 0,
@@ -276,14 +279,24 @@ function clampBallSpeed(ball) {
   }
 }
 
+function clampVecSpeed(vx, vy, maxSpeed) {
+  const speed = Math.hypot(vx, vy);
+  if (speed <= maxSpeed || speed < 0.001) return { x: vx, y: vy };
+  const s = maxSpeed / speed;
+  return { x: vx * s, y: vy * s };
+}
+
 /**
- * Resolve one physics tick with substeps to prevent tunneling through thin paddles.
+ * Resolve one physics tick with swept ball + swept paddle substeps to prevent
+ * tunneling through paddles (even on fast mobile swipes or high ball speeds).
  * Returns array of events:
  *   - { type: 'hit', seat, x, y }
  *   - { type: 'wall', x, y }
  *   - { type: 'goal', concededSeat, scorerSeat, x, y }
  */
-export function stepBallPhysics(arena, ball, paddlesMap, dtSec) {
+export function stepBallPhysics(arena, ball, paddlesMap, dtSec, options = {}) {
+  const ignoreGoals = Boolean(options.ignoreGoals);
+  const bumpSeq = options.bumpSeq !== false;
   const events = [];
   if (ball.waitingServe) {
     const serverPaddle = paddlesMap.get(ball.serveSeat);
@@ -292,16 +305,44 @@ export function stepBallPhysics(arena, ball, paddlesMap, dtSec) {
   }
 
   const totalDt = Math.min(Math.max(dtSec, 0), 0.05);
-  const substeps = Math.max(2, Math.ceil(totalDt / 0.008));
+  let maxPaddleDisp = 0;
+  const paddleSweeps = [];
+  for (const paddle of paddlesMap.values()) {
+    const pU0 = Number.isFinite(paddle.prevU) ? paddle.prevU : paddle.u;
+    const pD0 = Number.isFinite(paddle.prevD) ? paddle.prevD : paddle.d;
+    const startPose = getPaddleWorldPose(arena, { seat: paddle.seat, u: pU0, d: pD0 });
+    const endPose = getPaddleWorldPose(arena, paddle);
+    const disp = Math.hypot(endPose.x - startPose.x, endPose.y - startPose.y);
+    if (disp > maxPaddleDisp) maxPaddleDisp = disp;
+    paddleSweeps.push({ paddle, pU0, pD0 });
+  }
+
+  const maxBallDisp = Math.hypot(ball.vx, ball.vy) * totalDt;
+  const substeps = Math.max(
+    4,
+    Math.min(28, Math.ceil(Math.max(maxBallDisp, maxPaddleDisp) / (BALL_RADIUS * 0.45)))
+  );
   const dt = totalDt / substeps;
+  const minDist = PADDLE_HALF_THICK + BALL_RADIUS;
 
   for (let step = 0; step < substeps; step++) {
+    const prevBallX = ball.x;
+    const prevBallY = ball.y;
+    const frac = (step + 1) / substeps;
+
     ball.x += ball.vx * dt;
     ball.y += ball.vy * dt;
 
-    // 1. Paddle capsule collisions
-    for (const paddle of paddlesMap.values()) {
-      const pose = getPaddleWorldPose(arena, paddle);
+    // 1. Swept paddle capsule collisions (prevents tunneling during fast drags & high speeds)
+    for (const { paddle, pU0, pD0 } of paddleSweeps) {
+      const interpU = pU0 + (paddle.u - pU0) * frac;
+      const interpD = pD0 + (paddle.d - pD0) * frac;
+      const pose = getPaddleWorldPose(arena, { seat: paddle.seat, u: interpU, d: interpD });
+
+      const prevRelX = prevBallX - pose.x;
+      const prevRelY = prevBallY - pose.y;
+      const prevLn = prevRelX * pose.edge.inward.x + prevRelY * pose.edge.inward.y;
+
       const relX = ball.x - pose.x;
       const relY = ball.y - pose.y;
       const lt = relX * pose.edge.tangent.x + relY * pose.edge.tangent.y;
@@ -311,39 +352,84 @@ export function stepBallPhysics(arena, ball, paddlesMap, dtSec) {
       const diffT = lt - clampedT;
       const diffN = ln;
       const dist = Math.hypot(diffT, diffN);
-      const minDist = PADDLE_HALF_THICK + BALL_RADIUS;
 
-      if (dist < minDist) {
+      // Swept crossing catches balls that stepped across the paddle face inside one substep
+      const sweptCross =
+        prevLn >= -PADDLE_HALF_THICK * 0.35 &&
+        ln < PADDLE_HALF_THICK + BALL_RADIUS &&
+        Math.abs(lt) <= arena.paddleHalfWidth + BALL_RADIUS * 0.65 &&
+        ln <= prevLn;
+
+      if (dist < minDist || (sweptCross && ln < minDist)) {
+        const cameFromFront = prevLn >= -PADDLE_HALF_THICK * 0.4;
+        const ballInward = ball.vx * pose.edge.inward.x + ball.vy * pose.edge.inward.y;
+
         let localNx = 0;
         let localNy = 1;
-        if (dist > 0.0001) {
+        if (cameFromFront && Math.abs(lt) <= arena.paddleHalfWidth + BALL_RADIUS * 0.72) {
+          // Force front-face / inward bounce so ball can NEVER get pushed through the back into the goal
+          const sideBias = Math.max(-0.55, Math.min(0.55, (lt - clampedT) / Math.max(1, minDist)));
+          const mag = Math.hypot(sideBias, 1) || 1;
+          localNx = sideBias / mag;
+          localNy = 1 / mag;
+        } else if (dist > 0.0001) {
           localNx = diffT / dist;
           localNy = diffN / dist;
         } else {
-          localNy = ln >= 0 ? 1 : -1;
+          localNy = prevLn >= 0 ? 1 : -1;
         }
 
         const nx = pose.edge.tangent.x * localNx + pose.edge.inward.x * localNy;
         const ny = pose.edge.tangent.y * localNx + pose.edge.inward.y * localNy;
 
-        // Push ball outside paddle
-        const overlap = minDist - dist + 1.2;
-        ball.x += nx * overlap;
-        ball.y += ny * overlap;
+        // Place ball cleanly outside the paddle surface along resolved normal
+        if (cameFromFront && Math.abs(lt) <= arena.paddleHalfWidth + BALL_RADIUS * 0.72) {
+          const minFrontLn = PADDLE_HALF_THICK + BALL_RADIUS + 1.5;
+          if (ln < minFrontLn) {
+            const lift = minFrontLn - ln;
+            ball.x += pose.edge.inward.x * lift;
+            ball.y += pose.edge.inward.y * lift;
+          }
+        } else {
+          const overlap = minDist - dist + 1.2;
+          ball.x += nx * overlap;
+          ball.y += ny * overlap;
+        }
 
-        // Relative velocity along contact normal
-        const rvx = ball.vx - (paddle.vx ?? 0);
-        const rvy = ball.vy - (paddle.vy ?? 0);
+        const pVel = clampVecSpeed(paddle.vx ?? 0, paddle.vy ?? 0, MAX_PADDLE_VEL);
+        const rvx = ball.vx - pVel.x;
+        const rvy = ball.vy - pVel.y;
         const relDot = rvx * nx + rvy * ny;
-        if (relDot < 0) {
-          let nvx = ball.vx - (1 + 1) * relDot * nx;
-          let nvy = ball.vy - (1 + 1) * relDot * ny;
+        const needsFrontBounce = cameFromFront && ballInward < 25;
 
-          // Add subtle player-controlled spin/angle from contact offset along the paddle
+        if (relDot < 0 || needsFrontBounce) {
+          let nvx;
+          let nvy;
+          if (relDot < 0) {
+            nvx = ball.vx - 2 * relDot * nx;
+            nvy = ball.vy - 2 * relDot * ny;
+          } else {
+            // Even when paddle backs away slightly faster than ball, reflect cleanly toward arena
+            const bn = ball.vx * pose.edge.inward.x + ball.vy * pose.edge.inward.y;
+            nvx = ball.vx - 2 * bn * pose.edge.inward.x;
+            nvy = ball.vy - 2 * bn * pose.edge.inward.y;
+          }
+
+          // Controlled spin/angle from contact offset along paddle width
           const offsetRatio = clampedT / arena.paddleHalfWidth; // -1..+1
           const spinKick = offsetRatio * 145;
-          nvx += pose.edge.tangent.x * spinKick + (paddle.vx ?? 0) * 0.28;
-          nvy += pose.edge.tangent.y * spinKick + (paddle.vy ?? 0) * 0.28;
+          nvx += pose.edge.tangent.x * spinKick + pVel.x * 0.22;
+          nvy += pose.edge.tangent.y * spinKick + pVel.y * 0.22;
+
+          // Guarantee strictly inward velocity when bouncing off front face
+          if (cameFromFront) {
+            const outInward = nvx * pose.edge.inward.x + nvy * pose.edge.inward.y;
+            if (outInward < 190) {
+              const boost = 190 - outInward;
+              nvx += pose.edge.inward.x * boost;
+              nvy += pose.edge.inward.y * boost;
+            }
+          }
 
           ball.vx = nvx * SPEED_BOOST_ON_HIT;
           ball.vy = nvy * SPEED_BOOST_ON_HIT;
@@ -351,7 +437,7 @@ export function stepBallPhysics(arena, ball, paddlesMap, dtSec) {
 
           ball.colorSeat = paddle.seat;
           ball.lastHitter = paddle.seat;
-          ball.seq += 1;
+          if (bumpSeq) ball.seq += 1;
           events.push({ type: 'hit', seat: paddle.seat, x: ball.x, y: ball.y });
         }
       }
@@ -368,7 +454,7 @@ export function stepBallPhysics(arena, ball, paddlesMap, dtSec) {
         if (vn > 0) {
           ball.vx -= 2 * vn * wall.normal.x;
           ball.vy -= 2 * vn * wall.normal.y;
-          ball.seq += 1;
+          if (bumpSeq) ball.seq += 1;
           events.push({ type: 'wall', x: ball.x, y: ball.y });
         }
       }
@@ -380,43 +466,45 @@ export function stepBallPhysics(arena, ball, paddlesMap, dtSec) {
         const dx = ball.x - v.x;
         const dy = ball.y - v.y;
         const dist = Math.hypot(dx, dy);
-        const minDist = CORNER_RADIUS + BALL_RADIUS;
-        if (dist > 0.001 && dist < minDist) {
+        const cornerMin = CORNER_RADIUS + BALL_RADIUS;
+        if (dist > 0.001 && dist < cornerMin) {
           const nx = dx / dist;
           const ny = dy / dist;
-          ball.x = v.x + nx * (minDist + 0.5);
-          ball.y = v.y + ny * (minDist + 0.5);
+          ball.x = v.x + nx * (cornerMin + 0.5);
+          ball.y = v.y + ny * (cornerMin + 0.5);
           const vn = ball.vx * nx + ball.vy * ny;
           if (vn < 0) {
             ball.vx -= 2 * vn * nx;
             ball.vy -= 2 * vn * ny;
             clampBallSpeed(ball);
-            ball.seq += 1;
+            if (bumpSeq) ball.seq += 1;
             events.push({ type: 'wall', x: ball.x, y: ball.y });
           }
         }
       }
     }
 
-    // 4. Goal edge detection
-    for (const goal of arena.goalEdges) {
-      const distOut = (ball.x - goal.mid.x) * goal.normal.x + (ball.y - goal.mid.y) * goal.normal.y;
-      if (distOut > BALL_RADIUS * 0.5) {
-        const concededSeat = goal.seat;
-        let scorerSeat = null;
-        if (ball.lastHitter !== null && ball.lastHitter !== concededSeat) {
-          scorerSeat = ball.lastHitter;
-        } else if (arena.capacity === 2) {
-          scorerSeat = 1 - concededSeat;
+    // 4. Goal edge detection (host authoritative only)
+    if (!ignoreGoals) {
+      for (const goal of arena.goalEdges) {
+        const distOut = (ball.x - goal.mid.x) * goal.normal.x + (ball.y - goal.mid.y) * goal.normal.y;
+        if (distOut > BALL_RADIUS * 0.5) {
+          const concededSeat = goal.seat;
+          let scorerSeat = null;
+          if (ball.lastHitter !== null && ball.lastHitter !== concededSeat) {
+            scorerSeat = ball.lastHitter;
+          } else if (arena.capacity === 2) {
+            scorerSeat = 1 - concededSeat;
+          }
+          events.push({
+            type: 'goal',
+            concededSeat,
+            scorerSeat,
+            x: ball.x - goal.normal.x * BALL_RADIUS,
+            y: ball.y - goal.normal.y * BALL_RADIUS,
+          });
+          return events;
         }
-        events.push({
-          type: 'goal',
-          concededSeat,
-          scorerSeat,
-          x: ball.x - goal.normal.x * BALL_RADIUS,
-          y: ball.y - goal.normal.y * BALL_RADIUS,
-        });
-        return events;
       }
     }
   }

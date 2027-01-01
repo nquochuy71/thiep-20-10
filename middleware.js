@@ -8,7 +8,7 @@ function securityHeaders(pathname) {
 
   const headers = { 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin' };
-  if (login || ['/tro-choi-tet','/tro-choi-vui-ve','/xe-tang','/bong-nay','/quay-so','/tai-khoan','/bau-cua','/rut-tham','/tien-len'].includes(route)) {
+  if (login || ['/tro-choi-tet','/tro-choi-vui-ve','/xe-tang','/bong-nay','/me-cung','/quay-so','/tai-khoan','/bau-cua','/rut-tham','/tien-len'].includes(route)) {
     let connections = "'self'";
     try {
       const api = new URL(process.env.VITE_SUPABASE_URL ?? '');

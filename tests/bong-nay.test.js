@@ -120,3 +120,60 @@ test('goal detection awards +1 to scorer, -1 to conceder, and triggers win at ta
   // Serve launch moves ball inward toward arena center
   assert.equal(launchServe(arena, createBallState(arena, 0), paddles.get(0), 0), true);
 });
+
+test('swept physics prevents tunneling during fast upward paddle swipe and high ball speed', () => {
+  const arena = createArena(2);
+  const p0 = createPaddleState(0);
+  const p1 = createPaddleState(1);
+  // Fast upward swipe across ball path in a single 40ms frame
+  p0.prevU = 0;
+  p0.prevD = 0.0;
+  p0.u = 0;
+  p0.d = 0.9;
+  p0.vx = 0;
+  p0.vy = -3100;
+
+  const startPose = getPaddleWorldPose(arena, { seat: 0, u: 0, d: 0.45 });
+  const ball = createBallState(arena, 1);
+  ball.waitingServe = false;
+  ball.colorSeat = 1;
+  ball.lastHitter = 1;
+  ball.x = startPose.x;
+  ball.y = startPose.y;
+  ball.vx = 0;
+  ball.vy = 860;
+
+  const events = stepBallPhysics(arena, ball, new Map([[0, p0], [1, p1]]), 0.04);
+  assert.ok(events.some((e) => e.type === 'hit' && e.seat === 0), 'fast swipe must catch ball');
+  assert.ok(!events.some((e) => e.type === 'goal'), 'ball must never tunnel into own goal');
+  assert.ok(ball.vy < 0, `ball must bounce upward toward center, got vy=${ball.vy}`);
+});
+
+test('retreating paddle and guest ignoreGoals prediction never let ball ghost into own goal', () => {
+  const arena = createArena(4);
+  const p0 = createPaddleState(0);
+  p0.prevU = 0;
+  p0.prevD = 0.5;
+  p0.u = 0;
+  p0.d = 0.4;
+  p0.vx = 0;
+  p0.vy = 900; // pulling backward faster than incoming ball
+
+  const pose = getPaddleWorldPose(arena, p0);
+  const ball = createBallState(arena, 1);
+  ball.waitingServe = false;
+  ball.x = pose.x;
+  ball.y = pose.y - 26;
+  ball.vx = 0;
+  ball.vy = 520;
+  const origSeq = ball.seq;
+
+  const events = stepBallPhysics(arena, ball, new Map([[0, p0]]), 0.04, {
+    ignoreGoals: true,
+    bumpSeq: false,
+  });
+  assert.ok(events.some((e) => e.type === 'hit' && e.seat === 0));
+  assert.ok(!events.some((e) => e.type === 'goal'));
+  assert.equal(ball.seq, origSeq, 'guest prediction must not bump host seq');
+  assert.ok(ball.vy < 0, 'ball must bounce back inward even if paddle retreats slightly');
+});

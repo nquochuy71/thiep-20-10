@@ -456,7 +456,7 @@ export function createBounceRenderer(canvas) {
     ctx.clearRect(0, 0, px, px);
 
     // Tight per-shape fit so 2P/3P/4P fill phone screens generously without clipping
-    const span = arena.capacity === 2 ? WORLD_HALF * 1.94 : arena.capacity === 3 ? WORLD_HALF * 2.08 : WORLD_HALF * 1.88;
+    const span = arena.capacity === 2 ? WORLD_HALF * 1.98 : arena.capacity === 3 ? WORLD_HALF * 2.12 : WORLD_HALF * 1.94;
     const scale = px / span;
     ctx.save();
     ctx.translate(px / 2 + sx * dpr, px / 2 + sy * dpr);

@@ -48,6 +48,7 @@ function localApiAndCleanUrlsPlugin(env) {
     ['/tro-choi-vui-ve', '/tro-choi-vui-ve.html'],
     ['/xe-tang', '/xe-tang.html'],
     ['/bong-nay', '/bong-nay.html'],
+    ['/me-cung', '/me-cung.html'],
     ['/quay-so', '/quay-so.html'],
     ['/bau-cua', '/bau-cua.html'],
     ['/rut-tham', '/rut-tham.html'],
@@ -123,7 +124,7 @@ function sessionWarmupPlugin() {
   return {
     name: 'session-warmup',
     transformIndexHtml(html, { path, bundle }) {
-      if (!/^\/(index|tro-choi-tet|tro-choi-vui-ve|xe-tang|bong-nay|quay-so|bau-cua|rut-tham|tien-len|tai-khoan)\.html$/.test(path)) return;
+      if (!/^\/(index|tro-choi-tet|tro-choi-vui-ve|xe-tang|bong-nay|me-cung|quay-so|bau-cua|rut-tham|tien-len|tai-khoan)\.html$/.test(path)) return;
       const entry = bundle && Object.values(bundle).find(chunk => chunk.isEntry && chunk.name === 'sessionStart');
       const src = entry ? '/' + entry.fileName : '/src/auth/warmup.js';
       return [{ tag:'script', attrs:{ type:'module', async:true, src }, injectTo:'head-prepend' }];
@@ -144,6 +145,7 @@ export default defineConfig(({ mode }) => ({
         troChoiVuiVe: resolve(__dirname, 'tro-choi-vui-ve.html'),
         xeTang: resolve(__dirname, 'xe-tang.html'),
         bongNay: resolve(__dirname, 'bong-nay.html'),
+        meCung: resolve(__dirname, 'me-cung.html'),
         wheel: resolve(__dirname, 'quay-so.html'),
         bauCua: resolve(__dirname, 'bau-cua.html'),
         rutTham: resolve(__dirname, 'rut-tham.html'),

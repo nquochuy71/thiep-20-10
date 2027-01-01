@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="vi">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#5b21b6">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="/app-icons/h9-180.png">
+  <title>Xe tăng mê cung · Trò chơi vui vẻ</title>
+  <link rel="stylesheet" href="/src/me-cung/style.css">
+</head>
+
+<body>
+  <header class="top-bar"><div class="top-bar-inner">
+    <a class="icon-button back-link" href="/tro-choi-vui-ve" aria-label="Sảnh Trò chơi vui vẻ">
+      <i data-lucide="arrow-left" aria-hidden="true"></i>
+    </a>
+    <span class="top-brand"><span class="brand-mark"><i data-lucide="shield" aria-hidden="true"></i></span>Xe tăng mê cung</span>
+    <div class="top-right">
+      <button class="icon-button" id="soundBtn" type="button" aria-label="Tắt âm thanh" aria-pressed="true" title="Âm thanh">
+        <i data-lucide="volume-2" aria-hidden="true"></i>
+      </button>
+      <button class="icon-button" id="helpBtn" type="button" aria-label="Cách chơi" aria-haspopup="dialog">
+        <i data-lucide="circle-help" aria-hidden="true"></i>
+      </button>
+    </div>
+  </div></header>
+
+  <main class="mc-main">
+    <div id="notice" class="notice" role="status"><span class="connecting">Đang tìm bàn của bạn…</span></div>
+    <button id="retryBtn" class="btn" type="button" hidden><i data-lucide="refresh-cw" aria-hidden="true"></i> Kết nối lại</button>
+
+    <!-- Sảnh chờ / Quản trị tạo bàn -->
+    <section id="lobby" hidden>
+      <div class="festival-hero mc-hero">
+        <span class="eyebrow">2–4 người · 100 HP · Đạn nảy 10s</span>
+        <h1>Xe tăng<br>mê cung</h1>
+        <p>Tự động bắn đạn nảy mỗi 2 giây, nhặt quà ngẫu nhiên và sống sót cuối cùng!</p>
+        <img src="/src/me-cung/maze-hero.svg" alt="">
+      </div>
+
+      <div class="panel" id="invitationPanel" hidden>
+        <h2>Chờ quản trị viên mời vào bàn</h2>
+        <p>Khi quản trị viên chọn bạn vào trận 2–4 người, bàn chơi sẽ tự hiện tại đây.</p>
+        <button id="checkInviteBtn" class="btn primary" type="button">
+          <i data-lucide="refresh-cw" aria-hidden="true"></i> Kiểm tra lời mời
+        </button>
+      </div>
+
+      <form class="panel" id="setupForm" hidden>
+        <div class="line">
+          <h2>Tạo bàn mới (2–4 người)</h2>
+          <button id="refreshDirBtn" class="btn mini" type="button">
+            <i data-lucide="refresh-cw" aria-hidden="true"></i> Làm mới
+          </button>
+        </div>
+        <div class="line">
+          <span>Chọn thành viên từ danh sách</span>
+          <strong id="pickedCount">0 / 4 người</strong>
+        </div>
+        <input id="searchInput" type="search" placeholder="Tìm người chơi…" aria-label="Tìm người chơi" enterkeyhint="done">
+        <div id="peopleList" class="people-list" role="group" aria-label="Chọn 2 đến 4 người chơi"></div>
+        <div class="setup-sticky-footer">
+          <p id="setupSummary" class="summary" role="status"></p>
+          <p class="hint-text">Mỗi góc xuất phát cố định: Đỏ san hô → Xanh dương → Vàng cam → Tím nho (2 người đặt chéo góc).</p>
+          <button id="createBtn" class="btn primary full" type="submit" disabled>
+            <i data-lucide="users" aria-hidden="true"></i> Tạo bàn & mời vào trận
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Phòng chơi -->
+    <div id="room" hidden>
+      <div class="room-bar" id="roomBar">
+        <strong id="roomTitle"></strong>
+        <button id="leaveBtn" class="btn danger-ghost" type="button">
+          <i data-lucide="log-out" aria-hidden="true"></i>
+          <span id="leaveLabel">Rời bàn</span>
+        </button>
+      </div>
+
+      <!-- Chờ sẵn sàng -->
+      <section id="waitingPanel" class="panel center-panel" hidden>
+        <img src="/src/me-cung/maze-hero.svg" width="150" height="121" alt="">
+        <h1 id="waitingTitle">Chờ vào trận</h1>
+        <p>Mỗi xe <strong>100 HP</strong>, tự bắn đạn nảy mỗi <strong>2 giây</strong> (đạn tồn tại 10s, trúng đạn mình không sao). Nhặt quà xuất hiện mỗi <strong>20 giây</strong>!</p>
+        <ul id="waitingRoster" class="roster"></ul>
+        <button id="readyBtn" class="btn primary" type="button">Sẵn sàng</button>
+        <button id="startBtn" class="btn primary" type="button">Bắt đầu trận đấu</button>
+        <p id="waitHint" class="summary" role="status"></p>
+      </section>
+
+      <!-- Mê cung -->
+      <section id="arenaSection" hidden>
+        <div class="hud-top">
+          <div class="hud-left">
+            <div id="myBadge" class="my-badge" role="status"></div>
+            <div id="myBuffs" class="my-buffs" aria-live="off"></div>
+          </div>
+          <div class="hud-right">
+            <span id="connDot" class="conn-dot" role="img" aria-label="Đang kết nối" title="Trạng thái kết nối"></span>
+            <div id="giftTimer" class="gift-timer" aria-live="off" aria-label="Đếm ngược phần quà kế tiếp">
+              <i data-lucide="gift" aria-hidden="true"></i>
+              <span id="giftTimerText">20s</span>
+            </div>
+            <button id="hudLeaveBtn" class="hud-leave-btn" type="button" aria-label="Rời hoặc đóng bàn" title="Rời hoặc đóng bàn">
+              <i data-lucide="log-out" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="arena-layout">
+          <div class="arena-wrap">
+            <canvas id="arenaCanvas" class="arena-canvas" aria-label="Đấu trường mê cung Xe tăng"></canvas>
+            <div id="elimBanner" class="elim-banner" hidden>Bạn đã hết máu · Đang xem trực tiếp</div>
+          </div>
+
+          <div class="side-panel">
+            <ul id="scoreboard" class="scoreboard" aria-label="Thanh máu của từng xe tăng"></ul>
+
+            <!-- Vùng cần lái cảm ứng rộng rãi, chạm giữ bất cứ đâu trong ô đều điều khiển được -->
+            <div id="controlsBox" class="controls-box">
+              <div id="joystick" class="joystick" role="application" aria-label="Cần lái xe tăng (chạm và kéo để di chuyển)">
+                <div class="joy-ticks" aria-hidden="true">
+                  <span class="t-up"></span>
+                  <span class="t-down"></span>
+                  <span class="t-left"></span>
+                  <span class="t-right"></span>
+                </div>
+                <div class="joy-ring"></div>
+                <div id="joyKnob" class="joy-knob"></div>
+              </div>
+              <p class="controls-tip controls-tip-kbd">Phím <strong>W A S D</strong> / <strong>mũi tên</strong> hoặc kéo cần lái. Xe tự bắn mỗi <strong>2s</strong>.</p>
+              <p class="controls-tip controls-tip-touch">Chạm kéo để lái · Xe tự bắn mỗi <strong>2s</strong></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Kết quả -->
+      <section id="resultsPanel" class="panel center-panel" hidden>
+        <i data-lucide="trophy" class="cup" aria-hidden="true"></i>
+        <h1 id="resultHeadline">Kết quả</h1>
+        <p id="resultSub"></p>
+        <ol id="resultRanking" class="roster"></ol>
+        <button id="rematchBtn" class="btn primary" type="button">
+          <i data-lucide="refresh-cw" aria-hidden="true"></i> Chơi ván mới (mê cung mới)
+        </button>
+        <button id="closeAfterBtn" class="btn" type="button">Đóng bàn & chọn lại người</button>
+        <p id="waitHostHint" class="summary" role="status">Đang chờ quản trị viên mở ván mới.</p>
+      </section>
+    </div>
+  </main>
+
+  <!-- Hướng dẫn luật chơi -->
+  <dialog id="guideDialog" aria-labelledby="guideTitle">
+    <form method="dialog" class="dialog-head">
+      <h2 id="guideTitle">Luật chơi Xe tăng mê cung</h2>
+      <button class="icon-btn-close" aria-label="Đóng"><i data-lucide="x" aria-hidden="true"></i></button>
+    </form>
+    <ul>
+      <li><strong>2–4 người chơi</strong>: mỗi người xuất phát tại một góc của mê cung 9×9 ngẫu nhiên.</li>
+      <li><strong>Tự động bắn</strong>: mỗi <strong>2 giây</strong> xe bắn ra 1 viên đạn cùng màu nảy qua lại trên tường mê cung trong <strong>10 giây</strong> rồi tự mất.</li>
+      <li><strong>Máu (100 HP)</strong>: trúng đạn địch bị <strong>-2 HP</strong> (<strong>-4 HP</strong> nếu địch đang có x2 sát thương). Trúng đạn của chính mình <strong>không sao</strong>.</li>
+      <li><strong>Sống sót cuối cùng</strong>: ai còn máu cuối cùng sẽ thắng (nếu hai xe cuối cùng hết máu cùng lúc sẽ hòa).</li>
+      <li><strong>Quà ngẫu nhiên (mỗi 20 giây)</strong>: lái xe cán qua hộp quà trên sân để nhận ngẫu nhiên: <code>+5 HP</code>, <code>+10 HP</code>, bắn <code>1s/viên</code> (5s / 10s), <code>Bảo vệ</code> miễn sát thương (5s / 10s), hoặc <code>x2 sát thương</code> (10s).</li>
+      <li><strong>Điều khiển</strong>: phím <code>W A S D</code> / phím mũi tên trên máy tính; chạm giữ và kéo trong ô cần lái trên điện thoại.</li>
+    </ul>
+    <form method="dialog"><button class="btn primary full">Đã hiểu</button></form>
+  </dialog>
+
+  <!-- Xác nhận rời / đóng bàn -->
+  <dialog id="confirmDialog" aria-labelledby="confirmTitle">
+    <h2 id="confirmTitle">Rời bàn?</h2>
+    <p id="confirmText"></p>
+    <form method="dialog" class="dialog-pair">
+      <button class="btn">Ở lại</button>
+      <button id="confirmLeaveBtn" class="btn danger">Xác nhận</button>
+    </form>
+  </dialog>
+
+  <script type="module" src="/src/fullscreen/feature-entry.js"></script>
+  <script type="module" src="/src/me-cung/main.js"></script>
+</body>
+
+</html>

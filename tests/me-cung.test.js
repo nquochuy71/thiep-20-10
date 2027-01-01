@@ -1,0 +1,239 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  applyGiftToTank,
+  ARENA_SIZE,
+  BASE_DAMAGE,
+  BULLET_RADIUS,
+  BULLET_SPEED,
+  BULLET_TTL_MS,
+  checkMatchWinner,
+  createTankState,
+  FIRE_INTERVAL_MS,
+  generateMaze,
+  getFireIntervalMs,
+  GIFT_TYPES,
+  GRID_SIZE,
+  MAX_HP,
+  RAPID_FIRE_INTERVAL_MS,
+  resolveCircleMazeWalls,
+  spawnBulletFromTank,
+  stepBullets,
+  stepTankInMaze,
+  TANK_RADIUS,
+  WALL_HALF,
+} from '../src/me-cung/engine.js';
+
+function isFullyConnected(maze) {
+  const n = GRID_SIZE;
+  const seen = Array.from({ length: n }, () => Array(n).fill(false));
+  const queue = [[0, 0]];
+  seen[0][0] = true;
+  let count = 0;
+
+  while (queue.length > 0) {
+    const [r, c] = queue.shift();
+    count += 1;
+    // up
+    if (r > 0 && !maze.hWalls[r][c] && !seen[r - 1][c]) {
+      seen[r - 1][c] = true;
+      queue.push([r - 1, c]);
+    }
+    // down
+    if (r < n - 1 && !maze.hWalls[r + 1][c] && !seen[r + 1][c]) {
+      seen[r + 1][c] = true;
+      queue.push([r + 1, c]);
+    }
+    // left
+    if (c > 0 && !maze.vWalls[r][c] && !seen[r][c - 1]) {
+      seen[r][c - 1] = true;
+      queue.push([r, c - 1]);
+    }
+    // right
+    if (c < n - 1 && !maze.vWalls[r][c + 1] && !seen[r][c + 1]) {
+      seen[r][c + 1] = true;
+      queue.push([r, c + 1]);
+    }
+  }
+  return count === n * n && seen[0][n - 1] && seen[n - 1][0] && seen[n - 1][n - 1];
+}
+
+test('generateMaze is deterministic and connects all 4 corners', () => {
+  const a = generateMaze(42);
+  const b = generateMaze(42);
+  const c = generateMaze(999);
+
+  assert.deepEqual(a.hWalls, b.hWalls);
+  assert.deepEqual(a.vWalls, b.vWalls);
+  assert.notDeepEqual(a.hWalls, c.hWalls);
+  assert.equal(isFullyConnected(a), true);
+  assert.equal(isFullyConnected(c), true);
+});
+
+test('tank wall collision clamps safely inside outer maze boundaries', () => {
+  const maze = generateMaze(7);
+  const tank = createTankState(0, 4, 0);
+
+  for (let i = 0; i < 40; i++) {
+    stepTankInMaze(tank, -1, -1, 0.04, maze.walls);
+  }
+  const bound = WALL_HALF + TANK_RADIUS;
+  assert.ok(tank.x >= bound - 0.01);
+  assert.ok(tank.y >= bound - 0.01);
+
+  const pushed = resolveCircleMazeWalls(ARENA_SIZE + 50, -30, TANK_RADIUS, maze.walls);
+  assert.ok(pushed.x <= ARENA_SIZE - bound + 0.01);
+  assert.ok(pushed.y >= bound - 0.01);
+});
+
+test('bullets ricochet off maze walls and vanish strictly after 10s TTL', () => {
+  const wall = { x1: 200, y1: 0, x2: 210, y2: 300, axis: 'v' };
+  const tanks = new Map();
+  const bullets = [
+    {
+      id: '0-1',
+      seat: 0,
+      x: 185,
+      y: 120,
+      vx: BULLET_SPEED,
+      vy: 0,
+      dmg: BASE_DAMAGE,
+      doubled: false,
+      expiresAtMs: BULLET_TTL_MS,
+    },
+  ];
+
+  // Bounce off vertical wall
+  stepBullets(bullets, tanks, [wall], 0.05, 50);
+  assert.equal(bullets.length, 1);
+  assert.ok(bullets[0].vx < 0, `expected negative vx after bounce, got ${bullets[0].vx}`);
+  assert.ok(bullets[0].x <= wall.x1 - BULLET_RADIUS + 1);
+
+  // Expire after 10s TTL
+  stepBullets(bullets, tanks, [wall], 0.016, BULLET_TTL_MS + 1);
+  assert.equal(bullets.length, 0);
+});
+
+test('bullets ignore own tank, deal -2/-4 HP to enemies, and are blocked by shield', () => {
+  const owner = createTankState(0, 2, 0);
+  owner.x = 150;
+  owner.y = 150;
+  const enemy = createTankState(1, 2, 0);
+  enemy.x = 220;
+  enemy.y = 150;
+  const tanks = new Map([
+    [0, owner],
+    [1, enemy],
+  ]);
+
+  // Self bullet overlapping owner tank does zero damage
+  const selfBullet = {
+    id: '0-self',
+    seat: 0,
+    x: 150,
+    y: 150,
+    vx: 100,
+    vy: 0,
+    dmg: 2,
+    doubled: false,
+    expiresAtMs: 10_000,
+  };
+  let events = stepBullets([selfBullet], tanks, [], 0.016, 100);
+  assert.equal(events.length, 0);
+  assert.equal(owner.hp, MAX_HP);
+
+  // Normal enemy hit: -2 HP
+  const normalHit = {
+    id: '0-hit1',
+    seat: 0,
+    x: 215,
+    y: 150,
+    vx: 200,
+    vy: 0,
+    dmg: 2,
+    doubled: false,
+    expiresAtMs: 10_000,
+  };
+  events = stepBullets([normalHit], tanks, [], 0.016, 100);
+  assert.equal(events[0]?.type, 'hit');
+  assert.equal(enemy.hp, 98);
+  assert.equal(owner.hits, 2);
+
+  // Doubled damage hit via x2 gift: -4 HP
+  applyGiftToTank(owner, 'dmg10', 200);
+  const dblBullet = spawnBulletFromTank(owner, 9, 250, []);
+  assert.equal(dblBullet.doubled, true);
+  assert.equal(dblBullet.dmg, 4);
+  dblBullet.x = 218;
+  dblBullet.y = 150;
+  events = stepBullets([dblBullet], tanks, [], 0.016, 260);
+  assert.equal(events[0]?.type, 'hit');
+  assert.equal(enemy.hp, 94);
+  assert.equal(owner.hits, 6);
+
+  // Shield completely blocks damage
+  applyGiftToTank(enemy, 'shield5', 300);
+  const blockedBullet = {
+    id: '0-blk',
+    seat: 0,
+    x: 218,
+    y: 150,
+    vx: 200,
+    vy: 0,
+    dmg: 4,
+    doubled: true,
+    expiresAtMs: 10_000,
+  };
+  events = stepBullets([blockedBullet], tanks, [], 0.016, 500);
+  assert.equal(events[0]?.type, 'blocked');
+  assert.equal(enemy.hp, 94);
+});
+
+test('all 7 gifts apply expected effects and cap HP at 100', () => {
+  assert.equal(GIFT_TYPES.length, 7);
+  const tank = createTankState(0, 2, 0);
+  tank.hp = 96;
+
+  applyGiftToTank(tank, 'hp5', 1000);
+  assert.equal(tank.hp, 100);
+
+  tank.hp = 80;
+  applyGiftToTank(tank, 'hp10', 1000);
+  assert.equal(tank.hp, 90);
+
+  assert.equal(getFireIntervalMs(tank, 1000), FIRE_INTERVAL_MS);
+  applyGiftToTank(tank, 'rapid5', 1000);
+  assert.equal(getFireIntervalMs(tank, 4000), RAPID_FIRE_INTERVAL_MS);
+  assert.equal(getFireIntervalMs(tank, 6500), FIRE_INTERVAL_MS);
+
+  applyGiftToTank(tank, 'rapid10', 7000);
+  assert.equal(getFireIntervalMs(tank, 16500), RAPID_FIRE_INTERVAL_MS);
+  assert.equal(getFireIntervalMs(tank, 17500), FIRE_INTERVAL_MS);
+
+  applyGiftToTank(tank, 'shield5', 1000);
+  assert.equal(tank.shieldUntilMs, 6000);
+  applyGiftToTank(tank, 'shield10', 2000);
+  assert.equal(tank.shieldUntilMs, 16000);
+
+  applyGiftToTank(tank, 'dmg10', 2000);
+  assert.equal(tank.dmgUntilMs, 12000);
+});
+
+test('checkMatchWinner detects ongoing match, single survivor, and simultaneous tie', () => {
+  const t0 = createTankState(0, 2, 0);
+  const t1 = createTankState(1, 2, 0);
+  const map = new Map([
+    [0, t0],
+    [1, t1],
+  ]);
+
+  assert.deepEqual(checkMatchWinner(map), { over: false, winnerSeat: null, tied: false });
+
+  t1.hp = 0;
+  t1.alive = false;
+  assert.deepEqual(checkMatchWinner(map), { over: true, winnerSeat: 0, tied: false });
+
+  t0.hp = 0;
+  t0.alive = false;
+  assert.deepEqual(checkMatchWinner(map), { over: true, winnerSeat: null, tied: true });
+});
